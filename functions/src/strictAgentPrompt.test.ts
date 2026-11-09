@@ -31,6 +31,10 @@ describe('buildStrictAgentPrompt', () => {
     expect(p).toContain('📄 Orden patronal');
     expect(p).toContain('🪪');
   });
+  it('usa trámite (no expediente) y ofrece correo para documentos', () => {
+    expect(p).not.toMatch(/expediente/i);
+    expect(p).toMatch(/correo/);
+  });
   it('no permite visitas ni ventas automáticas', () => {
     expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
   });
