@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-09 (3) — Modelo global del agente: Claude Sonnet 5.5 con respaldo OpenAI (commit a555618; DESPLEGADO whatsappWebhook+metaWebhook)
+- `functions/src/aiModel.ts`: Claude (`claude-sonnet-5-5`) si hay ANTHROPIC_API_KEY; si falla, gpt-4o-mini. Aplica a TODOS los negocios vía triggerAiAutopilot. Secreto ANTHROPIC_API_KEY v1 creado en Secret Manager (valor nunca expuesto) y accesor concedido a la cuenta de servicio. Pruebas 227/227. NO verificado: respuesta real con Claude (log `[AI Autopilot] Modelo usado: claude|openai`). `chatWithAgent` (chat de prueba del panel) sigue con su modelo propio.
+
 ## 2026-11-09 (2) — Agente estricto Iguana Park más humano (commit 18fee53, desplegado whatsappWebhook+metaWebhook)
 - Prueba real del usuario OK (calificó CCSS en propiedad, descartó interino, sin descuento/garantía). Ajuste: responde primero y filtra con una pregunta sutil por mensaje; sin fórmulas de bot; 'tasa fija' sin 8% salvo que el cliente pregunte (prompt + filtro en código). vitest 220/220, tsc OK. No verificado: nueva prueba real tras el ajuste. Dato pendiente: ubicación de los lotes no está en el documento (el agente deriva a asesor).
 
