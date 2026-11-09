@@ -436,6 +436,15 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
     const botMediaType: string | null = strictMode ? null : (parsed.media_type || null);
     console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction}`);
 
+    // MODO ESTRICTO: el % exacto de la tasa solo se menciona si el cliente lo pregunta.
+    if (strictMode && !/tasa|inter[eé]s|porcentaje|%/i.test(incomingText)) {
+      aiReply = aiReply
+        .replace(/\s*(?:del?\s+)?8(?:[.,]0+)?\s*(?:%|por\s*ciento)(?:\s+anual)?/gi, '')
+        .replace(/\s{2,}/g, ' ')
+        .replace(/\s+([.,;:])/g, '$1')
+        .trim();
+    }
+
     // POST-PROCESADO: detectar cierres del cliente y evitar bucles de preguntas.
     // OJO: solo palabras de "ya terminé por ahora" (gracias, listo, hasta luego...).
     // Palabras de entusiasmo/interés ("excelente", "genial", "sí", "claro") NO van

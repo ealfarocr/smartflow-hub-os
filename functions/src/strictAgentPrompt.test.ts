@@ -12,6 +12,10 @@ describe('buildStrictAgentPrompt', () => {
     expect(p).toMatch(/INTERINO/);
     expect(p).toMatch(/PROHIBIDO dar descuentos/);
   });
+  it('responde primero y filtra de forma sutil; tasa sin porcentaje salvo que pregunten', () => {
+    expect(p).toMatch(/RESPONDE PRIMERO/);
+    expect(p).toMatch(/ÚNICAMENTE si el cliente pregunta específicamente por la tasa/);
+  });
   it('no permite visitas ni ventas automáticas', () => {
     expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
   });
