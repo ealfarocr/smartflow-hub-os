@@ -26,6 +26,11 @@ describe('buildStrictAgentPrompt', () => {
     expect(p).toMatch(/INCLUYE directamente el enlace/);
     expect(p).toMatch(/SOLO si el mensaje del cliente es literalmente/);
   });
+  it('lista de documentos en filas con emoji', () => {
+    expect(p).toMatch(/FORMATO DE LA LISTA DE DOCUMENTOS/);
+    expect(p).toContain('📄 Orden patronal');
+    expect(p).toContain('🪪');
+  });
   it('no permite visitas ni ventas automáticas', () => {
     expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
   });
