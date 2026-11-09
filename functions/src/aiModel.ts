@@ -69,7 +69,10 @@ export async function callAgentModel(
       if (text) return { text, provider: 'claude' };
       console.warn('[AI Model] Claude no devolvió texto; usando respaldo OpenAI.');
     } catch (e: any) {
-      console.warn('[AI Model] Claude falló; usando respaldo OpenAI:', e?.response?.status || e?.message);
+      // Diagnóstico sin exponer la clave: estado, tipo/mensaje de error de Anthropic, forma de la key.
+      const apiErr = e?.response?.data?.error;
+      console.warn('[AI Model] Claude falló; usando respaldo OpenAI:', e?.response?.status || e?.message, apiErr?.type || '', apiErr?.message || '',
+        `key_len=${anthropicKey.length} key_prefix_ok=${anthropicKey.startsWith('sk-ant-')} key_has_ws=${/\s/.test(anthropicKey)}`);
     }
   }
   if (!openaiKey) {
