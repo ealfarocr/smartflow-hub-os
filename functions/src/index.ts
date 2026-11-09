@@ -805,7 +805,7 @@ const ensureAdvisorForExistingConversation = (tenantId: string, conversationId: 
 /**
  * Webhook de WhatsApp Cloud API
  */
-export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] }).https.onRequest(async (req, res) => {
+export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'], timeoutSeconds: 90 }).https.onRequest(async (req, res) => {
   // 1. Verificación del Webhook (GET)
   if (req.method === 'GET') {
     const mode = req.query['hub.mode'];
@@ -1240,7 +1240,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
 
           // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
           if (integrationData.isAiAutomated) {
-            triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
+            await triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
               phoneNumberId: integrationData.phoneNumberId,
               accessToken: integrationData.accessToken
             }).catch(e => console.error('Error running AI Autopilot WhatsApp:', e));
@@ -1309,7 +1309,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
 /**
  * Webhook Unificado de Meta (Instagram DMs & Facebook Messenger)
  */
-export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] }).https.onRequest(async (req, res) => {
+export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'], timeoutSeconds: 90 }).https.onRequest(async (req, res) => {
   // 1. Verificación (GET)
   if (req.method === 'GET') {
     const mode = req.query['hub.mode'];
@@ -1524,7 +1524,7 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
 
           // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
           if (integrationData.isAiAutomated) {
-            triggerAiAutopilot(tenantId, conversationId, text, source, {
+            await triggerAiAutopilot(tenantId, conversationId, text, source, {
               accessToken: integrationData.accessToken,
               recipientId: senderId
             }).catch(e => console.error('Error running AI Autopilot Meta:', e));

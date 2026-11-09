@@ -29,7 +29,7 @@ async function callClaude(systemPrompt: string, userText: string, apiKey: string
     },
     {
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      timeout: 45_000,
+      timeout: 25_000,
     },
   );
   const blocks: any[] = res.data?.content || [];
@@ -50,7 +50,7 @@ async function callOpenAI(systemPrompt: string, userText: string, apiKey: string
       max_tokens: 350,
       temperature: 0.55,
     },
-    { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 45_000 },
+    { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 25_000 },
   );
   return res.data?.choices?.[0]?.message?.content || null;
 }
@@ -60,21 +60,24 @@ export async function callAgentModel(
   userText: string,
   env: { ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string } = process.env,
 ): Promise<{ text: string; provider: 'claude' | 'openai' } | null> {
-  if (env.ANTHROPIC_API_KEY) {
+  // trim: un secreto pegado con espacio/salto de línea final provoca 401.
+  const anthropicKey = env.ANTHROPIC_API_KEY?.trim();
+  const openaiKey = env.OPENAI_API_KEY?.trim();
+  if (anthropicKey) {
     try {
-      const text = await callClaude(systemPrompt, userText, env.ANTHROPIC_API_KEY);
+      const text = await callClaude(systemPrompt, userText, anthropicKey);
       if (text) return { text, provider: 'claude' };
       console.warn('[AI Model] Claude no devolvió texto; usando respaldo OpenAI.');
     } catch (e: any) {
       console.warn('[AI Model] Claude falló; usando respaldo OpenAI:', e?.response?.status || e?.message);
     }
   }
-  if (!env.OPENAI_API_KEY) {
+  if (!openaiKey) {
     console.warn('[AI Model] Sin proveedor disponible (falta OPENAI_API_KEY).');
     return null;
   }
   try {
-    const text = await callOpenAI(systemPrompt, userText, env.OPENAI_API_KEY);
+    const text = await callOpenAI(systemPrompt, userText, openaiKey);
     return text ? { text, provider: 'openai' } : null;
   } catch (e: any) {
     console.error('[AI Model] OpenAI falló:', e?.response?.status || e?.message);
