@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-09 (2) — Agente estricto Iguana Park más humano (commit 18fee53, desplegado whatsappWebhook+metaWebhook)
+- Prueba real del usuario OK (calificó CCSS en propiedad, descartó interino, sin descuento/garantía). Ajuste: responde primero y filtra con una pregunta sutil por mensaje; sin fórmulas de bot; 'tasa fija' sin 8% salvo que el cliente pregunte (prompt + filtro en código). vitest 220/220, tsc OK. No verificado: nueva prueba real tras el ajuste. Dato pendiente: ubicación de los lotes no está en el documento (el agente deriva a asesor).
+
 ## 2026-11-09 — Agente Iguana Park: modo estricto CCSS (commit f6dfdb4)
 - Agente: Claude Code. Nuevo `aiAgentConfig.strictMode` (opt-in por negocio): el prompt usa SOLO los documentos del propio negocio (sin base global ni adjuntos), no inventa/descuenta/garantiza, filtra CCSS en propiedad (interinos NO) y usa crm_action seguimiento/perdido (nunca visita/venta). Código: `functions/src/strictAgentPrompt.ts` (+test), cambios en `triggerAiAutopilot`, tipo `AIAgentConfig.strictMode` y preservación en AIAgentView.
 - Datos (tenant t-1779680745567, Iguana Park): conocimiento anterior (3 docs + 1 media de lotes/quintas) ELIMINADO por pedido del usuario y reemplazado por 'Programa CCSS - Viva en Guanacaste'; strictMode=true. Backup local fuera del repo (scratchpad de la sesión, sin apiKey). Script: `scripts/activate_iguana_ccss_agent.mjs`.
