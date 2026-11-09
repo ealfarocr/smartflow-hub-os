@@ -21,6 +21,11 @@ describe('buildStrictAgentPrompt', () => {
     expect(p).toMatch(/CONVENIO Y REFUNDICIÓN/);
     expect(p).toMatch(/NUNCA juntes dos preguntas/);
   });
+  it('envía enlace SUGEF directo, exige imágenes nítidas y limita la regla de audio', () => {
+    expect(p).toMatch(/nítidas y legibles/);
+    expect(p).toMatch(/INCLUYE directamente el enlace/);
+    expect(p).toMatch(/SOLO si el mensaje del cliente es literalmente/);
+  });
   it('no permite visitas ni ventas automáticas', () => {
     expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
   });
