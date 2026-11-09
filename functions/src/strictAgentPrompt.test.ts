@@ -16,6 +16,11 @@ describe('buildStrictAgentPrompt', () => {
     expect(p).toMatch(/RESPONDE PRIMERO/);
     expect(p).toMatch(/ÚNICAMENTE si el cliente pregunta específicamente por la tasa/);
   });
+  it('usa ubicación del documento y explica convenio + refundición', () => {
+    expect(p).toMatch(/Bagaces, Guanacaste/);
+    expect(p).toMatch(/CONVENIO Y REFUNDICIÓN/);
+    expect(p).toMatch(/NUNCA juntes dos preguntas/);
+  });
   it('no permite visitas ni ventas automáticas', () => {
     expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
   });
