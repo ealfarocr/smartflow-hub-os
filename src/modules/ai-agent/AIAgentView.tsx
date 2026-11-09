@@ -44,6 +44,7 @@ export const AIAgentView = () => {
         knowledgeFiles: aiAgentConfig.knowledgeFiles || [],
         productFiles: aiAgentConfig.productFiles || [],
         mediaLibrary: aiAgentConfig.mediaLibrary || [],
+        ...(aiAgentConfig.strictMode ? { strictMode: true } : {}),
       });
       setManualKnowledge(
         (aiAgentConfig.knowledgeFiles || []).find(f => f.url === 'manual')?.content || ''

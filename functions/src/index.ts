@@ -22,6 +22,7 @@ import {
 } from './pinAuth';
 import { checkMembershipAuth, checkConversationTenantMatch, buildMetaErrorDetail, MetaErrorDetail } from './sendMessageAuth';
 import { runSendMetaMessage } from './sendMetaMessageCore';
+import { buildStrictAgentPrompt } from './strictAgentPrompt';
 import { checkVendorPinAuth, buildBreakGlassAuditEvent, checkPinLoginAllowed } from './vendorPinAuth';
 import { shouldApplyStatusUpdate, buildWebhookMetaError } from './messageStatusUpdate';
 import { assignConversationAdvisor as assignConversationAdvisorImpl, ensureConversationAdvisor } from './autoAssign';
@@ -239,7 +240,9 @@ async function triggerAiAutopilot(
       .filter((f: any) => f.content)
       .map((f: any) => `=== ${f.name} ===\n${f.content}`)
       .join('\n\n');
-    const globalCapped = globalKnowledge.length > 6000 ? globalKnowledge.slice(0, 6000) + '\n[...]' : globalKnowledge;
+    // MODO ESTRICTO (opt-in por negocio): solo los documentos propios del negocio, sin base global.
+    const strictMode = agentConfig.strictMode === true;
+    const globalCapped = strictMode ? '' : (globalKnowledge.length > 6000 ? globalKnowledge.slice(0, 6000) + '\n[...]' : globalKnowledge);
     const tenantCapped = tenantRaw.length > 10000 ? tenantRaw.slice(0, 10000) + '\n[...]' : tenantRaw;
     const knowledgeContext = [globalCapped, tenantCapped].filter(Boolean).join('\n\n');
 
@@ -257,7 +260,15 @@ async function triggerAiAutopilot(
       ? `Nombre del contacto: DESCONOCIDO — debes pedirlo antes de agendar.`
       : `Nombre del contacto: ${contactName}`;
 
-    const systemPrompt = knowledgeContext
+    const systemPrompt = (strictMode && knowledgeContext)
+      ? buildStrictAgentPrompt({
+          businessName,
+          clientNameContext,
+          knowledgeContext,
+          history,
+          today: new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+        })
+      : knowledgeContext
       ? `Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
 IDENTIDAD: Los documentos de entrenamiento definen quién eres, cómo te llamas, qué vendes y los precios. Síguelos al pie de la letra y habla del producto con seguridad total.
 NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
@@ -420,8 +431,9 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
     const crmAction: string | null = parsed.crm_action || null;
     const visitDate: string | null = parsed.visit_date || null;
     const visitTime: string | null = parsed.visit_time || null;
-    const botMediaUrl: string | null = parsed.media_url || null;
-    const botMediaType: string | null = parsed.media_type || null;
+    // En modo estricto el bot nunca adjunta archivos.
+    const botMediaUrl: string | null = strictMode ? null : (parsed.media_url || null);
+    const botMediaType: string | null = strictMode ? null : (parsed.media_type || null);
     console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction}`);
 
     // POST-PROCESADO: detectar cierres del cliente y evitar bucles de preguntas.

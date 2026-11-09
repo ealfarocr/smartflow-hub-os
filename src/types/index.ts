@@ -30,6 +30,8 @@ export interface AIAgentConfig {
   knowledgeFiles: { name: string; url: string; type: string; content?: string; size?: number }[];
   productFiles: { name: string; url: string; type: string; content?: string; size?: number }[];
   mediaLibrary?: MediaLibraryItem[];
+  /** Modo estricto: el agente responde solo con los documentos del negocio (sin base global ni adjuntos). */
+  strictMode?: boolean;
 }
 
 export interface MultiAgentConfig {

@@ -1,0 +1,18 @@
+import { describe, it, expect } from 'vitest';
+import { buildStrictAgentPrompt } from './strictAgentPrompt';
+
+describe('buildStrictAgentPrompt', () => {
+  const p = buildStrictAgentPrompt({
+    businessName: 'Iguana Park', clientNameContext: 'Nombre del contacto: DESCONOCIDO',
+    knowledgeContext: 'DOC_CCSS_X', history: 'CLIENTE: hola', today: 'lunes',
+  });
+  it('incluye el documento como única fuente y el filtro de interinos', () => {
+    expect(p).toContain('DOC_CCSS_X');
+    expect(p).toMatch(/ÚNICA fuente/);
+    expect(p).toMatch(/INTERINO/);
+    expect(p).toMatch(/PROHIBIDO dar descuentos/);
+  });
+  it('no permite visitas ni ventas automáticas', () => {
+    expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
+  });
+});
