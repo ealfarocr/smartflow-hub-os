@@ -1,5 +1,11 @@
 # Estado del proyecto — SmartFlow Hub OS
 
+## 🦎 Iguana Park: agente en modo estricto CCSS (2026-11-09, DESPLEGADO)
+- Venta exclusiva a funcionarios de la CCSS nombrados en propiedad (interinos NO), con convenio de refundición de deudas; terreno ronda 24-30M sin convenio y 12M con convenio (cifras dadas por el usuario). Commit f6dfdb4. `aiAgentConfig.strictMode=true` en tenant t-1779680745567; conocimiento anterior de lotes/quintas eliminado (backup local fuera del repo). Desplegado `whatsappWebhook` y `metaWebhook`.
+- Pendiente: probar con mensajes reales (CCSS propiedad / interino / no CCSS); campaña CTWA aún requiere pago y publicación (usuario). `chatWithAgent` (chat de prueba del panel) no usa el modo estricto. Cambios ajenos sin commitear en functions/src/index.ts (sendWhatsappMessage ownership) y sendMessageAuth.test.ts; PDF guía sin commitear: Guia_Agente_IA_Iguana_Park_CCSS.pdf.
+### Próximo paso exacto
+Escribir al WhatsApp de Iguana Park como (1) funcionario CCSS en propiedad, (2) interino y (3) no CCSS, con el bot activado en esa conversación, y revisar que se filtre/marque seguimiento o perdido sin inventar datos; leer logs de whatsappWebhook.
+
 ## 🚀 Cierre productivo: Live Video remux + optimización de fotos + round-robin (2026-10-21)
 - **Live Video**: validado físicamente en producción (10s y 60s con autostop a 60s). Pipeline completo: captura WebM/fMP4 → subida concurrente de chunks → compose y remux stream copy en Cloud Function `chatLiveVideo` (us-central1, 512MiB, `minInstances: 1`, FFmpeg `/usr/bin/ffmpeg`, `-c copy -movflags +faststart` sin transcode) → envío de `final.mp4` remoto a Meta → recepción y reproducción WhatsApp con audio PASS. Bitrate optimizado a 1.0 Mbps (720p, audio 64 kbps). Preview local instantáneo (`URL.createObjectURL`). Latencia percibida: 3–6 s. Desplegado: Function `chatLiveVideo` (revisión `chatlivevideo-00003-faw`) y Hosting `app`.
 - **Optimización de fotos**: desplegado en hosting. Criterio inteligente: optimiza si lado mayor > 1600 px o peso > 400 KB. Reducción proporcional a lado mayor 1600 px con JPEG 0.82; preservación estricta de PNG y canal alfa para transparencias/documentos. Subida atómica con `uploadBytes` para fotos <= 5 MB en lugar de `uploadBytesResumable` (ahorro de ~86% de bytes, upload pasa de ~2.6s a ~350ms). Preview local inmediato. Validado físicamente: PASS.
