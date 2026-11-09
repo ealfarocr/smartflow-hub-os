@@ -1,0 +1,83 @@
+import axios from 'axios';
+
+/**
+ * Modelo del Agente IA (WhatsApp/Meta) — global para todos los negocios.
+ * Principal: Claude Sonnet 5.5 (si existe ANTHROPIC_API_KEY). Respaldo automático:
+ * OpenAI gpt-4o-mini (si Claude falla o no hay key de Anthropic), para que el bot
+ * nunca se quede mudo. Ambos devuelven el MISMO contrato: un texto con el JSON de salida.
+ */
+export const CLAUDE_AGENT_MODEL = 'claude-sonnet-5-5';
+export const OPENAI_FALLBACK_MODEL = 'gpt-4o-mini';
+
+/** Claude no tiene response_format JSON: se extrae el objeto { ... } aunque venga con ``` o texto extra. */
+export function extractJsonText(raw: string): string {
+  const t = (raw || '').trim();
+  const start = t.indexOf('{');
+  const end = t.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) return t;
+  return t.slice(start, end + 1);
+}
+
+async function callClaude(systemPrompt: string, userText: string, apiKey: string): Promise<string | null> {
+  const res = await axios.post(
+    'https://api.anthropic.com/v1/messages',
+    {
+      model: CLAUDE_AGENT_MODEL,
+      max_tokens: 700,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userText }],
+    },
+    {
+      headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      timeout: 45_000,
+    },
+  );
+  const blocks: any[] = res.data?.content || [];
+  const text = blocks.filter((b) => b?.type === 'text').map((b) => b.text).join('');
+  return text ? extractJsonText(text) : null;
+}
+
+async function callOpenAI(systemPrompt: string, userText: string, apiKey: string): Promise<string | null> {
+  const res = await axios.post(
+    'https://api.openai.com/v1/chat/completions',
+    {
+      model: OPENAI_FALLBACK_MODEL,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userText },
+      ],
+      response_format: { type: 'json_object' },
+      max_tokens: 350,
+      temperature: 0.55,
+    },
+    { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 45_000 },
+  );
+  return res.data?.choices?.[0]?.message?.content || null;
+}
+
+export async function callAgentModel(
+  systemPrompt: string,
+  userText: string,
+  env: { ANTHROPIC_API_KEY?: string; OPENAI_API_KEY?: string } = process.env,
+): Promise<{ text: string; provider: 'claude' | 'openai' } | null> {
+  if (env.ANTHROPIC_API_KEY) {
+    try {
+      const text = await callClaude(systemPrompt, userText, env.ANTHROPIC_API_KEY);
+      if (text) return { text, provider: 'claude' };
+      console.warn('[AI Model] Claude no devolvió texto; usando respaldo OpenAI.');
+    } catch (e: any) {
+      console.warn('[AI Model] Claude falló; usando respaldo OpenAI:', e?.response?.status || e?.message);
+    }
+  }
+  if (!env.OPENAI_API_KEY) {
+    console.warn('[AI Model] Sin proveedor disponible (falta OPENAI_API_KEY).');
+    return null;
+  }
+  try {
+    const text = await callOpenAI(systemPrompt, userText, env.OPENAI_API_KEY);
+    return text ? { text, provider: 'openai' } : null;
+  } catch (e: any) {
+    console.error('[AI Model] OpenAI falló:', e?.response?.status || e?.message);
+    return null;
+  }
+}

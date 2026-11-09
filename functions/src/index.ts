@@ -23,6 +23,7 @@ import {
 import { checkMembershipAuth, checkConversationTenantMatch, buildMetaErrorDetail, MetaErrorDetail } from './sendMessageAuth';
 import { runSendMetaMessage } from './sendMetaMessageCore';
 import { buildStrictAgentPrompt } from './strictAgentPrompt';
+import { callAgentModel } from './aiModel';
 import { checkVendorPinAuth, buildBreakGlassAuditEvent, checkPinLoginAllowed } from './vendorPinAuth';
 import { shouldApplyStatusUpdate, buildWebhookMetaError } from './messageStatusUpdate';
 import { assignConversationAdvisor as assignConversationAdvisorImpl, ensureConversationAdvisor } from './autoAssign';
@@ -396,34 +397,14 @@ SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto
 {"reply":"tu respuesta al cliente aquí","crm_action":null,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
 Reglas para crm_action: null=conversación general | "seguimiento"=interés serio, ausente que volverá, O quiere agendar pero AÚN NO dio un día concreto | "visita"=SOLO si tienes nombre real Y un día específico que el CLIENTE mencionó (visit_date = ese día exacto, NUNCA hoy ni inventado) | "venta"=cliente confirma compra/pago | "perdido"=cliente rechaza claramente.`;
 
-    const openaiKey = process.env.OPENAI_API_KEY;
-    if (!openaiKey) {
-      console.warn('[AI Autopilot] OPENAI_API_KEY no configurada.');
+    // Modelo global: Claude Sonnet 5.5 con respaldo a OpenAI (ver aiModel.ts).
+    const modelResult = await callAgentModel(systemPrompt, incomingText);
+    if (!modelResult) {
+      console.error('[AI Autopilot] Ningún modelo devolvió respuesta.');
       return;
     }
-
-    console.log(`[AI Autopilot] Consultando GPT-4o-mini...`);
-
-    const response = await axios.post(
-      'https://api.openai.com/v1/chat/completions',
-      {
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: incomingText }
-        ],
-        response_format: { type: 'json_object' },
-        max_tokens: 350,
-        temperature: 0.55
-      },
-      { headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' } }
-    );
-
-    const candidate = response.data?.choices?.[0]?.message?.content;
-    if (!candidate) {
-      console.error('[AI Autopilot] GPT-4o-mini no retornó respuesta.');
-      return;
-    }
+    console.log(`[AI Autopilot] Modelo usado: ${modelResult.provider}`);
+    const candidate = modelResult.text;
 
     let parsed: any = {};
     try { parsed = JSON.parse(candidate); } catch { parsed = { reply: candidate }; }
@@ -824,7 +805,7 @@ const ensureAdvisorForExistingConversation = (tenantId: string, conversationId: 
 /**
  * Webhook de WhatsApp Cloud API
  */
-export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).https.onRequest(async (req, res) => {
+export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] }).https.onRequest(async (req, res) => {
   // 1. Verificación del Webhook (GET)
   if (req.method === 'GET') {
     const mode = req.query['hub.mode'];
@@ -1328,7 +1309,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }
 /**
  * Webhook Unificado de Meta (Instagram DMs & Facebook Messenger)
  */
-export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).https.onRequest(async (req, res) => {
+export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'] }).https.onRequest(async (req, res) => {
   // 1. Verificación (GET)
   if (req.method === 'GET') {
     const mode = req.query['hub.mode'];
