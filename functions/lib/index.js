@@ -58,6 +58,8 @@ const axios_1 = __importDefault(require("axios"));
 const pinAuth_1 = require("./pinAuth");
 const sendMessageAuth_1 = require("./sendMessageAuth");
 const sendMetaMessageCore_1 = require("./sendMetaMessageCore");
+const strictAgentPrompt_1 = require("./strictAgentPrompt");
+const aiModel_1 = require("./aiModel");
 const vendorPinAuth_1 = require("./vendorPinAuth");
 const messageStatusUpdate_1 = require("./messageStatusUpdate");
 const autoAssign_1 = require("./autoAssign");
@@ -260,7 +262,9 @@ async function triggerAiAutopilot(tenantId, conversationId, incomingText, source
             .filter((f) => f.content)
             .map((f) => `=== ${f.name} ===\n${f.content}`)
             .join('\n\n');
-        const globalCapped = globalKnowledge.length > 6000 ? globalKnowledge.slice(0, 6000) + '\n[...]' : globalKnowledge;
+        // MODO ESTRICTO (opt-in por negocio): solo los documentos propios del negocio, sin base global.
+        const strictMode = agentConfig.strictMode === true;
+        const globalCapped = strictMode ? '' : (globalKnowledge.length > 6000 ? globalKnowledge.slice(0, 6000) + '\n[...]' : globalKnowledge);
         const tenantCapped = tenantRaw.length > 10000 ? tenantRaw.slice(0, 10000) + '\n[...]' : tenantRaw;
         const knowledgeContext = [globalCapped, tenantCapped].filter(Boolean).join('\n\n');
         const history = recentMsgsSnap.docs
@@ -275,8 +279,16 @@ async function triggerAiAutopilot(tenantId, conversationId, incomingText, source
         const clientNameContext = isGenericName
             ? `Nombre del contacto: DESCONOCIDO — debes pedirlo antes de agendar.`
             : `Nombre del contacto: ${contactName}`;
-        const systemPrompt = knowledgeContext
-            ? `Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
+        const systemPrompt = (strictMode && knowledgeContext)
+            ? (0, strictAgentPrompt_1.buildStrictAgentPrompt)({
+                businessName,
+                clientNameContext,
+                knowledgeContext,
+                history,
+                today: new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+            })
+            : knowledgeContext
+                ? `Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
 IDENTIDAD: Los documentos de entrenamiento definen quién eres, cómo te llamas, qué vendes y los precios. Síguelos al pie de la letra y habla del producto con seguridad total.
 NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
 
@@ -376,7 +388,7 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
 Si envías un archivo de ARCHIVOS DISPONIBLES: pon su URL exacta en media_url y "image" o "document" en media_type. El reply debe acompañar el envío.
 Hoy es: ${new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.
 Si el cliente menciona un día de visita, calcula la fecha ISO YYYY-MM-DD más cercana en visit_date. Si no confirma hora, usa "10:00" como default en visit_time y pregunta si esa hora le queda bien.`
-            : `Eres el asistente virtual de ${businessName}.
+                : `Eres el asistente virtual de ${businessName}.
 Todavía no tienes documentos de entrenamiento cargados, así que no conoces precios, medidas ni detalles específicos del proyecto.
 
 CÓMO RESPONDER SIN CONOCIMIENTO:
@@ -402,27 +414,14 @@ ${history}
 SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto extra):
 {"reply":"tu respuesta al cliente aquí","crm_action":null,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
 Reglas para crm_action: null=conversación general | "seguimiento"=interés serio, ausente que volverá, O quiere agendar pero AÚN NO dio un día concreto | "visita"=SOLO si tienes nombre real Y un día específico que el CLIENTE mencionó (visit_date = ese día exacto, NUNCA hoy ni inventado) | "venta"=cliente confirma compra/pago | "perdido"=cliente rechaza claramente.`;
-        const openaiKey = process.env.OPENAI_API_KEY;
-        if (!openaiKey) {
-            console.warn('[AI Autopilot] OPENAI_API_KEY no configurada.');
+        // Modelo global: Claude Sonnet 5.5 con respaldo a OpenAI (ver aiModel.ts).
+        const modelResult = await (0, aiModel_1.callAgentModel)(systemPrompt, incomingText);
+        if (!modelResult) {
+            console.error('[AI Autopilot] Ningún modelo devolvió respuesta.');
             return;
         }
-        console.log(`[AI Autopilot] Consultando GPT-4o-mini...`);
-        const response = await axios_1.default.post('https://api.openai.com/v1/chat/completions', {
-            model: 'gpt-4o-mini',
-            messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: incomingText }
-            ],
-            response_format: { type: 'json_object' },
-            max_tokens: 350,
-            temperature: 0.55
-        }, { headers: { Authorization: `Bearer ${openaiKey}`, 'Content-Type': 'application/json' } });
-        const candidate = response.data?.choices?.[0]?.message?.content;
-        if (!candidate) {
-            console.error('[AI Autopilot] GPT-4o-mini no retornó respuesta.');
-            return;
-        }
+        console.log(`[AI Autopilot] Modelo usado: ${modelResult.provider}`);
+        const candidate = modelResult.text;
         let parsed = {};
         try {
             parsed = JSON.parse(candidate);
@@ -434,9 +433,18 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         const crmAction = parsed.crm_action || null;
         const visitDate = parsed.visit_date || null;
         const visitTime = parsed.visit_time || null;
-        const botMediaUrl = parsed.media_url || null;
-        const botMediaType = parsed.media_type || null;
+        // En modo estricto el bot nunca adjunta archivos.
+        const botMediaUrl = strictMode ? null : (parsed.media_url || null);
+        const botMediaType = strictMode ? null : (parsed.media_type || null);
         console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction}`);
+        // MODO ESTRICTO: el % exacto de la tasa solo se menciona si el cliente lo pregunta.
+        if (strictMode && !/tasa|inter[eé]s|porcentaje|%/i.test(incomingText)) {
+            aiReply = aiReply
+                .replace(/\s*(?:del?\s+)?8(?:[.,]0+)?\s*(?:%|por\s*ciento)(?:\s+anual)?/gi, '')
+                .replace(/\s{2,}/g, ' ')
+                .replace(/\s+([.,;:])/g, '$1')
+                .trim();
+        }
         // POST-PROCESADO: detectar cierres del cliente y evitar bucles de preguntas.
         // OJO: solo palabras de "ya terminé por ahora" (gracias, listo, hasta luego...).
         // Palabras de entusiasmo/interés ("excelente", "genial", "sí", "claro") NO van
@@ -799,7 +807,7 @@ const ensureAdvisorForExistingConversation = (tenantId, conversationId, leadId) 
 /**
  * Webhook de WhatsApp Cloud API
  */
-exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).https.onRequest(async (req, res) => {
+exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'], timeoutSeconds: 90 }).https.onRequest(async (req, res) => {
     // 1. Verificación del Webhook (GET)
     if (req.method === 'GET') {
         const mode = req.query['hub.mode'];
@@ -1212,7 +1220,7 @@ exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).htt
                     console.log(`Mensaje procesado para tenant ${tenantId}. Conv: ${conversationId}`);
                     // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
                     if (integrationData.isAiAutomated) {
-                        triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
+                        await triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
                             phoneNumberId: integrationData.phoneNumberId,
                             accessToken: integrationData.accessToken
                         }).catch(e => console.error('Error running AI Autopilot WhatsApp:', e));
@@ -1278,7 +1286,7 @@ exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).htt
 /**
  * Webhook Unificado de Meta (Instagram DMs & Facebook Messenger)
  */
-exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).https.onRequest(async (req, res) => {
+exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'], timeoutSeconds: 90 }).https.onRequest(async (req, res) => {
     // 1. Verificación (GET)
     if (req.method === 'GET') {
         const mode = req.query['hub.mode'];
@@ -1474,7 +1482,7 @@ exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY'] }).https.o
                     });
                     // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
                     if (integrationData.isAiAutomated) {
-                        triggerAiAutopilot(tenantId, conversationId, text, source, {
+                        await triggerAiAutopilot(tenantId, conversationId, text, source, {
                             accessToken: integrationData.accessToken,
                             recipientId: senderId
                         }).catch(e => console.error('Error running AI Autopilot Meta:', e));
@@ -1796,6 +1804,21 @@ exports.sendWhatsappMessage = (0, https_1.onCall)({
     // número de WhatsApp de A, y se escribía en el hilo de mensajes de B.
     if (!(0, sendMessageAuth_1.checkConversationTenantMatch)(convData?.tenantId, tenantId)) {
         throw new https_1.HttpsError('permission-denied', 'Esta conversación no pertenece a tu negocio.');
+    }
+    // P1 SEGURIDAD (CORRECTION 04): ownership de la conversación
+    // Owner/Admin/SuperAdmin operan tenant-wide; Asesor Comercial y Técnico solo la
+    // conversación asignada a su propio uid; conversación sin asignar requiere claim.
+    const access = (0, sendMessageAuth_1.checkConversationSendAccess)({
+        isSuperAdmin: isSuperAdminCaller,
+        role: membershipData?.role ?? null,
+        conversationAdvisorId: convData?.advisorId,
+        uid,
+    });
+    if (!access.allowed) {
+        const message = access.reason === 'unassigned-conversation'
+            ? 'La conversación no tiene asesor asignado. Tómala primero.'
+            : 'Esta conversación está asignada a otro asesor.';
+        throw new https_1.HttpsError('permission-denied', message);
     }
     const destinationPhone = convData?.phoneE164 || convData?.phoneRaw;
     if (convData?.lastMessageSender === 'advisor' && convData.lastMessageDate) {

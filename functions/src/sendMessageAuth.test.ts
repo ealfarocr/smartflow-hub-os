@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { checkMembershipAuth, checkConversationTenantMatch, buildMetaErrorDetail } from './sendMessageAuth';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  checkMembershipAuth,
+  checkConversationTenantMatch,
+  checkConversationSendAccess,
+  buildMetaErrorDetail,
+} from './sendMessageAuth';
 
 describe('checkMembershipAuth — fix outbound SuperAdmin (LOOP)', () => {
   it('1. SuperAdmin sin membership activa -> ALLOW', () => {
@@ -94,3 +99,468 @@ describe('buildMetaErrorDetail — P0 USADITOS 2026-09-14: subcode ausente no de
 // un tenant distinto al solicitado. Verificado por lectura de código, no por
 // test unitario (no hay lógica de decisión que testear, es una propiedad de
 // la query de Firestore).
+
+describe('checkConversationSendAccess — ownership policy (CORRECTION 04)', () => {
+  it('E. Advisor A + conversación Advisor B -> DENIED (not-assigned-advisor)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Asesor Comercial',
+      conversationAdvisorId: 'advisor-B',
+      uid: 'advisor-A',
+    });
+    expect(res.allowed).toBe(false);
+    expect(res.reason).toBe('not-assigned-advisor');
+  });
+
+  it('F. Técnico A + conversación ajena -> DENIED (not-assigned-advisor)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Técnico',
+      conversationAdvisorId: 'advisor-B',
+      uid: 'tecnico-A',
+    });
+    expect(res.allowed).toBe(false);
+    expect(res.reason).toBe('not-assigned-advisor');
+  });
+
+  it('G. Advisor asignado -> ALLOWED', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Asesor Comercial',
+      conversationAdvisorId: 'advisor-A',
+      uid: 'advisor-A',
+    });
+    expect(res.allowed).toBe(true);
+  });
+
+  it('H. Técnico asignado -> ALLOWED', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Técnico',
+      conversationAdvisorId: 'tecnico-A',
+      uid: 'tecnico-A',
+    });
+    expect(res.allowed).toBe(true);
+  });
+
+  it('I. Owner mismo tenant -> ALLOWED (incluso con otro asesor asignado)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Owner',
+      conversationAdvisorId: 'advisor-B',
+      uid: 'owner-uid',
+    });
+    expect(res.allowed).toBe(true);
+  });
+
+  it('J. Admin mismo tenant -> ALLOWED (incluso con otro asesor asignado)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Admin',
+      conversationAdvisorId: 'advisor-B',
+      uid: 'admin-uid',
+    });
+    expect(res.allowed).toBe(true);
+  });
+
+  it('K. SuperAdmin + tenant match -> ALLOWED (bypass de rol)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: true,
+      role: null,
+      conversationAdvisorId: 'advisor-B',
+      uid: 'superadmin-uid',
+    });
+    expect(res.allowed).toBe(true);
+  });
+
+  it('L. Advisor sobre conversación sin asignar -> DENIED (unassigned-conversation)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Asesor Comercial',
+      conversationAdvisorId: null,
+      uid: 'advisor-A',
+    });
+    expect(res.allowed).toBe(false);
+    expect(res.reason).toBe('unassigned-conversation');
+  });
+
+  it('L2. Advisor sobre conversación con advisorId vacío -> DENIED (unassigned-conversation)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Asesor Comercial',
+      conversationAdvisorId: '',
+      uid: 'advisor-A',
+    });
+    expect(res.allowed).toBe(false);
+    expect(res.reason).toBe('unassigned-conversation');
+  });
+
+  it('M. Técnico sobre conversación sin asignar -> DENIED (unassigned-conversation)', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Técnico',
+      conversationAdvisorId: null,
+      uid: 'tecnico-A',
+    });
+    expect(res.allowed).toBe(false);
+    expect(res.reason).toBe('unassigned-conversation');
+  });
+
+  it('N. Owner sobre conversación sin asignar -> ALLOWED', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Owner',
+      conversationAdvisorId: null,
+      uid: 'owner-uid',
+    });
+    expect(res.allowed).toBe(true);
+  });
+
+  it('N2. Admin sobre conversación sin asignar -> ALLOWED', () => {
+    const res = checkConversationSendAccess({
+      isSuperAdmin: false,
+      role: 'Admin',
+      conversationAdvisorId: null,
+      uid: 'admin-uid',
+    });
+    expect(res.allowed).toBe(true);
+  });
+});
+
+describe('sendWhatsappMessage — pipeline de autorización y guardias de seguridad (CORRECTION 04)', () => {
+  interface PipelineContext {
+    authUid?: string;
+    isSuperAdmin?: boolean;
+    membership?: { status: string; role: string } | null;
+    requestedTenantId: string;
+    conversation?: { tenantId: string; advisorId?: string | null } | null;
+  }
+
+  function simulateSendWhatsappPipeline(ctx: PipelineContext, callbacks: {
+    callGraph: () => void;
+    persistMessage: () => void;
+    updateConversation: () => void;
+  }): { allowed: boolean; error?: string } {
+    // 1. Auth check
+    if (!ctx.authUid) {
+      return { allowed: false, error: 'Usuario no autenticado' };
+    }
+
+    // 2. Membership & role check
+    const membershipAuth = checkMembershipAuth({
+      isSuperAdmin: ctx.isSuperAdmin ?? false,
+      membership: ctx.membership ?? null,
+    });
+    if (!membershipAuth.allowed) {
+      return {
+        allowed: false,
+        error: membershipAuth.reason === 'read-only-role'
+          ? 'Tu rol es de solo lectura — no podés enviar mensajes.'
+          : 'No tienes una membresía activa en este tenant',
+      };
+    }
+
+    // 4. Conversation read & tenant match
+    if (!ctx.conversation) {
+      return { allowed: false, error: 'Conversación no encontrada' };
+    }
+    if (!checkConversationTenantMatch(ctx.conversation.tenantId, ctx.requestedTenantId)) {
+      return { allowed: false, error: 'Esta conversación no pertenece a tu negocio.' };
+    }
+
+    // 4b. Conversation ownership check (CORRECTION 04)
+    const access = checkConversationSendAccess({
+      isSuperAdmin: ctx.isSuperAdmin ?? false,
+      role: ctx.membership?.role ?? null,
+      conversationAdvisorId: ctx.conversation.advisorId,
+      uid: ctx.authUid,
+    });
+    if (!access.allowed) {
+      return {
+        allowed: false,
+        error: access.reason === 'unassigned-conversation'
+          ? 'La conversación no tiene asesor asignado. Tómala primero.'
+          : 'Esta conversación está asignada a otro asesor.',
+      };
+    }
+
+    // Si pasa todas las guardias, ejecuta Graph y persistencia
+    callbacks.callGraph();
+    callbacks.persistMessage();
+    callbacks.updateConversation();
+    return { allowed: true };
+  }
+
+  it('A. unauthenticated -> DENIED; Graph NO llamado, mensaje NO persistido, conversación NO actualizada', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      { requestedTenantId: 'tA', conversation: { tenantId: 'tA', advisorId: 'u1' } },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('Usuario no autenticado');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('B. inactive membership -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'u1',
+        membership: { status: 'suspended', role: 'Asesor Comercial' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'u1' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('No tienes una membresía activa en este tenant');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('C. Solo lectura -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'u1',
+        membership: { status: 'active', role: 'Solo lectura' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'u1' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('Tu rol es de solo lectura — no podés enviar mensajes.');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('D. Tenant A + conversation Tenant B -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'u1',
+        membership: { status: 'active', role: 'Asesor Comercial' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tB', advisorId: 'u1' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('Esta conversación no pertenece a tu negocio.');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('E. Advisor A + conversation Advisor B -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'advisor-A',
+        membership: { status: 'active', role: 'Asesor Comercial' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'advisor-B' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('Esta conversación está asignada a otro asesor.');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('F. Técnico A + conversation ajena -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'tecnico-A',
+        membership: { status: 'active', role: 'Técnico' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'advisor-B' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('Esta conversación está asignada a otro asesor.');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('L. Advisor sobre conversación sin asignar -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'advisor-A',
+        membership: { status: 'active', role: 'Asesor Comercial' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: null },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('La conversación no tiene asesor asignado. Tómala primero.');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('M. Técnico sobre conversación sin asignar -> DENIED; Graph NO llamado, mensaje NO persistido', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'tecnico-A',
+        membership: { status: 'active', role: 'Técnico' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: '' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(false);
+    expect(res.error).toBe('La conversación no tiene asesor asignado. Tómala primero.');
+    expect(callGraph).not.toHaveBeenCalled();
+    expect(persistMessage).not.toHaveBeenCalled();
+    expect(updateConversation).not.toHaveBeenCalled();
+  });
+
+  it('G. Advisor asignado -> ALLOWED; Graph y persistencia ejecutados', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'advisor-A',
+        membership: { status: 'active', role: 'Asesor Comercial' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'advisor-A' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(true);
+    expect(callGraph).toHaveBeenCalledTimes(1);
+    expect(persistMessage).toHaveBeenCalledTimes(1);
+    expect(updateConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('H. Técnico asignado -> ALLOWED; Graph y persistencia ejecutados', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'tecnico-A',
+        membership: { status: 'active', role: 'Técnico' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'tecnico-A' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(true);
+    expect(callGraph).toHaveBeenCalledTimes(1);
+    expect(persistMessage).toHaveBeenCalledTimes(1);
+    expect(updateConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('I. Owner mismo tenant -> ALLOWED (incluso sobre conversación de otro asesor)', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'owner-uid',
+        membership: { status: 'active', role: 'Owner' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'advisor-B' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(true);
+    expect(callGraph).toHaveBeenCalledTimes(1);
+  });
+
+  it('J. Admin mismo tenant -> ALLOWED (incluso sobre conversación de otro asesor)', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'admin-uid',
+        membership: { status: 'active', role: 'Admin' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'advisor-B' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(true);
+    expect(callGraph).toHaveBeenCalledTimes(1);
+  });
+
+  it('K. SuperAdmin + tenant match -> ALLOWED (incluso sin membership)', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const res = simulateSendWhatsappPipeline(
+      {
+        authUid: 'superadmin-uid',
+        isSuperAdmin: true,
+        membership: null,
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: 'advisor-B' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(res.allowed).toBe(true);
+    expect(callGraph).toHaveBeenCalledTimes(1);
+  });
+
+  it('N. Owner/Admin sobre conversación sin asignar -> ALLOWED', () => {
+    const callGraph = vi.fn();
+    const persistMessage = vi.fn();
+    const updateConversation = vi.fn();
+    const resOwner = simulateSendWhatsappPipeline(
+      {
+        authUid: 'owner-uid',
+        membership: { status: 'active', role: 'Owner' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: null },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(resOwner.allowed).toBe(true);
+
+    const resAdmin = simulateSendWhatsappPipeline(
+      {
+        authUid: 'admin-uid',
+        membership: { status: 'active', role: 'Admin' },
+        requestedTenantId: 'tA',
+        conversation: { tenantId: 'tA', advisorId: '' },
+      },
+      { callGraph, persistMessage, updateConversation }
+    );
+    expect(resAdmin.allowed).toBe(true);
+    expect(callGraph).toHaveBeenCalledTimes(2);
+  });
+});

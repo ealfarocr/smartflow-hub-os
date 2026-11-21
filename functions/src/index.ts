@@ -20,7 +20,7 @@ import {
   PIN_MAX_ATTEMPTS, PIN_LOCKOUT_MS, hashPin, verifyPinHash, generatePin, normalizeLoginHandle,
   PIN_LOGIN_GENERIC_ERROR, DUMMY_PIN_SALT, DUMMY_PIN_HASH,
 } from './pinAuth';
-import { checkMembershipAuth, checkConversationTenantMatch, buildMetaErrorDetail, MetaErrorDetail } from './sendMessageAuth';
+import { checkMembershipAuth, checkConversationTenantMatch, checkConversationSendAccess, buildMetaErrorDetail, MetaErrorDetail } from './sendMessageAuth';
 import { runSendMetaMessage } from './sendMetaMessageCore';
 import { buildStrictAgentPrompt } from './strictAgentPrompt';
 import { callAgentModel } from './aiModel';
@@ -1897,6 +1897,23 @@ export const sendWhatsappMessage = onCall({
   if (!checkConversationTenantMatch(convData?.tenantId, tenantId)) {
     throw new HttpsError('permission-denied', 'Esta conversación no pertenece a tu negocio.');
   }
+
+  // P1 SEGURIDAD (CORRECTION 04): ownership de la conversación
+  // Owner/Admin/SuperAdmin operan tenant-wide; Asesor Comercial y Técnico solo la
+  // conversación asignada a su propio uid; conversación sin asignar requiere claim.
+  const access = checkConversationSendAccess({
+    isSuperAdmin: isSuperAdminCaller,
+    role: membershipData?.role ?? null,
+    conversationAdvisorId: convData?.advisorId,
+    uid,
+  });
+  if (!access.allowed) {
+    const message = access.reason === 'unassigned-conversation'
+      ? 'La conversación no tiene asesor asignado. Tómala primero.'
+      : 'Esta conversación está asignada a otro asesor.';
+    throw new HttpsError('permission-denied', message);
+  }
+
   const destinationPhone = convData?.phoneE164 || convData?.phoneRaw;
 
   if (convData?.lastMessageSender === 'advisor' && convData.lastMessageDate) {
