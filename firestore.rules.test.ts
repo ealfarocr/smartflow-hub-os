@@ -698,3 +698,54 @@ describe('CORRECCIÓN 01 — Aislamiento Server-Side por Asesor', () => {
   });
 });
 
+
+// Hub Next S2 — public_payment_links: /pay/{id} lee UN link por id (get público),
+// pero la colección no se puede enumerar (list) sin sesión ni con sesión de otro negocio.
+describe('public_payment_links — get público, list cerrado (Hub Next S2)', () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, 'public_payment_links', 'linkA'), {
+        id: 'linkA', tenantId: 'tenantA', businessName: 'Negocio A', customer: 'Cliente A',
+        concept: 'Servicio', amount: 100, currency: 'USD', status: 'pending',
+      });
+      await setDoc(doc(db, 'public_payment_links', 'linkB'), {
+        id: 'linkB', tenantId: 'tenantB', businessName: 'Negocio B', customer: 'Cliente B',
+        concept: 'Servicio', amount: 50, currency: 'USD', status: 'pending',
+      });
+    });
+  });
+
+  it('sin sesión: get de un link concreto = ALLOW (flujo /pay/{id})', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertSucceeds(getDoc(doc(db, 'public_payment_links', 'linkA')));
+  });
+
+  it('sin sesión: listar la colección = DENY', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDocs(collection(db, 'public_payment_links')));
+  });
+
+  it('sin sesión: query filtrada por tenantId = DENY', async () => {
+    const db = testEnv.unauthenticatedContext().firestore();
+    await assertFails(getDocs(query(collection(db, 'public_payment_links'), where('tenantId', '==', 'tenantA'))));
+  });
+
+  it('miembro de otro negocio: listar = DENY (también autenticado)', async () => {
+    const db = testEnv.authenticatedContext('vendorB').firestore();
+    await assertFails(getDocs(collection(db, 'public_payment_links')));
+  });
+
+  it('crear sigue permitido al Owner del negocio y denegado a otro negocio', async () => {
+    const owner = testEnv.authenticatedContext('ownerA').firestore();
+    await assertSucceeds(setDoc(doc(owner, 'public_payment_links', 'linkNuevo'), {
+      id: 'linkNuevo', tenantId: 'tenantA', businessName: 'A', customer: 'C', concept: 'X',
+      amount: 10, currency: 'USD', status: 'pending',
+    }));
+    const other = testEnv.authenticatedContext('vendorB').firestore();
+    await assertFails(setDoc(doc(other, 'public_payment_links', 'linkAjeno'), {
+      id: 'linkAjeno', tenantId: 'tenantA', businessName: 'A', customer: 'C', concept: 'X',
+      amount: 10, currency: 'USD', status: 'pending',
+    }));
+  });
+});

@@ -28,6 +28,7 @@ import { checkVendorPinAuth, buildBreakGlassAuditEvent, checkPinLoginAllowed } f
 import { shouldApplyStatusUpdate, buildWebhookMetaError } from './messageStatusUpdate';
 import { assignConversationAdvisor as assignConversationAdvisorImpl, ensureConversationAdvisor } from './autoAssign';
 import { checkTenantAdminAuth } from './tenantAdminAuth';
+import { assertSuperAdminCaller } from './superAdminOnlyAuth';
 import {
   resolveAccessState, resolveAccessActionsFor, checkSetVendorPinTransition,
   SUSPENDED_PIN_ERROR,
@@ -1754,7 +1755,9 @@ export const generateMarketingImage = onCall({
   timeoutSeconds: 120,
   secrets: ['OPENAI_API_KEY']
 }, async (request) => {
-  if (!request.auth) throw new HttpsError('unauthenticated', 'Usuario no autenticado');
+  // Hub Next S3: solo el generador de marketing del SuperAdmin lo usa; antes
+  // cualquier cuenta autenticada podía gastar imágenes de gpt-image-1.
+  await assertSuperAdminCaller(db, request.auth);
 
   const { format } = request.data as {
     format: 'instagram' | 'facebook' | 'blog';
@@ -1792,7 +1795,7 @@ Scene: a premium dark desk environment — a sleek laptop and a smartphone side 
   if (!b64) throw new HttpsError('internal', 'gpt-image-1 no retornó imagen');
 
   // Subir a Firebase Storage para obtener URL pública (requerida por Meta API)
-  const uid = request.auth.uid;
+  const uid = request.auth!.uid; // garantizado por assertSuperAdminCaller al inicio
   const filename = `marketing-images/${uid}/${format}-${Date.now()}.png`;
   const bucket = admin.storage().bucket();
   const file = bucket.file(filename);
@@ -4710,10 +4713,9 @@ export const generateSocialMediaContent = onCall({
   memory: '256MiB',
   timeoutSeconds: 60,
 }, async (request) => {
-  // Asegurar que el usuario está logueado
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Debes iniciar sesión para usar este generador.');
-  }
+  // Hub Next S3: uso exclusivo del SuperAdmin (MarketingView); antes bastaba
+  // con estar autenticado y cada llamada consumía cuota de Gemini.
+  await assertSuperAdminCaller(db, request.auth);
 
   const { topic, tone, additionalNotes } = request.data || {};
   if (!topic || typeof topic !== 'string') {
@@ -4878,8 +4880,10 @@ Estructura requerida del JSON:
   }
 }`;
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-    
+    // La clave viaja en el header (x-goog-api-key) y no en la URL, para que no
+    // quede en logs de acceso ni en mensajes de error de axios.
+    const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+
     console.log('[Gemini API] Iniciando petición a Gemini 1.5 Flash...');
     const response = await axios.post(geminiUrl, {
       contents: [{
@@ -4890,6 +4894,8 @@ Estructura requerida del JSON:
       generationConfig: {
         responseMimeType: "application/json"
       }
+    }, {
+      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' }
     });
 
     let jsonText = response.data.candidates[0].content.parts[0].text;

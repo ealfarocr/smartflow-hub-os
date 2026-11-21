@@ -26,7 +26,8 @@ export interface MediaLibraryItem {
 }
 
 export interface AIAgentConfig {
-  apiKey: string;
+  /** @deprecated Hub Next S4: el servidor nunca la usó; no se guarda ni se muestra más. Puede existir en documentos antiguos. */
+  apiKey?: string;
   knowledgeFiles: { name: string; url: string; type: string; content?: string; size?: number }[];
   productFiles: { name: string; url: string; type: string; content?: string; size?: number }[];
   mediaLibrary?: MediaLibraryItem[];
