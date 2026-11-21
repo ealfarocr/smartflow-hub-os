@@ -488,7 +488,12 @@ service cloud.firestore {
     // ningún token/accessToken — solo los campos de contacto de pago que el
     // asesor eligió incluir en ESE link puntual.
     match /public_payment_links/{linkId} {
-      allow read: if true;
+      // Hub Next S2: antes "allow read: if true" incluía list, así que cualquiera
+      // sin sesión podía enumerar clientes, montos y teléfonos de todos los
+      // negocios. /pay/{id} solo hace get de un id concreto: get sigue público,
+      // list queda cerrado (los negocios consultan payment_requests, no esta).
+      allow get: if true;
+      allow list: if false;
       allow create: if isTenantMember(request.resource.data.tenantId) || isSuperAdmin();
       // Mismo criterio que payment_requests: el tenant puede administrar el
       // link (expirarlo, etc.) pero 'paid' solo lo escribe el backend tras un

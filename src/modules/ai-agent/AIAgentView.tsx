@@ -25,7 +25,6 @@ export const AIAgentView = () => {
   const knowledgeInputRef = useRef<HTMLInputElement>(null);
   const productInputRef = useRef<HTMLInputElement>(null);
   const [config, setConfig] = useState<AIAgentConfig>({
-    apiKey: '',
     knowledgeFiles: [],
     productFiles: [],
   });
@@ -40,7 +39,6 @@ export const AIAgentView = () => {
   useEffect(() => {
     if (aiAgentConfig) {
       setConfig({
-        apiKey: aiAgentConfig.apiKey || '',
         knowledgeFiles: aiAgentConfig.knowledgeFiles || [],
         productFiles: aiAgentConfig.productFiles || [],
         mediaLibrary: aiAgentConfig.mediaLibrary || [],
@@ -265,21 +263,15 @@ export const AIAgentView = () => {
                 </div>
                 <div>
                   <h3 className="font-black text-slate-900 dark:text-white text-lg">Conexión Maestro</h3>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Motor OpenAI GPT-4o</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Motor administrado por SmartFlow</p>
                 </div>
               </div>
 
+              {/* Hub Next S4: antes había un campo para pegar una API key; se guardaba en
+                  settings (legible por todos los miembros) y el servidor nunca la usaba. */}
               <div className="space-y-4">
-                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">OpenAI API Key <span className="text-emerald-500">(Opcional)</span></label>
-                <input
-                  type="password"
-                  value={config.apiKey}
-                  onChange={(e) => setConfig({ ...config, apiKey: e.target.value })}
-                  placeholder="sk-proj-... (ya configurada en el servidor)"
-                  className="w-full px-6 py-4 bg-slate-50 dark:bg-slate-900 border-2 border-transparent focus:border-[#1877F2]/20 focus:bg-white rounded-2xl outline-none text-slate-900 dark:text-white font-black transition-all"
-                />
                 <p className="text-[10px] font-bold text-emerald-600 leading-relaxed uppercase tracking-tight">
-                  ✅ La API Key ya está configurada en el servidor. No necesitas ingresarla aquí.
+                  ✅ El motor de IA ya está configurado en el servidor. No necesitas ingresar ninguna clave.
                 </p>
               </div>
             </div>
