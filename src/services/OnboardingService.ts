@@ -3,6 +3,7 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { TenantFeatures, TenantPlan } from '@/types';
 import { slugifyTenantId } from '@/utils/slug';
+import { getIndustryTemplate } from '@/utils/industryTemplates';
 
 export interface OnboardingData {
   businessName: string;
@@ -89,7 +90,8 @@ export const OnboardingService = {
       joinedAt: serverTimestamp(),
     });
 
-    // 4. Configuración inicial (Settings) clonada del Hub Maestro
+    // 4. Configuración inicial (Settings) con plantilla de pipeline por industria
+    const industryTemplate = getIndustryTemplate(data.industry);
     const initialSettings = {
       tenantId,
       company: {
@@ -99,11 +101,14 @@ export const OnboardingService = {
         phone: data.phone,
       },
       commercial: {
-        currency: data.currency || 'USD',
+        currency: data.currency || industryTemplate.defaultCurrency,
         quoteValidityDays: 15,
         maxDiscountPercent: 10,
         taxRatePercent: 0,
         defaultPaymentTerms: '',
+      },
+      pipeline: {
+        stages: industryTemplate.stages.map((s) => s.label),
       },
       features: featuresObj,
       onboarding: {

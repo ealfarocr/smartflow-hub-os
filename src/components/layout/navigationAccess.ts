@@ -52,3 +52,48 @@ export function canSeeNavItem(item: NavItemLike, ctx: NavAccessContext): boolean
 export function filterNavigation<T extends NavItemLike>(items: T[], ctx: NavAccessContext): T[] {
   return items.filter((item) => canSeeNavItem(item, ctx));
 }
+
+// Fase 2 — UX de 5 pilares + Ajustes (conservando el 100% de las URLs actuales).
+export type NavPillarKey = 'inicio' | 'atender' | 'vender' | 'agente' | 'resultados' | 'ajustes';
+
+const PILLAR_BY_HREF: Record<string, NavPillarKey> = {
+  '/dashboard': 'inicio',
+  '/conversaciones': 'atender',
+  '/tareas': 'atender',
+  '/agenda': 'atender',
+  '/crm': 'vender',
+  '/cotizaciones': 'vender',
+  '/catalogo': 'vender',
+  '/paquetes': 'vender',
+  '/pagos': 'vender',
+  '/ai-agent': 'agente',
+  '/multi-agent': 'agente',
+  '/auditoria': 'resultados',
+  '/usuarios': 'ajustes',
+  '/integraciones': 'ajustes',
+  '/configuracion': 'ajustes',
+  '/suscripcion': 'ajustes',
+  '/tienda': 'ajustes',
+  '/admin-mail': 'ajustes',
+  '/academia': 'ajustes',
+  '/partners': 'ajustes',
+};
+
+export function resolveNavPillar(href: string): NavPillarKey {
+  return PILLAR_BY_HREF[href] ?? 'ajustes';
+}
+
+export function groupNavigationByPillar<T extends NavItemLike>(items: T[]): Record<NavPillarKey, T[]> {
+  const grouped: Record<NavPillarKey, T[]> = {
+    inicio: [],
+    atender: [],
+    vender: [],
+    agente: [],
+    resultados: [],
+    ajustes: [],
+  };
+  for (const item of items) {
+    grouped[resolveNavPillar(item.href)].push(item);
+  }
+  return grouped;
+}

@@ -1,5 +1,19 @@
 # Estado del proyecto — SmartFlow Hub OS
 
+## ✅ Fase 2 completada y desplegada: Agente IA Versionado, UX de 5 Pilares, Plantillas de Industria y Modularización Backend (2026-12-18)
+
+- **Agente IA 2.0 (`AIAgentView.tsx` + `agentVersioning.ts`):**
+  - Cada guardado genera un snapshot inmutable (`configVersions`, últimos 10) con botón **Restaurar (Rollback 1 clic)**.
+  - Pestaña **VERSIONES** con supervisión humana para revisar y retirar aprendizajes automáticos (`learnedGuidelines`).
+- **UX de 5 Pilares + 4 Chips de Estado (`MainLayout.tsx`, `navigationAccess.ts`, `DashboardPageView.tsx`):**
+  - Menú lateral reorganizado en **Inicio · Atender · Vender · Mi Agente IA · Resultados · Ajustes** conservando el 100 % de las rutas y guards existentes.
+  - 4 chips de estado independientes en Dashboard (Negocio · Suscripción · Canal WhatsApp · Agente IA).
+- **Onboarding con Plantillas de Industria (`industryTemplates.ts` + `OnboardingService.ts`):**
+  - Pipelines iniciales por industria (Inmobiliaria, Automotriz, Salud, Ecommerce, Gastronomía, Servicios, Tecnología, General), todos compatibles con cierre `Venta Realizada` para Meta CAPI.
+- **Modularización Backend (`functions/src/domains/`):**
+  - Extraídos `superAdminAudit.ts` (`enterTenant`), `metaCapiTrigger.ts` (`onLeadStageUpdatedMetaCapi`) y `autoImproveScheduler.ts` (`nightlyAutoImproveBot`) fuera del monolito `functions/src/index.ts` preservando los nombres exactos de export.
+- **Validación y despliegue:** Frontend **381/381**, Functions **257/257**, `tsc` + `vite build` + `functions/tsc` en 0 errores. Desplegado `hosting:app`.
+
 ## ✅ Fase 1 completada y desplegada: Seguridad P0/P1 (E0, H10, H4, H11, H12, C6, C11, S1, S5–S7, SEC-02), Agente Unificado y Métricas Q1/Q2 (2026-12-18, commit `db2c503`)
 
 - **Seguridad P0/P1 cerrada en código y producción:**

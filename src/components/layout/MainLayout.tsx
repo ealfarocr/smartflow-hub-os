@@ -20,7 +20,7 @@ import { HeaderMoreMenu } from './HeaderMoreMenu'
 import { InboundSoundToggle } from './InboundSoundToggle'
 import { useInboundAlerts } from '@/hooks/useInboundAlerts'
 import { getEffectiveTools, ToolKey, isAdminRole } from '@/utils/permissions'
-import { filterNavigation } from './navigationAccess'
+import { filterNavigation, groupNavigationByPillar, NavPillarKey } from './navigationAccess'
 
 export const allNavItems = [
   // --- CORE SECTION ---
@@ -80,10 +80,12 @@ export const MainLayout = () => {
   });
 
   const [openGroups, setOpenGroups] = useState<{ [key: string]: boolean }>({
-    core: true,       // Abierto por defecto
-    tools: true,      // Abierto por defecto
-    marketing: true,  // Abierto por defecto
-    configs: false    // Cerrado por defecto (para que no esté desordenado)
+    atender: true,
+    vender: true,
+    agente: true,
+    resultados: true,
+    marketing: true,
+    ajustes: false,
   });
 
   const toggleGroup = (group: string) => {
@@ -93,31 +95,34 @@ export const MainLayout = () => {
     }));
   };
 
-  // 1. Herramientas Básicas (Gratuitas)
-  const coreItems = navigation.filter(i => !i.feature && i.href !== '/configuracion' && !i.superAdminOnly);
+  // Fase 2 — Agrupación UX en 5 pilares + Ajustes (conservando todas las rutas)
+  const pillars = groupNavigationByPillar(navigation);
 
-  // 2. Herramientas Premium (Tools)
-  const toolItems = navigation.filter(i => i.feature && !i.superAdminOnly);
-
-  // 3. Redes Sociales (RRSS / Marketing)
   const showMarketing = isSuperAdmin && !impersonatedName;
   const marketingItems = showMarketing ? [
     { name: 'Marketing & Redes', href: '/super-admin/marketing', icon: Sparkles }
   ] : [];
 
-  // 4. Configuración y Administración (Cerrado por defecto)
-  const configItems: { name: string, href: string, icon: any }[] = [];
-  if (navigation.some(i => i.href === '/configuracion')) {
-    configItems.push({ name: 'Configuración', href: '/configuracion', icon: Settings });
-  }
+  const ajustesItems: { name: string; href: string; icon: any }[] = [
+    ...pillars.ajustes.filter((i) => !i.superAdminOnly),
+  ];
   if (isSuperAdmin && !impersonatedName) {
-    configItems.push({ name: 'Inbox Admin', href: '/admin-mail', icon: Mail });
-    configItems.push({ name: 'Academia', href: '/academia', icon: GraduationCap });
-    configItems.push({ name: 'Partners', href: '/partners', icon: Handshake });
-    configItems.push({ name: 'Gestión de Negocios', href: '/super-admin', icon: LayoutGrid });
-    configItems.push({ name: 'Agente IA Global', href: '/super-admin/agente-global', icon: Bot });
-    configItems.push({ name: 'Librería Hub', href: '/super-admin/tools', icon: Zap });
+    ajustesItems.push({ name: 'Inbox Admin', href: '/admin-mail', icon: Mail });
+    ajustesItems.push({ name: 'Academia', href: '/academia', icon: GraduationCap });
+    ajustesItems.push({ name: 'Partners', href: '/partners', icon: Handshake });
+    ajustesItems.push({ name: 'Gestión de Negocios', href: '/super-admin', icon: LayoutGrid });
+    ajustesItems.push({ name: 'Agente IA Global', href: '/super-admin/agente-global', icon: Bot });
+    ajustesItems.push({ name: 'Librería Hub', href: '/super-admin/tools', icon: Zap });
   }
+
+  const sidebarSections: { key: NavPillarKey | 'marketing'; label: string; icon: any; items: { name: string; href: string; icon: any }[] }[] = ([
+    { key: 'atender' as const, label: 'Atender', icon: MessageSquareText, items: pillars.atender },
+    { key: 'vender' as const, label: 'Vender', icon: ShoppingBag, items: pillars.vender },
+    { key: 'agente' as const, label: 'Mi Agente IA', icon: Bot, items: pillars.agente },
+    { key: 'resultados' as const, label: 'Resultados', icon: ShieldCheck, items: pillars.resultados },
+    ...(marketingItems.length > 0 ? [{ key: 'marketing' as const, label: 'Redes Sociales', icon: Sparkles, items: marketingItems }] : []),
+    { key: 'ajustes' as const, label: 'Ajustes', icon: Settings, items: ajustesItems },
+  ]).filter((sec) => sec.items.length > 0);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   
@@ -182,208 +187,84 @@ export const MainLayout = () => {
           </button>
         </div>
         
-        <nav className="flex-1 overflow-y-auto py-2 space-y-4 px-3 scrollbar-hide">
-          {/* 1. Grupo: Herramientas Gratuitas */}
-          <div className="space-y-1">
-            <button
-              onClick={() => toggleGroup('core')}
-              className="w-full flex items-center justify-between px-3 py-2.5 text-[10px] font-black text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 uppercase tracking-widest transition-all rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40"
+        <nav className="flex-1 overflow-y-auto py-3 space-y-3 px-3 scrollbar-hide">
+          {/* Pilar 1: Inicio (acceso directo siempre visible) */}
+          {pillars.inicio.map((item) => (
+            <NavLink
+              key={item.name}
+              to={item.href}
+              onClick={() => toggleMobileMenu(false)}
+              className={({ isActive }) =>
+                `flex items-center px-4 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 group ${
+                  isActive
+                    ? 'text-white shadow-lg'
+                    : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700/50'
+                }`
+              }
+              style={({ isActive }: { isActive: boolean }) => isActive ? { backgroundColor: 'var(--primary)' } : {}}
             >
-              <span className="flex items-center gap-2">
-                <LayoutDashboard className="w-4 h-4 text-slate-400" />
-                Herramientas Básicas
-              </span>
-              {openGroups.core ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-            </button>
-            
-            <AnimatePresence initial={false}>
-              {openGroups.core && (
-                <motion.div
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="space-y-1 overflow-hidden"
-                >
-                  {coreItems.map((item) => (
-                    <NavLink
-                      key={item.name}
-                      to={item.href}
-                      onClick={() => toggleMobileMenu(false)}
-                      className={({ isActive }) =>
-                        `flex items-center px-4 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 group ${
-                          isActive
-                            ? 'text-white shadow-lg'
-                            : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700/50'
-                        }`
-                      }
-                      style={({ isActive }: { isActive: boolean }) => isActive ? { backgroundColor: 'var(--primary)' } : {}}
-                    >
-                      {({ isActive }) => (
-                        <>
-                          <item.icon className={`mr-3 h-4.5 w-4.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
-                          {item.name}
-                        </>
-                      )}
-                    </NavLink>
-                  ))}
-                </motion.div>
+              {({ isActive }) => (
+                <>
+                  <item.icon className={`mr-3 h-4.5 w-4.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
+                  Inicio
+                </>
               )}
-            </AnimatePresence>
-          </div>
+            </NavLink>
+          ))}
 
-          {/* 2. Grupo: Herramientas Premium (Tools) */}
-          {toolItems.length > 0 && (
-            <div className="space-y-1">
-              <button
-                onClick={() => toggleGroup('tools')}
-                className="w-full flex items-center justify-between px-3 py-2.5 text-[10px] font-black text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 uppercase tracking-widest transition-all rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40"
-              >
-                <span className="flex items-center gap-2">
-                  <Package className="w-4 h-4 text-slate-400" />
-                  Herramientas Premium
-                </span>
-                {openGroups.tools ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              </button>
-              
-              <AnimatePresence initial={false}>
-                {openGroups.tools && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-1 overflow-hidden"
-                  >
-                    {toolItems.map((item) => (
-                      <NavLink
-                        key={item.name}
-                        to={item.href}
-                        onClick={() => toggleMobileMenu(false)}
-                        className={({ isActive }) =>
-                          `flex items-center px-4 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 group ${
-                            isActive
-                              ? 'text-white shadow-lg'
-                              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700/50'
-                          }`
-                        }
-                        style={({ isActive }: { isActive: boolean }) => isActive ? { backgroundColor: 'var(--primary)' } : {}}
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <item.icon className={`mr-3 h-4.5 w-4.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
-                            {item.name}
-                          </>
-                        )}
-                      </NavLink>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          {/* 3. Grupo: Redes Sociales (RRSS) */}
-          {marketingItems.length > 0 && (
-            <div className="space-y-1">
-              <button
-                onClick={() => toggleGroup('marketing')}
-                className="w-full flex items-center justify-between px-3 py-2.5 text-[10px] font-black text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 uppercase tracking-widest transition-all rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40"
-              >
-                <span className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-slate-400" />
-                  Redes Sociales
-                </span>
-                {openGroups.marketing ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              </button>
-              
-              <AnimatePresence initial={false}>
-                {openGroups.marketing && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-1 overflow-hidden"
-                  >
-                    {marketingItems.map((item) => (
-                      <NavLink
-                        key={item.name}
-                        to={item.href}
-                        onClick={() => toggleMobileMenu(false)}
-                        className={({ isActive }) =>
-                          `flex items-center px-4 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 group ${
-                            isActive
-                              ? 'text-white shadow-lg'
-                              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700/50'
-                          }`
-                        }
-                        style={({ isActive }: { isActive: boolean }) => isActive ? { backgroundColor: 'var(--primary)' } : {}}
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <item.icon className={`mr-3 h-4.5 w-4.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
-                            {item.name}
-                          </>
-                        )}
-                      </NavLink>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
-
-          {/* 4. Grupo: Configuración y Master Hub */}
-          {configItems.length > 0 && (
-            <div className="space-y-1">
-              <button
-                onClick={() => toggleGroup('configs')}
-                className="w-full flex items-center justify-between px-3 py-2.5 text-[10px] font-black text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 uppercase tracking-widest transition-all rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40"
-              >
-                <span className="flex items-center gap-2">
-                  <Settings className="w-4 h-4 text-slate-400" />
-                  Configuración & Admin
-                </span>
-                {openGroups.configs ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-              </button>
-              
-              <AnimatePresence initial={false}>
-                {openGroups.configs && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="space-y-1 overflow-hidden"
-                  >
-                    {configItems.map((item) => (
-                      <NavLink
-                        key={item.name}
-                        to={item.href}
-                        onClick={() => toggleMobileMenu(false)}
-                        className={({ isActive }) =>
-                          `flex items-center px-4 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 group ${
-                            isActive
-                              ? 'text-white shadow-lg'
-                              : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700/50'
-                          }`
-                        }
-                        style={({ isActive }: { isActive: boolean }) => isActive ? { backgroundColor: 'var(--primary)' } : {}}
-                      >
-                        {({ isActive }) => (
-                          <>
-                            <item.icon className={`mr-3 h-4.5 w-4.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
-                            {item.name}
-                          </>
-                        )}
-                      </NavLink>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          )}
+          {/* Pilares 2–5 (Atender, Vender, Mi Agente IA, Resultados) + Ajustes */}
+          {sidebarSections.map((section) => {
+            const isOpen = !!openGroups[section.key];
+            const SectionIcon = section.icon;
+            return (
+              <div key={section.key} className="space-y-1">
+                <button
+                  onClick={() => toggleGroup(section.key)}
+                  className="w-full flex items-center justify-between px-3 py-2 text-[10px] font-black text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-300 uppercase tracking-widest transition-all rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                >
+                  <span className="flex items-center gap-2">
+                    <SectionIcon className="w-4 h-4 text-slate-400" />
+                    {section.label}
+                  </span>
+                  {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                </button>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="space-y-1 overflow-hidden"
+                    >
+                      {section.items.map((item) => (
+                        <NavLink
+                          key={item.name}
+                          to={item.href}
+                          onClick={() => toggleMobileMenu(false)}
+                          className={({ isActive }) =>
+                            `flex items-center px-4 py-2.5 text-xs font-bold rounded-xl transition-all duration-200 group ${
+                              isActive
+                                ? 'text-white shadow-lg'
+                                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700/50'
+                            }`
+                          }
+                          style={({ isActive }: { isActive: boolean }) => isActive ? { backgroundColor: 'var(--primary)' } : {}}
+                        >
+                          {({ isActive }) => (
+                            <>
+                              <item.icon className={`mr-3 h-4.5 w-4.5 flex-shrink-0 transition-colors ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-600'}`} />
+                              {item.name}
+                            </>
+                          )}
+                        </NavLink>
+                      ))}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
         </nav>
 
         {/* Master Action Button at the bottom */}

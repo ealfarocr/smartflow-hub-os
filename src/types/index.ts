@@ -49,6 +49,24 @@ export interface AIAgentConfig {
   customSystemPrompt?: string;
   /** Reglas prioritarias que sobreescriben tono/descartes específicos por encima de customSystemPrompt. */
   promptOverrides?: string;
+  /** Historial inmutable de versiones de configuración del Agente IA (últimas 10) para rollback en 1 clic. */
+  configVersions?: AgentConfigVersion[];
+}
+
+export interface AgentConfigVersion {
+  version: number;
+  createdAt: string;
+  createdBy?: string;
+  note?: string;
+  snapshot: {
+    strictMode?: boolean;
+    defaultBotEnabled?: boolean;
+    autoImproveEnabled?: boolean;
+    customSystemPrompt?: string;
+    promptOverrides?: string;
+    learnedGuidelines?: string[];
+    manualKnowledge?: string;
+  };
 }
 
 export interface MultiAgentConfig {

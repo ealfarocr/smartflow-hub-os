@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-18 — Fase 2 completa: Agente IA Versionado, UX de 5 Pilares, Plantillas de Industria y Modularización Backend
+- **Agente IA 2.0:** `agentVersioning.ts` (+3 tests) + pestaña `VERSIONES` en `AIAgentView.tsx` (hasta 10 snapshots inmutables, rollback en 1 clic y revisión/retiro de `learnedGuidelines`).
+- **UX de 5 Pilares:** `groupNavigationByPillar` en `navigationAccess.ts` y sidebar compacto en `MainLayout.tsx` (Inicio, Atender, Vender, Mi Agente IA, Resultados, Ajustes); 4 chips de estado separados en `DashboardPageView.tsx`.
+- **Plantillas de Industria:** `industryTemplates.ts` (+3 tests) conectado a `OnboardingService.ts`.
+- **Modularización Backend:** extraídos `functions/src/domains/{superAdminAudit,metaCapiTrigger,autoImproveScheduler}.ts` desde `index.ts` (-266 LOC).
+- **Validación y despliegue:** 381/381 front + 257/257 functions + builds OK; desplegado `hosting:app`.
+
 ## 2026-12-18 — Fase 1 completa: Seguridad P0/P1 (E0, H10, H4, H11, H12, C6, C11, S1, S5–S7, SEC-02), Agente Unificado, CAPI, Auto-Mejora, Métricas Q1/Q2 y CI (`db2c503`)
 - **Seguridad Backend (Cloud Functions):** cierre en código de H10 (`checkVendorPinTargetSafety` en `setVendorPin`), H4 (`email_verified` en `acceptTenantInvite`), H12 (Admin no suspende Owner en `setMembershipActive`), C6 (HMAC obligatorio antes de 200 en webhooks), C11 (lock transaccional `whatsapp_phone_locks`), S6 (`enterTenant` auditado en `security_audit`), S7 (iteración completa de lotes en `whatsappWebhook`/`metaWebhook`), H11 (`tenant_secrets` para Meta CAPI) y SEC-02 (redacción de PII en logs de `sendWhatsappMessage`).
 - **Reglas Firestore y Storage:** integrado E0 + S1 (`tenant_entitlements`, bloqueo cliente de `plan/status/features/whatsappQuota`), S5 (`messages` append-only), H11 (`tenant_secrets`/`whatsapp_phone_locks`), `superadmin_marketing_history` y bloqueo de escritura a rol `Solo lectura`.

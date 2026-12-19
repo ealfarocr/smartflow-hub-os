@@ -4,7 +4,7 @@ import {
   Bot, Save, Upload, FileText, Package as PackageIcon,
   Key, Trash2, Sparkles, Globe,
   MessageSquare, Settings2, Brain, Send,
-  CheckCircle2, AlertCircle, Play
+  CheckCircle2, AlertCircle, Play, History, RotateCcw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -12,7 +12,12 @@ import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
 import { storage } from '@/lib/firebase';
-import { AIAgentConfig } from '@/types';
+import { AIAgentConfig, AgentConfigVersion } from '@/types';
+import {
+  createAgentVersionSnapshot,
+  applyAgentVersionRollback,
+  removeLearnedGuidelineAt,
+} from './agentVersioning';
 
 export const AIAgentView = () => {
   const { activeMembership } = useAuthStore();
@@ -21,7 +26,7 @@ export const AIAgentView = () => {
   
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'config' | 'training' | 'test'>('config');
+  const [activeTab, setActiveTab] = useState<'config' | 'training' | 'test' | 'versions'>('config');
   const knowledgeInputRef = useRef<HTMLInputElement>(null);
   const productInputRef = useRef<HTMLInputElement>(null);
   const [config, setConfig] = useState<AIAgentConfig>({
@@ -51,6 +56,7 @@ export const AIAgentView = () => {
         ...(aiAgentConfig.crmMinCreatedAt ? { crmMinCreatedAt: aiAgentConfig.crmMinCreatedAt } : {}),
         ...(aiAgentConfig.customSystemPrompt ? { customSystemPrompt: aiAgentConfig.customSystemPrompt } : {}),
         ...(aiAgentConfig.promptOverrides ? { promptOverrides: aiAgentConfig.promptOverrides } : {}),
+        ...(Array.isArray(aiAgentConfig.configVersions) ? { configVersions: aiAgentConfig.configVersions } : {}),
       });
       setManualKnowledge(
         (aiAgentConfig.knowledgeFiles || []).find(f => f.url === 'manual')?.content || ''
@@ -68,15 +74,55 @@ export const AIAgentView = () => {
           ? [{ name: 'Información del proyecto', url: 'manual', type: 'text/plain', content: manualKnowledge.trim() }]
           : []),
       ];
-      const finalConfig = { ...config, knowledgeFiles: knowledgeWithManual };
+      const nextVersions = createAgentVersionSnapshot(config, manualKnowledge, {
+        createdBy: activeMembership.email || activeMembership.userId || undefined,
+      });
+      const finalConfig = { ...config, knowledgeFiles: knowledgeWithManual, configVersions: nextVersions };
       setConfig(finalConfig);
       await updateSettings(activeMembership.tenantId, { aiAgentConfig: finalConfig }, activeMembership.userId || undefined);
-      addToast('Configuración del Agente IA guardada.', 'success');
+      addToast(`Configuración guardada (v${nextVersions[0].version}).`, 'success');
     } catch (error) {
       console.error(error);
       addToast('Error al guardar configuración.', 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleRollbackVersion = async (target: AgentConfigVersion) => {
+    if (!activeMembership?.tenantId) return;
+    if (!window.confirm(`¿Restaurar la versión v${target.version} del Agente IA?`)) return;
+    setIsSaving(true);
+    try {
+      const restored = applyAgentVersionRollback(config, target);
+      const nextVersions = createAgentVersionSnapshot(restored.config, restored.manualKnowledge, {
+        createdBy: activeMembership.email || activeMembership.userId || undefined,
+        note: `Rollback a v${target.version}`,
+      });
+      const finalConfig = { ...restored.config, configVersions: nextVersions };
+      setConfig(finalConfig);
+      setManualKnowledge(restored.manualKnowledge);
+      await updateSettings(activeMembership.tenantId, { aiAgentConfig: finalConfig }, activeMembership.userId || undefined);
+      addToast(`Versión v${target.version} restaurada.`, 'success');
+    } catch (error) {
+      console.error(error);
+      addToast('Error al restaurar versión.', 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteGuideline = async (idx: number) => {
+    if (!activeMembership?.tenantId) return;
+    const nextGuidelines = removeLearnedGuidelineAt(config.learnedGuidelines, idx);
+    const updated = { ...config, learnedGuidelines: nextGuidelines };
+    setConfig(updated);
+    try {
+      await updateSettings(activeMembership.tenantId, { aiAgentConfig: updated }, activeMembership.userId || undefined);
+      addToast('Aprendizaje eliminado del agente.', 'success');
+    } catch (error) {
+      console.error(error);
+      addToast('Error al actualizar aprendizajes.', 'error');
     }
   };
 
@@ -234,7 +280,7 @@ export const AIAgentView = () => {
       </div>
 
       {/* Tabs Navigation */}
-      <div className="flex p-1.5 bg-slate-100 dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 w-full max-w-md mx-auto sm:mx-0">
+      <div className="flex p-1.5 bg-slate-100 dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 w-full max-w-xl mx-auto sm:mx-0">
         <button
           onClick={() => setActiveTab('config')}
           className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl text-xs font-black transition-all ${activeTab === 'config' ? 'bg-white dark:bg-slate-800 shadow-xl text-[#1877F2]' : 'text-slate-500 hover:text-slate-700'}`}
@@ -252,6 +298,12 @@ export const AIAgentView = () => {
           className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl text-xs font-black transition-all ${activeTab === 'test' ? 'bg-white dark:bg-slate-800 shadow-xl text-[#1877F2]' : 'text-slate-500 hover:text-slate-700'}`}
         >
           <Play className="w-4 h-4" /> PROBAR
+        </button>
+        <button
+          onClick={() => setActiveTab('versions')}
+          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl text-xs font-black transition-all ${activeTab === 'versions' ? 'bg-white dark:bg-slate-800 shadow-xl text-[#1877F2]' : 'text-slate-500 hover:text-slate-700'}`}
+        >
+          <History className="w-4 h-4" /> VERSIONES
         </button>
       </div>
 
@@ -539,6 +591,117 @@ export const AIAgentView = () => {
                   <Send className="w-5 h-5" />
                 </button>
               </div>
+            </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'versions' && (
+          <motion.div
+            key="versions"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+          >
+            {/* Historial de versiones con rollback en 1 clic */}
+            <div className="bg-white dark:bg-slate-800 rounded-[2rem] p-6 border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center text-indigo-600">
+                    <History className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-white text-base">Historial de Versiones</h3>
+                    <p className="text-[11px] text-slate-400">Cada guardado crea un respaldo con rollback en 1 clic.</p>
+                  </div>
+                </div>
+                <span className="text-xs font-black px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                  {(config.configVersions || []).length} / 10
+                </span>
+              </div>
+
+              {(config.configVersions || []).length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  Aún no hay versiones guardadas. Al pulsar "Guardar Cambios" se creará la versión v1.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {(config.configVersions || []).map((ver, idx) => (
+                    <div
+                      key={`${ver.version}-${ver.createdAt}`}
+                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/60"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black text-slate-900 dark:text-white">v{ver.version}</span>
+                          {idx === 0 && (
+                            <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
+                              Activa
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-500 truncate">{ver.note || 'Guardado'}</span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 mt-0.5 truncate">
+                          {new Date(ver.createdAt).toLocaleString()} {ver.createdBy ? `· ${ver.createdBy}` : ''}
+                        </p>
+                      </div>
+                      {idx > 0 && (
+                        <button
+                          onClick={() => handleRollbackVersion(ver)}
+                          disabled={isSaving}
+                          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#1877F2] hover:text-[#1877F2] transition-colors disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> Restaurar
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Supervisión humana de aprendizajes nocturnos */}
+            <div className="bg-white dark:bg-slate-800 rounded-[2rem] p-6 border border-slate-200 dark:border-slate-700 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 flex items-center justify-center text-emerald-600">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-slate-900 dark:text-white text-base">Aprendizajes Activos</h3>
+                    <p className="text-[11px] text-slate-400">
+                      Guías de tono/objeciones activas (puedes retirar cualquiera).
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-black px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300">
+                  {(config.learnedGuidelines || []).length}
+                </span>
+              </div>
+
+              {(config.learnedGuidelines || []).length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-400">
+                  No hay aprendizajes automáticos activos todavía.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {(config.learnedGuidelines || []).map((rule, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-700/60"
+                    >
+                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{rule}</p>
+                      <button
+                        onClick={() => handleDeleteGuideline(idx)}
+                        title="Retirar aprendizaje"
+                        className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </motion.div>
         )}

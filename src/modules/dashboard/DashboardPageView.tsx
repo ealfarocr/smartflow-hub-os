@@ -80,26 +80,43 @@ export const DashboardPageView = () => {
   return (
     <div className="pb-10 space-y-4">
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-800 px-6 py-4 rounded-2xl shadow-sm">
-        <div>
-          <h1 className="text-lg font-black text-slate-900 dark:text-white">Dashboard</h1>
-          <p className="text-xs text-slate-400 mt-0.5">Vista general de tu negocio</p>
+      {/* Header + 4 Chips de Estado Separados (Negocio / Suscripción / Canal / Agente IA) */}
+      <div className="bg-white dark:bg-slate-800 px-6 py-4 rounded-2xl shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-black text-slate-900 dark:text-white">Dashboard</h1>
+            <p className="text-xs text-slate-400 mt-0.5">Vista general de tu negocio</p>
+          </div>
+          <div className="flex bg-slate-100 dark:bg-slate-900 rounded-xl p-1 gap-1">
+            {PERIODS.map(p => (
+              <button
+                key={p.key}
+                onClick={() => setPeriod(p.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  period === p.key
+                    ? 'bg-white dark:bg-slate-700 text-[#1877F2] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-600'
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex bg-slate-100 dark:bg-slate-900 rounded-xl p-1 gap-1">
-          {PERIODS.map(p => (
-            <button
-              key={p.key}
-              onClick={() => setPeriod(p.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                period === p.key
-                  ? 'bg-white dark:bg-slate-700 text-[#1877F2] shadow-sm'
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-700/60">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            Negocio: Activo
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+            Suscripción: {features?.hasAiAgent || features?.hasMultiAgent ? 'Pro' : 'Base'}
+          </span>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${features?.hasMultiAgent ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300'}`}>
+            Canal WhatsApp: {features?.hasMultiAgent ? 'Habilitado' : 'Pendiente'}
+          </span>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${features?.hasAiAgent ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300'}`}>
+            Agente IA: {features?.hasAiAgent ? 'Activo' : 'No contratado'}
+          </span>
         </div>
       </div>
 
