@@ -33,6 +33,22 @@ export interface AIAgentConfig {
   mediaLibrary?: MediaLibraryItem[];
   /** Modo estricto: el agente responde solo con los documentos del negocio (sin base global ni adjuntos). */
   strictMode?: boolean;
+  /** Si es true, las conversaciones nuevas de este negocio nacen con botEnabled: true automáticamente. */
+  defaultBotEnabled?: boolean;
+  /** Si es true, una función nocturna analiza chats reales y genera learnedGuidelines seguras (sin tocar precios/requisitos). */
+  autoImproveEnabled?: boolean;
+  /** Aprendizajes recientes de tono/flujo/objeciones generados automáticamente (máx. 8). */
+  learnedGuidelines?: string[];
+  /** Timestamp ISO de la última ejecución nocturna de automejora. */
+  lastAutoImproveAt?: string;
+  /** Si es true, el CRM muestra únicamente leads precalificados (prequalified === true). */
+  crmOnlyPrequalified?: boolean;
+  /** Fecha ISO mínima (createdAt o prequalifiedAt) para mostrar leads en el CRM (oculta leads antiguos de sistemas previos). */
+  crmMinCreatedAt?: string;
+  /** Prompt maestro personalizado del negocio (si está definido, reemplaza el prompt base en webhooks y chat de prueba). */
+  customSystemPrompt?: string;
+  /** Reglas prioritarias que sobreescriben tono/descartes específicos por encima de customSystemPrompt. */
+  promptOverrides?: string;
 }
 
 export interface MultiAgentConfig {
@@ -167,6 +183,17 @@ export interface Lead {
   aiSentiment?: 'positive' | 'neutral' | 'negative' | 'critical';
   aiNextStep?: string; // Proactive suggestion
   aiIsCold?: boolean; // True if the lead is cooling down
+  prequalified?: boolean; // True cuando el prospecto cumplió los requisitos de precalificación en WhatsApp
+  prequalifiedAt?: string; // ISO Date String
+  qualificationStatus?: 'qualified' | 'disqualified' | 'pending';
+  adAttribution?: {
+    sourceType?: string | null;
+    sourceId?: string | null;
+    headline?: string | null;
+    ctwaClid?: string | null;
+  };
+  capiLeadSentAt?: string;
+  capiPurchaseSentAt?: string;
 }
 
 export interface QuoteItem {
@@ -270,6 +297,7 @@ export interface Conversation {
   aiScore?: number;
   aiSentiment?: 'positive' | 'neutral' | 'negative' | 'critical';
   aiSuggestedReply?: string;
+  qualificationStatus?: 'qualified' | 'disqualified' | 'pending';
   updatedAt: string;
 }
 

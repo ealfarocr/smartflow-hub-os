@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { VoiceRecorder } from '@/utils/audioRecorder';
 import { canShowTakeButton } from '@/utils/takeConversation';
+import { toDateSafe } from '@/utils/dateUtils';
 import { detectLiveVideoSupportInBrowser } from '@/modules/chat-live-video/chatLiveVideo';
 import type { LiveVideoResult } from '@/modules/chat-live-video/ChatLiveVideoRecorder';
 import { useTeam } from '@/hooks/useTeam';
@@ -78,7 +79,7 @@ export const ConversationsPageView = () => {
     sendMessage, markAsRead, assignAgent, claimConversation, toggleBot, isLoadingInbox
   } = useConversationStore();
   const { activeMembership } = useAuthStore();
-  const { whatsappTemplates, templates: quickTemplates, company, multiAgentConfig } = useSettingsStore();
+  const { whatsappTemplates, templates: quickTemplates, company, multiAgentConfig, aiAgentConfig } = useSettingsStore();
   const { leads } = useLeadStore();
   const [showQuickTemplates, setShowQuickTemplates] = useState(false);
   const [showQuotaPanel, setShowQuotaPanel] = useState(false);
@@ -110,6 +111,7 @@ export const ConversationsPageView = () => {
   const [showConnectionModal, setShowConnectionModal]   = useState(false);
   const [tenantData, setTenantData]                     = useState<TenantRecord | null>(null);
   const [search, setSearch]                             = useState('');
+  const [qualFilter, setQualFilter]                     = useState<'all' | 'qualified' | 'disqualified'>('all');
 
   const defaultQuota: WhatsappQuota = {
     dailyTemplatesTotal: 10, dailyTemplatesUsed: 0,
@@ -828,10 +830,56 @@ export const ConversationsPageView = () => {
     : s > 30 ? 'text-amber-600 bg-amber-50 border-amber-200'
     : 'text-red-600 bg-red-50 border-red-200';
 
-  const filteredConvs = conversations.filter(c =>
-    c.contactName?.toLowerCase().includes(search.toLowerCase()) ||
-    c.lastMessage?.toLowerCase().includes(search.toLowerCase())
-  );
+  const getConvQualification = (c: typeof conversations[number]): 'qualified' | 'disqualified' | 'pending' => {
+    const lead = leads.find(l => l.id === c.leadId);
+    if (c.qualificationStatus === 'qualified' || lead?.prequalified === true || lead?.qualificationStatus === 'qualified') {
+      return 'qualified';
+    }
+    if (c.qualificationStatus === 'disqualified' || lead?.qualificationStatus === 'disqualified' || lead?.stage === 'Perdido') {
+      return 'disqualified';
+    }
+    return 'pending';
+  };
+
+  const minConvDateMs = aiAgentConfig?.crmMinCreatedAt
+    ? (toDateSafe(aiAgentConfig.crmMinCreatedAt)?.getTime() ?? null)
+    : null;
+
+  const scopedConversations = minConvDateMs !== null
+    ? conversations.filter(c => {
+        const d = toDateSafe(c.lastInboundDate || c.lastMessageDate);
+        return d ? d.getTime() >= minConvDateMs : false;
+      })
+    : conversations;
+
+  const qualifiedCount = scopedConversations.filter(c => getConvQualification(c) === 'qualified').length;
+  const disqualifiedCount = scopedConversations.filter(c => getConvQualification(c) === 'disqualified').length;
+  const todayChatsCount = (() => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startMs = startOfToday.getTime();
+    return scopedConversations.filter(c => {
+      const d = toDateSafe(c.lastInboundDate || c.lastMessageDate);
+      return d ? d.getTime() >= startMs : false;
+    }).length;
+  })();
+
+  const filteredConvs = scopedConversations
+    .filter(c =>
+      c.contactName?.toLowerCase().includes(search.toLowerCase()) ||
+      c.lastMessage?.toLowerCase().includes(search.toLowerCase())
+    )
+    .filter(c => {
+      if (qualFilter === 'all') return true;
+      return getConvQualification(c) === qualFilter;
+    })
+    .slice()
+    .sort((a, b) => {
+      // Los chats "No califica" bajan al final para no estorbar a los calificados y activos
+      const aDisq = getConvQualification(a) === 'disqualified' ? 1 : 0;
+      const bDisq = getConvQualification(b) === 'disqualified' ? 1 : 0;
+      return aDisq - bDisq;
+    });
 
   return (
     <div className="h-full md:h-[calc(100vh-8rem)] flex overflow-hidden rounded-2xl shadow-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
@@ -878,6 +926,17 @@ export const ConversationsPageView = () => {
               <Settings2 className="w-3.5 h-3.5 text-slate-400" />
             </button>
           </div>
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px]">
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400 font-semibold">Hoy:</span>
+              <span className="font-black text-emerald-600 dark:text-emerald-400">{todayChatsCount}</span>
+            </div>
+            <div className="h-3 w-px bg-slate-200 dark:bg-slate-700" />
+            <div className="flex items-center gap-1.5">
+              <span className="text-slate-400 font-semibold">Total entrantes:</span>
+              <span className="font-black text-slate-800 dark:text-white">{scopedConversations.length}</span>
+            </div>
+          </div>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
             <input
@@ -885,6 +944,41 @@ export const ConversationsPageView = () => {
               placeholder="Buscar conversación..."
               className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium outline-none focus:border-[#1877F2]/50 transition-colors"
             />
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setQualFilter('all')}
+              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold transition-colors ${
+                qualFilter === 'all'
+                  ? 'bg-slate-800 text-white dark:bg-white dark:text-slate-900'
+                  : 'bg-white dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              Todos ({scopedConversations.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setQualFilter('qualified')}
+              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold transition-colors ${
+                qualFilter === 'qualified'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 hover:bg-emerald-100'
+              }`}
+            >
+              ✓ Calif.{qualifiedCount > 0 ? ` (${qualifiedCount})` : ''}
+            </button>
+            <button
+              type="button"
+              onClick={() => setQualFilter('disqualified')}
+              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold transition-colors ${
+                qualFilter === 'disqualified'
+                  ? 'bg-slate-500 text-white'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              No cal.{disqualifiedCount > 0 ? ` (${disqualifiedCount})` : ''}
+            </button>
           </div>
         </div>
 
@@ -907,20 +1001,35 @@ export const ConversationsPageView = () => {
             const leadStage = lead?.stage || '';
             const isSeguimiento = leadStage === 'Seguimiento';
             const isAgendado = leadStage === 'Agendado';
+            const qualStatus = getConvQualification(conv);
+            const isQualified = qualStatus === 'qualified';
+            const isDisqualified = qualStatus === 'disqualified';
             return (
             <div key={conv.id} onClick={() => setActiveConversation(conv.id)}
               className={`px-4 py-3 cursor-pointer border-b border-slate-100 dark:border-slate-700/50 transition-all ${
-                activeConversation === conv.id
-                  ? 'bg-[#1877F2]/8 border-l-2 border-l-[#1877F2]'
-                  : unread
-                    ? 'bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 border-l-2 border-l-[#1877F2]'
-                    : 'hover:bg-white dark:hover:bg-slate-800 border-l-2 border-l-transparent'
+                isQualified
+                  ? activeConversation === conv.id
+                    ? 'bg-emerald-100/90 dark:bg-emerald-950/50 border-l-4 border-l-emerald-600'
+                    : 'bg-emerald-50/85 dark:bg-emerald-950/25 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/40 border-l-4 border-l-emerald-500'
+                  : isDisqualified
+                    ? activeConversation === conv.id
+                      ? 'bg-slate-200/80 dark:bg-slate-800/80 border-l-2 border-l-slate-400 opacity-75 grayscale'
+                      : 'bg-slate-100/70 dark:bg-slate-900/60 hover:bg-slate-200/50 border-l-2 border-l-slate-300 dark:border-l-slate-600 opacity-55 grayscale'
+                    : activeConversation === conv.id
+                      ? 'bg-[#1877F2]/8 border-l-2 border-l-[#1877F2]'
+                      : unread
+                        ? 'bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 border-l-2 border-l-[#1877F2]'
+                        : 'hover:bg-white dark:hover:bg-slate-800 border-l-2 border-l-transparent'
               }`}
             >
               <div className="flex items-start gap-2.5">
                 <div className="relative shrink-0 mt-0.5">
-                  <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center">
-                    <UserCircle className="w-5 h-5 text-slate-400" />
+                  <div className={`w-9 h-9 rounded-full flex items-center justify-center ${
+                    isQualified
+                      ? 'bg-emerald-100 dark:bg-emerald-900/50 ring-2 ring-emerald-500'
+                      : 'bg-slate-200 dark:bg-slate-700'
+                  }`}>
+                    <UserCircle className={`w-5 h-5 ${isQualified ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`} />
                   </div>
                   {conv.aiSentiment && (
                     <span className="absolute -top-1 -right-1 text-[10px] leading-none">
@@ -931,13 +1040,19 @@ export const ConversationsPageView = () => {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-0.5">
                     <span className={`text-sm truncate max-w-[38%] sm:max-w-[115px] ${
-                      unread
-                        ? 'font-black text-slate-900 dark:text-white'
-                        : 'font-medium text-slate-500 dark:text-slate-400'
+                      isQualified
+                        ? 'font-black text-emerald-950 dark:text-emerald-100'
+                        : isDisqualified
+                          ? 'font-medium text-slate-400 line-through decoration-slate-300'
+                          : unread
+                            ? 'font-black text-slate-900 dark:text-white'
+                            : 'font-medium text-slate-500 dark:text-slate-400'
                     }`}>{conv.contactName}</span>
                     <div className="flex items-center gap-1 shrink-0 ml-1">
-                      {unread && (
-                        <span className="min-w-[18px] h-[18px] px-1 bg-[#1877F2] text-white text-[10px] font-black rounded-full flex items-center justify-center">
+                      {unread && !isDisqualified && (
+                        <span className={`min-w-[18px] h-[18px] px-1 text-white text-[10px] font-black rounded-full flex items-center justify-center ${
+                          isQualified ? 'bg-emerald-600' : 'bg-[#1877F2]'
+                        }`}>
                           {conv.unreadCount > 9 ? '9+' : conv.unreadCount}
                         </span>
                       )}
@@ -947,17 +1062,31 @@ export const ConversationsPageView = () => {
                     </div>
                   </div>
                   <p className={`text-xs truncate leading-relaxed ${
-                    unread ? 'text-slate-700 dark:text-slate-200 font-semibold' : 'text-slate-400'
+                    isDisqualified
+                      ? 'text-slate-400'
+                      : unread
+                        ? 'text-slate-700 dark:text-slate-200 font-semibold'
+                        : 'text-slate-400'
                   }`}>{conv.lastMessage || 'Nuevo chat'}</p>
                   <div className="flex items-center justify-between mt-1.5">
                     <div className="flex items-center gap-1 flex-wrap">
+                      {isQualified && (
+                        <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                          ✓ Calificado
+                        </span>
+                      )}
+                      {isDisqualified && (
+                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400">
+                          No califica
+                        </span>
+                      )}
                       <WhatsappWindowBadge lastInboundDate={conv.lastInboundDate || (conv.lastMessageSender === 'lead' ? conv.lastMessageDate : null)} />
-                      {isSeguimiento && (
+                      {isSeguimiento && !isDisqualified && (
                         <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400">
                           Seguimiento
                         </span>
                       )}
-                      {isAgendado && (
+                      {isAgendado && !isDisqualified && (
                         <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400">
                           Agendado
                         </span>
@@ -1003,6 +1132,16 @@ export const ConversationsPageView = () => {
                   <div className="flex items-center gap-2">
                     <h2 className="font-black text-slate-900 dark:text-white text-sm truncate">{activeChat.contactName}</h2>
                     {getSourceIcon(activeChat.source)}
+                    {getConvQualification(activeChat) === 'qualified' && (
+                      <span className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
+                        ✓ Calificado
+                      </span>
+                    )}
+                    {getConvQualification(activeChat) === 'disqualified' && (
+                      <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400 shrink-0">
+                        No califica
+                      </span>
+                    )}
                   </div>
                   <p className="text-[10px] text-slate-400">
                     {activeChat.phoneE164 || activeChat.phoneRaw
@@ -1278,7 +1417,7 @@ export const ConversationsPageView = () => {
                 {!isWindowExpired && showToolsPanel && (
                   <div className="flex items-center gap-2 mb-2.5 flex-wrap">
                     {/* Quick templates dropdown */}
-                    <div className="relative">
+                              <div className="relative">
                       <button
                         onClick={() => setShowQuickTemplates(v => !v)}
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1877F2]/10 hover:bg-[#1877F2]/20 rounded-xl text-xs font-bold text-[#1877F2] transition-colors"
@@ -1638,7 +1777,7 @@ ${plantilla}` : plantilla);
             </button>
           </div>
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-            <div className="relative">
+              <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-300" />
               <input type="text" placeholder="Buscar producto..." value={catalogSearch}
                 onChange={e => setCatalogSearch(e.target.value)}

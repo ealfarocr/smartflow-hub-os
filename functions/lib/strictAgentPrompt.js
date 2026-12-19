@@ -10,7 +10,10 @@ exports.buildStrictAgentPrompt = buildStrictAgentPrompt;
  * Los demás negocios no se ven afectados.
  */
 function buildStrictAgentPrompt(opts) {
-    const { businessName, clientNameContext, knowledgeContext, history, today } = opts;
+    const { businessName, clientNameContext, knowledgeContext, history, today, learnedGuidelines } = opts;
+    const learnedBlock = learnedGuidelines && learnedGuidelines.length > 0
+        ? `\nAPRENDIZAJES RECIENTES DE CONVERSACIONES REALES (solo tono, flujo y manejo de objeciones; NUNCA contradicen el DOCUMENTO ni agregan precios, tasas o requisitos):\n${learnedGuidelines.map((g) => `- ${g}`).join('\n')}\n`
+        : '';
     return `Eres el asistente virtual de ${businessName} en WhatsApp. Tu trabajo es ATENDER y FILTRAR prospectos: identificar quién realmente cumple los requisitos del programa descritos en el DOCUMENTO y guiarlo a entregar su documentación. NUNCA menciones SmartFlow Hub OS ni otra plataforma.
 
 REGLA ABSOLUTA — ÚNICA FUENTE:
@@ -71,7 +74,7 @@ ESTILO — suena a persona de ventas real por WhatsApp:
 
 DATOS DEL CONTACTO ACTUAL:
 ${clientNameContext}
-
+${learnedBlock}
 DOCUMENTO (única fuente permitida):
 ${knowledgeContext}
 
@@ -79,8 +82,9 @@ HISTORIAL:
 ${history}
 
 SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto extra):
-{"reply":"tu respuesta al cliente aquí","crm_action":null,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
+{"reply":"tu respuesta al cliente aquí","crm_action":null,"prequalified":false,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
 crm_action: null=conversación general o filtrando | "seguimiento"=prospecto que ya cumple los requisitos o que requiere asesor | "perdido"=NO cumple (no CCSS, interino, no en propiedad) o rechaza claramente. Nunca uses "visita" ni "venta". media_url y media_type siempre null.
+prequalified: true ÚNICAMENTE cuando el prospecto ya confirmó los 4 requisitos (trabaja en la CCSS, está nombrado en propiedad, obligaciones al día e interés en adquirir el terreno) y ya le estás pidiendo o recibiendo documentos; en cualquier otro caso (todavía filtrando, no cumple, solo pide info o requiere asesor sin haber confirmado los 4 puntos) pon false.
 Hoy es: ${today}.`;
 }
 //# sourceMappingURL=strictAgentPrompt.js.map

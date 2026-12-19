@@ -1,63 +1,80 @@
 import { Lead, Conversation } from '@/types';
 
 export interface ScoreBreakdown {
+  hasData: boolean;
   total: number;
   speedScore: number;
   conversionScore: number;
   activityScore: number;
-  paymentScore: number;
+  paymentScore: number | null;
   suggestions: string[];
 }
 
 export const SmartFlowScoreService = {
   calculateScore(leads: Lead[], conversations: Conversation[]): ScoreBreakdown {
-    // 1. VELOCIDAD DE RESPUESTA (40%)
-    // Simulamos basado en unreadCount y tiempos de respuesta
-    const totalConvs = conversations.length || 1;
+    const hasConvs = conversations.length > 0;
+    const hasLeads = leads.length > 0;
+
+    // Q1: Con cero datos no se inventa un score (antes devolvía ~49 por
+    // speedScore=100 y paymentScore=85 hardcodeado).
+    if (!hasConvs && !hasLeads) {
+      return {
+        hasData: false,
+        total: 0,
+        speedScore: 0,
+        conversionScore: 0,
+        activityScore: 0,
+        paymentScore: null,
+        suggestions: [
+          'SIN DATOS aún: conecta tu WhatsApp o crea tu primer lead para comenzar a medir el desempeño real.',
+        ],
+      };
+    }
+
+    // 1. VELOCIDAD DE RESPUESTA (solo si hay conversaciones)
     const unreadWeight = conversations.reduce((acc, c) => acc + (c.unreadCount > 0 ? 1 : 0), 0);
-    const speedScore = Math.max(0, 100 - (unreadWeight / totalConvs) * 100);
+    const speedScore = hasConvs ? Math.max(0, 100 - (unreadWeight / conversations.length) * 100) : 0;
 
-    // 2. CONVERSIÓN/IMPULSO (30%)
-    // Leads que no están en 'Nuevo'
-    const totalLeads = leads.length || 1;
+    // 2. CONVERSIÓN / IMPULSO (solo si hay leads)
     const movedLeads = leads.filter(l => l.stage !== 'Nuevo').length;
-    const conversionScore = (movedLeads / totalLeads) * 100;
+    const conversionScore = hasLeads ? (movedLeads / leads.length) * 100 : 0;
 
-    // 3. ACTIVIDAD (20%)
-    // Leads con actividad en las últimas 24h
-    const now = new Date().getTime();
+    // 3. ACTIVIDAD 24H (solo si hay leads)
+    const now = Date.now();
     const activeLeads = leads.filter(l => {
       const lastAct = new Date(l.lastActivity).getTime();
-      return (now - lastAct) < (24 * 60 * 60 * 1000);
+      return !Number.isNaN(lastAct) && (now - lastAct) < (24 * 60 * 60 * 1000);
     }).length;
-    const activityScore = (activeLeads / totalLeads) * 100;
+    const activityScore = hasLeads ? (activeLeads / leads.length) * 100 : 0;
 
-    // 4. PAGOS (10%)
-    // Simulación: si hay leads en cierre sin links de pago (dummy logic for now)
-    const paymentScore = 85; // Placeholder hasta tener real payment links tracking
+    // Ponderación dinámica únicamente sobre métricas con datos reales (sin placeholder 85)
+    let weightedSum = 0;
+    let totalWeight = 0;
+    if (hasConvs) {
+      weightedSum += speedScore * 0.45;
+      totalWeight += 0.45;
+    }
+    if (hasLeads) {
+      weightedSum += conversionScore * 0.35 + activityScore * 0.20;
+      totalWeight += 0.55;
+    }
+    const total = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
 
-    // CÁLCULO PONDERADO
-    const total = Math.round(
-      (speedScore * 0.40) + 
-      (conversionScore * 0.30) + 
-      (activityScore * 0.20) + 
-      (paymentScore * 0.10)
-    );
-
-    // GENERAR SUGERENCIAS ACCIONABLES
     const suggestions: string[] = [];
-    if (speedScore < 80) suggestions.push(`Tienes ${unreadWeight} mensajes esperando respuesta. ¡Dales amor! ☕`);
-    if (conversionScore < 50) suggestions.push('Mueve tus leads nuevos a "Seguimiento" para subir tu score.');
-    if (activityScore < 50) suggestions.push('Hay leads enfriándose. ¿Hacemos un follow-up hoy?');
-    if (total > 90) suggestions.push('¡Nivel Maestro! Tu negocio está volando hoy. 🚀');
+    if (hasConvs && speedScore < 80) suggestions.push(`Tienes ${unreadWeight} mensajes esperando respuesta.`);
+    if (hasLeads && conversionScore < 50) suggestions.push('Mueve tus leads nuevos a "Seguimiento" para mejorar tu conversión.');
+    if (hasLeads && activityScore < 50) suggestions.push('Hay leads enfriándose sin actividad en 24h. Haz follow-up hoy.');
+    if (total >= 90) suggestions.push('¡Excelente ritmo! Tu operación comercial está en nivel óptimo.');
+    if (suggestions.length === 0) suggestions.push('Operación estable. Mantén tus tiempos de respuesta y seguimiento al día.');
 
     return {
+      hasData: true,
       total,
-      speedScore,
-      conversionScore,
-      activityScore,
-      paymentScore,
-      suggestions
+      speedScore: Math.round(speedScore),
+      conversionScore: Math.round(conversionScore),
+      activityScore: Math.round(activityScore),
+      paymentScore: null,
+      suggestions,
     };
-  }
+  },
 };

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { checkVendorPinAuth, checkPinLoginAllowed, buildBreakGlassAuditEvent } from './vendorPinAuth';
+import { checkVendorPinAuth, checkPinLoginAllowed, buildBreakGlassAuditEvent, checkVendorPinTargetSafety, isTechnicalVendorEmail } from './vendorPinAuth';
 
 describe('checkVendorPinAuth — bootstrap del primer Owner (LOOP DE EMERGENCIA)', () => {
   it('1. 0 Owners activos + SuperAdmin bootstrapeando un Owner -> ALLOW', () => {
@@ -223,5 +223,111 @@ describe('checkPinLoginAllowed — reutilización de teléfonos corporativos (lo
     const result = checkPinLoginAllowed({ membershipExists: false, membershipStatus: undefined });
     expect(result.allowed).toBe(false);
     expect(result.reason).toBe('no-membership');
+  });
+});
+
+describe('checkVendorPinTargetSafety — cierre H10 (toma de cuenta por PIN)', () => {
+  it('detecta emails técnicos de vendedor y valida scope por tenantId', () => {
+    expect(isTechnicalVendorEmail('vendedor.abc@t-123.usuarios.smartflow.internal', 't-123')).toBe(true);
+    expect(isTechnicalVendorEmail('vendedor.abc@t-999.usuarios.smartflow.internal', 't-123')).toBe(false);
+    expect(isTechnicalVendorEmail('vendedor.abc@t-999.usuarios.smartflow.internal')).toBe(true);
+    expect(isTechnicalVendorEmail('dueno@gmail.com', 't-123')).toBe(false);
+  });
+
+  it('Vía 1: DENY siempre si el objetivo es SuperAdmin (incluso para SuperAdmin con breakGlass)', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: true,
+      callerRole: 'Owner',
+      targetRole: 'Owner',
+      isTargetSuperAdmin: true,
+      targetUserId: 'uid-sa',
+      targetAuthEmail: 'admin@smartflow.com',
+      tenantId: 't-alpha',
+      breakGlass: true,
+    });
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toBe('target-is-superadmin');
+  });
+
+  it('Vía 2: DENY si un Owner/Admin intenta enganchar PIN a una cuenta humana (correo real)', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: false,
+      callerRole: 'Owner',
+      targetRole: 'Asesor Comercial',
+      isTargetSuperAdmin: false,
+      targetUserId: 'uid-victima',
+      targetAuthEmail: 'victima@gmail.com',
+      tenantId: 't-atacante',
+    });
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toBe('target-is-not-technical-account');
+  });
+
+  it('DENY si un Admin intenta emitir PIN sobre un Owner del mismo negocio', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: false,
+      callerRole: 'Admin',
+      targetRole: 'Owner',
+      isTargetSuperAdmin: false,
+      targetUserId: null,
+      targetAuthEmail: null,
+      tenantId: 't-1',
+    });
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toBe('admin-cannot-target-owner');
+  });
+
+  it('DENY si un Owner intenta enganchar PIN a una cuenta técnica perteneciente a OTRO tenant', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: false,
+      callerRole: 'Owner',
+      targetRole: 'Asesor Comercial',
+      isTargetSuperAdmin: false,
+      targetUserId: 'uid-vendedor-otro',
+      targetAuthEmail: 'vendedor.m1@t-original.usuarios.smartflow.internal',
+      tenantId: 't-clon',
+    });
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toBe('target-is-not-technical-account');
+  });
+
+  it('ALLOW si es vendedor nuevo sin userId todavía (bootstrap normal)', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: false,
+      callerRole: 'Admin',
+      targetRole: 'Asesor Comercial',
+      isTargetSuperAdmin: false,
+      targetUserId: null,
+      targetAuthEmail: null,
+      tenantId: 't-1',
+    });
+    expect(r.allowed).toBe(true);
+  });
+
+  it('ALLOW si la cuenta técnica pertenece al mismo tenant', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: false,
+      callerRole: 'Owner',
+      targetRole: 'Asesor Comercial',
+      isTargetSuperAdmin: false,
+      targetUserId: 'uid-tec',
+      targetAuthEmail: 'vendedor.m1@t-1.usuarios.smartflow.internal',
+      tenantId: 't-1',
+    });
+    expect(r.allowed).toBe(true);
+  });
+
+  it('ALLOW rescate SuperAdmin breakGlass sobre cuenta técnica clonada (no SuperAdmin, no humana)', () => {
+    const r = checkVendorPinTargetSafety({
+      isSuperAdminCaller: true,
+      callerRole: null,
+      targetRole: 'Owner',
+      isTargetSuperAdmin: false,
+      targetUserId: 'uid-tec-clon',
+      targetAuthEmail: 'vendedor.m1@t-original.usuarios.smartflow.internal',
+      tenantId: 't-clon',
+      breakGlass: true,
+    });
+    expect(r.allowed).toBe(true);
   });
 });

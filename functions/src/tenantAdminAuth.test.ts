@@ -35,4 +35,27 @@ describe('checkTenantAdminAuth — reutilización de teléfonos corporativos (se
     // indistinguible de "sin membership en este tenant".
     expect(checkTenantAdminAuth({ isSuperAdmin: false, callerMembership: null }).allowed).toBe(false);
   });
+
+  it('H12: Admin activo NO puede suspender/reactivar a un Owner -> DENY', () => {
+    const r = checkTenantAdminAuth({
+      isSuperAdmin: false,
+      callerMembership: { status: 'active', role: 'Admin' },
+      targetRole: 'Owner',
+    });
+    expect(r.allowed).toBe(false);
+    expect(r.reason).toBe('admin-cannot-target-owner');
+  });
+
+  it('H12: Owner activo SÍ puede administrar a otro Owner y Admin a un Asesor -> ALLOW', () => {
+    expect(checkTenantAdminAuth({
+      isSuperAdmin: false,
+      callerMembership: { status: 'active', role: 'Owner' },
+      targetRole: 'Owner',
+    }).allowed).toBe(true);
+    expect(checkTenantAdminAuth({
+      isSuperAdmin: false,
+      callerMembership: { status: 'active', role: 'Admin' },
+      targetRole: 'Asesor Comercial',
+    }).allowed).toBe(true);
+  });
 });

@@ -18,8 +18,15 @@ service cloud.firestore {
     // Si el doc no existe, getMembership() falla al leer .data y la regla
     // deniega (comportamiento estándar de Firestore Rules), así que no hace
     // falta un exists() aparte.
+    // E0: el ID del documento no basta. La membresía debe declarar el MISMO
+    // tenant y el MISMO usuario que su ID; un documento ambiguo o fabricado
+    // no concede nada.
+    function isValidMembership(m, tenantId) {
+      return m.status == 'active' && m.tenantId == tenantId && m.userId == request.auth.uid;
+    }
+
     function isTenantMember(tenantId) {
-      return isAuthenticated() && getMembership(tenantId).status == 'active';
+      return isAuthenticated() && isValidMembership(getMembership(tenantId), tenantId);
     }
 
     function getRole(tenantId) {
@@ -44,12 +51,28 @@ service cloud.firestore {
       return isTenantMember(tenantId) && isAtLeast(tenantId, 'Admin');
     }
 
+    // E0: solo un Owner (o SuperAdmin) administra membresías de rol Owner.
+    function isTenantOwner(tenantId) {
+      return isTenantMember(tenantId) && getRole(tenantId) == 'Owner';
+    }
+
+    // Fase 1: el rol "Solo lectura" nunca puede escribir en colecciones operativas.
+    function isNotReadOnly(tenantId) {
+      return isTenantMember(tenantId) && getRole(tenantId) != 'Solo lectura';
+    }
+
+    // E0: el tenantId de un documento nunca cambia desde el cliente.
+    function keepsTenant() {
+      return request.resource.data.tenantId == resource.data.tenantId;
+    }
+
     // Super Admin: tiene isSuperAdmin == true en su documento /users/{uid}
     // Agregamos UID y Email como fallbacks para asegurar acceso total al creador
     function isSuperAdmin() {
       return isAuthenticated() && (
         request.auth.uid == 'qsiEuc1lBWUOkjUQRiYvsRf3Syn2' ||
-        ('email' in request.auth.token && request.auth.token.email == 'publicidadynegociosenlinea@gmail.com') ||
+        ('email' in request.auth.token && request.auth.token.email == 'publicidadynegociosenlinea@gmail.com' &&
+          request.auth.token.get('email_verified', false) == true) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isSuperAdmin', false) == true)
       );
     }
@@ -95,33 +118,49 @@ service cloud.firestore {
       // — imposible de falsificar, porque createdBy solo lo pone el propio
       // flujo de creación de tenants y nunca se puede reescribir después
       // (tenants update ya exige isTenantAdmin).
-      allow create: if isAuthenticated() && (
-        (
-          request.resource.data.userId == request.auth.uid &&
-          request.resource.data.role == 'Owner' &&
-          request.resource.data.status == 'active' &&
-          membershipId == request.auth.uid + '_' + request.resource.data.tenantId &&
-          get(/databases/$(database)/documents/tenants/$(request.resource.data.tenantId)).data.createdBy == request.auth.uid
-        ) ||
-        isTenantAdmin(request.resource.data.tenantId) ||
-        isSuperAdmin()
+      // E0: la rama de Admin solo crea INVITACIONES (sin usuario ligado, sin
+      // activar) con ID automático, de modo que nunca pueda fabricar un
+      // documento {uid}_{tenantId} que conceda acceso.
+      allow create: if isSuperAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.role == 'Owner' &&
+        request.resource.data.status == 'active' &&
+        membershipId == request.auth.uid + '_' + request.resource.data.tenantId &&
+        get(/databases/$(database)/documents/tenants/$(request.resource.data.tenantId)).data.createdBy == request.auth.uid
+      ) || (
+        isTenantAdmin(request.resource.data.tenantId) &&
+        membershipId.matches('^[A-Za-z0-9]{20}$') &&
+        request.resource.data.get('userId', null) == null &&
+        request.resource.data.status in ['draft', 'prepared', 'pending'] &&
+        (request.resource.data.role != 'Owner' || isTenantOwner(request.resource.data.tenantId))
       );
-      // P0 SEGURIDAD: la versión anterior evaluaba
-      // isTenantAdmin(request.resource.data.tenantId || resource.data.tenantId)
-      // — como request.resource.data.tenantId (el valor ENVIADO por quien
-      // escribe) siempre es verdadero cuando está presente, un Admin del
-      // tenant A podía actualizar una membership que en realidad pertenece
-      // al tenant B con solo mandar tenantId:'A' en el payload: la regla
-      // comprobaba su autoridad sobre A (donde sí es Admin), nunca sobre B
-      // (el tenant real del documento). Ahora la autoridad se valida SIEMPRE
-      // contra resource.data.tenantId (el valor ya guardado, no falsificable
-      // por quien escribe) y además se exige que tenantId no cambie en el
-      // update — así un documento nunca puede "migrar" de tenant.
-      allow update: if (
+      // La autoridad se valida contra resource.data.tenantId (el valor guardado).
+      // E0: lista cerrada de campos; userId y tenantId no se tocan; el estado
+      // solo avanza dentro de invitaciones sin usuario (activar o reactivar
+      // pasa por la Function setMembershipActive); lo de Owner, solo un Owner.
+      allow update: if isSuperAdmin() || (
         isTenantAdmin(resource.data.tenantId) &&
-        request.resource.data.tenantId == resource.data.tenantId
-      ) || isSuperAdmin();
-      allow delete: if isTenantAdmin(resource.data.tenantId) || isSuperAdmin();
+        keepsTenant() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['role', 'status', 'email', 'name', 'invitedAt', 'allowedTools', 'updatedAt']) &&
+        (
+          request.resource.data.status == resource.data.status ||
+          (resource.data.get('userId', null) == null && request.resource.data.status in ['draft', 'pending'])
+        ) &&
+        (
+          request.resource.data.get('email', null) == resource.data.get('email', null) ||
+          resource.data.get('userId', null) == null
+        ) &&
+        (
+          (resource.data.role != 'Owner' && request.resource.data.role != 'Owner') ||
+          isTenantOwner(resource.data.tenantId)
+        )
+      );
+      allow delete: if isSuperAdmin() || (
+        isTenantAdmin(resource.data.tenantId) &&
+        (resource.data.role != 'Owner' || isTenantOwner(resource.data.tenantId))
+      );
     }
 
     match /users/{userId} {
@@ -150,8 +189,21 @@ service cloud.firestore {
       // Antes: cualquiera con `request.query.limit <= 5` podía leer datos de tenants (incluye ownerEmail).
       // La verificación de disponibilidad de nombre debe migrar a una Cloud Function.
       allow read: if isTenantMember(tenantId) || isSuperAdmin();
-      allow create: if isAuthenticated();
-      allow update, delete: if isTenantAdmin(tenantId) || isSuperAdmin();
+      // E0: solo a nombre propio y nunca sobre un tenantId que ya tiene
+      // configuración (negocio huérfano). createdBy es inmutable para el
+      // cliente; borrar un negocio es solo de SuperAdmin.
+      allow create: if isSuperAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.createdBy == request.auth.uid &&
+        !exists(/databases/$(database)/documents/settings/$(tenantId))
+      );
+      allow update: if isSuperAdmin() || (
+        isTenantAdmin(tenantId) &&
+        request.resource.data.get('createdBy', null) == resource.data.get('createdBy', null) &&
+        // S1: plan, status, features y whatsappQuota solo los gestiona la plataforma (Admin SDK / SuperAdmin).
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['plan', 'status', 'whatsappQuota', 'features'])
+      );
+      allow delete: if isSuperAdmin();
     }
 
     match /available_tools/{toolId} {
@@ -167,7 +219,7 @@ service cloud.firestore {
         )
       );
       allow create: if isSuperAdmin() || (
-        isTenantMember(request.resource.data.tenantId) && (
+        isNotReadOnly(request.resource.data.tenantId) && (
           isTenantAdmin(request.resource.data.tenantId) ||
           (
             request.resource.data.advisorId == request.auth.uid &&
@@ -176,12 +228,11 @@ service cloud.firestore {
         )
       );
       allow update: if isSuperAdmin() || (
-        isTenantMember(resource.data.tenantId) && (
+        isNotReadOnly(resource.data.tenantId) && keepsTenant() && (
           isTenantAdmin(resource.data.tenantId) ||
           (
             resource.data.advisorId == request.auth.uid &&
-            request.resource.data.advisorId == resource.data.advisorId &&
-            request.resource.data.tenantId == resource.data.tenantId
+            request.resource.data.advisorId == resource.data.advisorId
           )
         )
       );
@@ -190,21 +241,31 @@ service cloud.firestore {
 
     match /quotes/{quoteId} {
       allow read: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
-      allow create: if isSuperAdmin() || isTenantMember(request.resource.data.tenantId);
-      allow update: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
+      allow create: if isSuperAdmin() || isNotReadOnly(request.resource.data.tenantId);
+      allow update: if isSuperAdmin() || (isNotReadOnly(resource.data.tenantId) && keepsTenant());
       allow delete: if isSuperAdmin() || isTenantAdmin(resource.data.tenantId);
     }
 
+    // E0: se retira la rama "createdBy" (daba lectura y escritura permanentes a
+    // quien creó el negocio aunque ya no fuera miembro o estuviera suspendido).
+    // S1: Owner/Admin puede actualizar la configuración operativa del negocio,
+    // pero NO modificar entitlements (features/plan/status/whatsappQuota).
     match /settings/{docId} {
-      allow read: if isTenantMember(docId) || isSuperAdmin() || 
-        (isAuthenticated() && exists(/databases/$(database)/documents/tenants/$(docId)) && 
-         get(/databases/$(database)/documents/tenants/$(docId)).data.createdBy == request.auth.uid);
-      allow write: if isTenantAdmin(docId) || isSuperAdmin() ||
-        (isAuthenticated() &&
-          exists(/databases/$(database)/documents/tenants/$(docId)) &&
-          get(/databases/$(database)/documents/tenants/$(docId)).data.createdBy == request.auth.uid);
+      allow read: if isTenantMember(docId) || isSuperAdmin();
+      allow create: if isTenantAdmin(docId) || isSuperAdmin();
+      allow update: if isSuperAdmin() || (
+        isTenantAdmin(docId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['features', 'plan', 'status', 'whatsappQuota'])
+      );
+      allow delete: if isSuperAdmin();
     }
-    
+
+    // S1: Entitlements autoritativos de plan/módulos/cuotas — solo Admin SDK escribe.
+    match /tenant_entitlements/{tenantId} {
+      allow read: if isTenantMember(tenantId) || isSuperAdmin();
+      allow write: if false;
+    }
+
     match /packages/{pkgId} {
       // P1 SEGURIDAD: "isTenantAdmin(request.resource.data.tenantId || resource.data.tenantId)"
       // evaluaba el tenantId PROPUESTO por el cliente antes que el del doc
@@ -245,16 +306,17 @@ service cloud.firestore {
     
     match /agenda_items/{itemId} {
       allow read: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
-      allow create: if isSuperAdmin() || isTenantMember(request.resource.data.tenantId);
-      allow update: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
-      allow delete: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
+      allow create: if isSuperAdmin() || isNotReadOnly(request.resource.data.tenantId);
+      allow update: if isSuperAdmin() || (isNotReadOnly(resource.data.tenantId) && keepsTenant());
+      allow delete: if isSuperAdmin() || isNotReadOnly(resource.data.tenantId);
     }
 
     // Notificaciones in-app. Las crea el backend (Admin SDK bypasea reglas);
     // los miembros del tenant pueden leerlas y marcarlas como leídas.
     match /notifications/{notifId} {
       allow read: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
-      allow update, delete: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
+      allow update: if isSuperAdmin() || (isTenantMember(resource.data.tenantId) && keepsTenant());
+      allow delete: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
       allow create: if isSuperAdmin() || isTenantMember(request.resource.data.tenantId);
     }
 
@@ -269,7 +331,7 @@ service cloud.firestore {
     match /conversations/{conversationId} {
       allow read: if canAccessConversation(resource.data);
       allow create: if isSuperAdmin() || (
-        isTenantMember(request.resource.data.tenantId) && (
+        isNotReadOnly(request.resource.data.tenantId) && (
           isTenantAdmin(request.resource.data.tenantId) ||
           (
             request.resource.data.advisorId == request.auth.uid &&
@@ -278,12 +340,11 @@ service cloud.firestore {
         )
       );
       allow update: if isSuperAdmin() || (
-        isTenantMember(resource.data.tenantId) && (
+        isNotReadOnly(resource.data.tenantId) && keepsTenant() && (
           isTenantAdmin(resource.data.tenantId) ||
           (
             resource.data.advisorId == request.auth.uid &&
-            request.resource.data.advisorId == resource.data.advisorId &&
-            request.resource.data.tenantId == resource.data.tenantId
+            request.resource.data.advisorId == resource.data.advisorId
           )
         )
       );
@@ -291,35 +352,24 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if canAccessConversation(get(/databases/$(database)/documents/conversations/$(conversationId)).data);
-        allow write: if isSuperAdmin() || (
-          isTenantMember(get(/databases/$(database)/documents/conversations/$(conversationId)).data.tenantId) && (
+        // S5: mensajes append-only desde el cliente para preservar evidencia de Auditor IA y disputas.
+        allow create: if isSuperAdmin() || (
+          isNotReadOnly(get(/databases/$(database)/documents/conversations/$(conversationId)).data.tenantId) && (
             isTenantAdmin(get(/databases/$(database)/documents/conversations/$(conversationId)).data.tenantId) ||
             get(/databases/$(database)/documents/conversations/$(conversationId)).data.advisorId == request.auth.uid
           )
         );
+        allow update, delete: if isSuperAdmin();
       }
     }
     
+    // E0 (CONTENCIÓN TEMPORAL): estos documentos guardan tokens y secretos y
+    // deciden a qué negocio entra cada webhook. Desde el cliente, solo
+    // SuperAdmin. Las Functions usan Admin SDK y no pasan por estas reglas.
+    // Reabrir a Owner/Admin únicamente cuando los secretos salgan del documento
+    // y la escritura valide la propiedad del activo en el servidor.
     match /integrations/{integrationId} {
-      // BUG REAL encontrado por el canary de Embedded Signup (LOOP Fase 9):
-      // "resource.data.tenantId || request.resource.data.tenantId" no es un
-      // "usar resource, si no existe usar request" al estilo JS — el operador
-      // || de Firestore Rules exige booleanos en AMBOS lados. Con
-      // resource.data.tenantId siendo un STRING no vacío, esto tira un error
-      // de tipo ("Received: [string] Expected: [bool]") y Firestore trata
-      // cualquier error de evaluación de regla como DENY — sin importar el
-      // rol. Confirmado con el emulador real: rompía el read/delete para
-      // TODO usuario (Owner, Admin, e incluso SuperAdmin, porque el error
-      // aborta la expresión completa antes de llegar al || isSuperAdmin()),
-      // sobre CUALQUIER doc existente. Para read/delete, resource SIEMPRE
-      // existe (no se puede leer/borrar lo que no existe) — el fallback a
-      // request nunca hacía falta ahí, solo en create.
-      allow read, delete: if isTenantAdmin(resource.data.tenantId) || isSuperAdmin();
-      allow create: if isTenantAdmin(request.resource.data.tenantId) || isSuperAdmin();
-      allow update: if (
-        isTenantAdmin(resource.data.tenantId) &&
-        request.resource.data.tenantId == resource.data.tenantId
-      ) || isSuperAdmin();
+      allow read, write: if isSuperAdmin();
     }
 
     // Conexiones de marketing (Facebook Page Access Token, Instagram Business, Blog).
@@ -359,6 +409,7 @@ service cloud.firestore {
       );
       allow create: if isAuthenticated() &&
         request.auth.uid == request.resource.data.uid &&
+        presenceId == request.resource.data.tenantId + '_' + request.auth.uid &&
         isTenantMember(request.resource.data.tenantId) &&
         !('operationalStatus' in request.resource.data) &&
         !('operationalStatusChangedAt' in request.resource.data) &&
@@ -437,7 +488,7 @@ service cloud.firestore {
     match /tasks/{taskId} {
       allow read: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
       allow create: if isSuperAdmin() || isTenantMember(request.resource.data.tenantId);
-      allow update: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
+      allow update: if isSuperAdmin() || (isTenantMember(resource.data.tenantId) && keepsTenant());
       allow delete: if isSuperAdmin() || isTenantMember(resource.data.tenantId);
     }
 
@@ -447,7 +498,10 @@ service cloud.firestore {
       // isAuthenticated(), que un cliente pagando jamás cumple) — lee
       // public_payment_links, el snapshot sanitizado de abajo.
       allow read: if isAuthenticated() && (isTenantMember(resource.data.tenantId) || isSuperAdmin());
-      allow create: if isTenantMember(request.resource.data.tenantId) || isSuperAdmin();
+      allow create: if isSuperAdmin() || (
+        isNotReadOnly(request.resource.data.tenantId) &&
+        request.resource.data.get('status', 'pending') != 'paid'
+      );
       // status 'paid' se escribe por DOS vías:
       // 1) backend (verifyPaypalOrder/capturePaymentRequestPaypalOrder, Admin
       //    SDK, bypasea esta regla) tras confirmar el cobro real con PayPal.
@@ -494,7 +548,10 @@ service cloud.firestore {
       // list queda cerrado (los negocios consultan payment_requests, no esta).
       allow get: if true;
       allow list: if false;
-      allow create: if isTenantMember(request.resource.data.tenantId) || isSuperAdmin();
+      allow create: if isSuperAdmin() || (
+        isNotReadOnly(request.resource.data.tenantId) &&
+        request.resource.data.get('status', 'pending') != 'paid'
+      );
       // Mismo criterio que payment_requests: el tenant puede administrar el
       // link (expirarlo, etc.) pero 'paid' solo lo escribe el backend tras un
       // cobro real con PayPal, o Owner/Admin confirmando manualmente un pago
@@ -555,12 +612,28 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Bitácora de rescates de acceso (break-glass del SuperAdmin). La escribe
-    // solo el Admin SDK; el SuperAdmin puede leerla para revisarla. Nunca
-    // contiene códigos ni hashes.
+    // Bitácora de rescates de acceso (break-glass del SuperAdmin) y entradas
+    // auditadas (enterTenant). La escribe solo Admin SDK; SuperAdmin puede leerla.
     match /security_audit/{eventId} {
       allow read: if isSuperAdmin();
       allow write: if false;
+    }
+
+    // H11 / C11: Secretos privados por tenant (ej. Meta CAPI accessToken) y locks de teléfonos.
+    match /tenant_secrets/{tenantId} {
+      allow read, write: if false;
+    }
+    match /whatsapp_phone_locks/{phoneId} {
+      allow read, write: if false;
+    }
+    match /meta_capi_events/{eventId} {
+      allow read: if isSuperAdmin() || isTenantAdmin(resource.data.tenantId);
+      allow write: if false;
+    }
+
+    // Historial de marketing del panel SuperAdmin (MarketingView.tsx).
+    match /superadmin_marketing_history/{docId} {
+      allow read, write: if isSuperAdmin();
     }
   }
 }

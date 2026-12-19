@@ -55,17 +55,16 @@ export const DashboardPageView = () => {
 
   const m = useDashboardMetrics(leads, quotes, agendaItems, conversations, period, features || {}, teamMembers.length || 1);
 
-  const [score, setScore] = useState<ScoreBreakdown | null>(null);
+  const [score, setScore] = useState<ScoreBreakdown>(() => SmartFlowScoreService.calculateScore([], []));
   useEffect(() => {
-    if (leads.length > 0 || conversations.length > 0) {
-      setScore(SmartFlowScoreService.calculateScore(leads, conversations));
-    }
+    setScore(SmartFlowScoreService.calculateScore(leads, conversations));
   }, [leads, conversations]);
 
   const isLoading = leadsLoading || quotesLoading;
-  const scoreVal   = score?.total ?? 0;
-  const scoreColor = scoreVal >= 80 ? '#10B981' : scoreVal >= 50 ? '#F59E0B' : '#1877F2';
-  const scoreLabel = scoreVal >= 80 ? '¡En llamas!' : scoreVal >= 50 ? 'Hay oportunidad' : 'Necesita impulso';
+  const hasScoreData = score.hasData;
+  const scoreVal   = hasScoreData ? score.total : 0;
+  const scoreColor = !hasScoreData ? '#94A3B8' : scoreVal >= 80 ? '#10B981' : scoreVal >= 50 ? '#F59E0B' : '#1877F2';
+  const scoreLabel = !hasScoreData ? 'SIN DATOS' : scoreVal >= 80 ? '¡En llamas!' : scoreVal >= 50 ? 'Hay oportunidad' : 'Necesita impulso';
   const maxLeadStage   = Math.max(...m.leadsByStage.map(s => s.count), 1);
   const maxDayActivity = Math.max(...m.activityByDay.map(d => d.leads + d.quotes), 1);
 
@@ -162,8 +161,8 @@ export const DashboardPageView = () => {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-2xl font-black text-slate-900 dark:text-white">{scoreVal}</span>
-              <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider">Score</span>
+              <span className="text-2xl font-black text-slate-900 dark:text-white">{hasScoreData ? scoreVal : '—'}</span>
+              <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider">{hasScoreData ? 'Score' : 'Sin datos'}</span>
             </div>
           </div>
           <div className="flex-1 min-w-0">

@@ -60,8 +60,10 @@ export const CRMPageView = () => {
   const [sheetMode, setSheetMode] = useState<'menu' | 'move'>('menu');
   const closeActionSheet = () => { setActionSheetLead(null); setSheetMode('menu'); };
 
-  const { commercial, pipeline, subscribe: subscribeSettings, updateSettings } = useSettingsStore();
+  const { commercial, pipeline, aiAgentConfig, subscribe: subscribeSettings, updateSettings } = useSettingsStore();
   const currency = commercial?.currency || 'MX';
+  const crmOnlyPrequalified = aiAgentConfig?.crmOnlyPrequalified === true;
+  const crmMinCreatedAtMs = aiAgentConfig?.crmMinCreatedAt ? (toDateSafe(aiAgentConfig.crmMinCreatedAt)?.getTime() ?? null) : null;
 
   // Etapas dinámicas desde los settings del tenant, ordenadas por orden
   const stages = (pipeline?.stages ?? []).slice().sort((a, b) => a.order - b.order);
@@ -294,7 +296,8 @@ export const CRMPageView = () => {
         keyData: `$0 ${currency}`,
         stage: stages.find(s => s.isDefault)?.label ?? stages[0]?.label ?? 'Nuevo',
         advisorId: activeMembership.userId || 'unassigned',
-        source: 'WhatsApp'
+        source: 'WhatsApp',
+        ...(crmOnlyPrequalified ? { prequalified: true, prequalifiedAt: new Date().toISOString() } : {})
       });
       addToast('Lead creado!', 'success');
     } catch (e) {
@@ -381,6 +384,14 @@ export const CRMPageView = () => {
   const getStageLeads = (stageLabel: string) => leads
     .filter(l => l.stage === stageLabel)
     .filter(l => {
+      if (crmOnlyPrequalified && l.prequalified !== true) return false;
+      if (crmMinCreatedAtMs !== null) {
+        const refDate = toDateSafe(l.prequalifiedAt || l.createdAt);
+        if (!refDate || refDate.getTime() < crmMinCreatedAtMs) return false;
+      }
+      return true;
+    })
+    .filter(l => {
       if (!isAdmin) return true;
       if (agentFilter === 'all') return true;
       if (agentFilter === 'unassigned') return !l.advisorId || l.advisorId === 'unassigned';
@@ -421,7 +432,15 @@ export const CRMPageView = () => {
       {/* ═══ Header DESKTOP / TABLET (md+) — markup original, sin cambios ═══ */}
       <div className="hidden md:flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">CRM / Pipeline</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">CRM / Pipeline</h1>
+            {crmOnlyPrequalified && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
+                <CheckCircle2 className="w-3 h-3" />
+                Solo precalificados WhatsApp
+              </span>
+            )}
+          </div>
           {!isAdmin && (
             <p className="text-xs text-slate-400 font-medium">Mis Leads Asignados</p>
           )}
@@ -582,9 +601,35 @@ export const CRMPageView = () => {
                                 }`}
                                 style={{ ...provided.draggableProps.style }}
                               >
-                                <div className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tighter mb-2 ${getSourceStyles(lead.source)}`}>
-                                  {getSourceIcon(lead.source)}
-                                  {lead.source}
+                                <div className="flex items-center flex-wrap gap-1 mb-2">
+                                  <div className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-tighter ${getSourceStyles(lead.source)}`}>
+                                    {getSourceIcon(lead.source)}
+                                    {lead.source}
+                                  </div>
+                                  {(lead.adAttribution?.headline || lead.adAttribution?.sourceId) && (
+                                    <span
+                                      title={`Anuncio Meta ID: ${lead.adAttribution?.sourceId || 'N/A'}${lead.adAttribution?.headline ? ` · ${lead.adAttribution.headline}` : ''}`}
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 max-w-[140px] truncate"
+                                    >
+                                      📣 {lead.adAttribution?.headline || `Ad #${String(lead.adAttribution?.sourceId).slice(-6)}`}
+                                    </span>
+                                  )}
+                                  {lead.capiLeadSentAt && (
+                                    <span
+                                      title={`Evento LeadSubmitted enviado a Meta CAPI (${lead.capiLeadSentAt})`}
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+                                    >
+                                      Meta CAPI ✓
+                                    </span>
+                                  )}
+                                  {lead.capiPurchaseSentAt && (
+                                    <span
+                                      title={`Evento Purchase enviado a Meta CAPI (${lead.capiPurchaseSentAt})`}
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-black bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"
+                                    >
+                                      Venta → Meta ✓
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="flex justify-between items-start mb-1">
                                   <div className="flex items-center gap-2 pr-2 overflow-hidden">

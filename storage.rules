@@ -11,15 +11,23 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // E0: no basta con que el documento exista. Debe estar activo y declarar el
+    // mismo tenant y el mismo usuario que su ID. exists + get sobre el MISMO
+    // documento (el límite de Storage es de 2 documentos por evaluación).
+    function isValidMembership(m, tenantId) {
+      return m.status == 'active' && m.tenantId == tenantId && m.userId == request.auth.uid;
+    }
+
     function isTenantMember(tenantId) {
-      return request.auth != null &&
-        firestore.exists(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId));
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId))
+        && isValidMembership(firestore.get(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId)).data, tenantId);
     }
 
     function isSuperAdmin() {
       return request.auth != null && (
         request.auth.uid == 'qsiEuc1lBWUOkjUQRiYvsRf3Syn2' ||
-        request.auth.token.email == 'publicidadynegociosenlinea@gmail.com' ||
+        (request.auth.token.email == 'publicidadynegociosenlinea@gmail.com' && request.auth.token.email_verified == true) ||
         (firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.isSuperAdmin == true)
       );
     }
@@ -41,7 +49,9 @@ service firebase.storage {
       allow write: if (isTenantMember(tenantId) || isSuperAdmin())
                    && request.resource.size < 2 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
-      allow read: if true;
+      // E0: enlace puntual público; ENUMERAR la carpeta, solo el propio negocio.
+      allow get: if true;
+      allow list: if isTenantMember(tenantId) || isSuperAdmin();
     }
 
     // Catálogo de productos — escritura solo del propio tenant; lectura
@@ -50,7 +60,9 @@ service firebase.storage {
       allow write: if (isTenantMember(tenantId) || isSuperAdmin())
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
-      allow read: if true;
+      // E0: enlace puntual público; ENUMERAR la carpeta, solo el propio negocio.
+      allow get: if true;
+      allow list: if isTenantMember(tenantId) || isSuperAdmin();
     }
 
     // Adjuntos admin — ahora solo el SuperAdmin puede escribir/leer
@@ -94,6 +106,8 @@ service firebase.storage {
                    && firestore.exists(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId))
                    && firestore.get(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId)).data.status == 'active'
                    && firestore.get(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId)).data.role != 'Solo lectura'
+                   && firestore.get(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId)).data.tenantId == tenantId
+                   && firestore.get(/databases/(default)/documents/memberships/$(request.auth.uid + '_' + tenantId)).data.userId == request.auth.uid
                    && firestore.exists(/databases/(default)/documents/conversations/$(conversationId))
                    && firestore.get(/databases/(default)/documents/conversations/$(conversationId)).data.tenantId == tenantId
                    && request.resource.size < 5 * 1024 * 1024
@@ -121,7 +135,9 @@ service firebase.storage {
     match /chat-attachments/{tenantId}/{fileName} {
       allow write: if (isTenantMember(tenantId) || isSuperAdmin())
                    && request.resource.size < 20 * 1024 * 1024;
-      allow read: if true;
+      // E0: enlace puntual público; ENUMERAR la carpeta, solo el propio negocio.
+      allow get: if true;
+      allow list: if isTenantMember(tenantId) || isSuperAdmin();
     }
 
     // Biblioteca de medios del Agente IA — escritura solo del propio
@@ -129,7 +145,9 @@ service firebase.storage {
     match /media-library/{tenantId}/{fileName} {
       allow write: if (isTenantMember(tenantId) || isSuperAdmin())
                    && request.resource.size < 20 * 1024 * 1024;
-      allow read: if true;
+      // E0: enlace puntual público; ENUMERAR la carpeta, solo el propio negocio.
+      allow get: if true;
+      allow list: if isTenantMember(tenantId) || isSuperAdmin();
     }
 
     // Documentos GLOBALES del Agente IA (base común a todos los negocios).

@@ -6,7 +6,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { setDoc, doc, getDoc, deleteDoc, collection, query, where, limit, getDocs } from 'firebase/firestore';
+import { setDoc, doc, getDoc, deleteDoc, collection, query, where, limit, getDocs, writeBatch } from 'firebase/firestore';
 
 // LOOP Fase 20, casos 14-16 — aislamiento multi-tenant y privacidad de las
 // 4 colecciones nuevas (vendor_credentials, trusted_devices, work_sessions,
@@ -289,20 +289,22 @@ describe('integrations — read (get y list) tras el fix del bug de tipos en ||'
     });
   });
 
-  it('Owner de tenantA lee su propia integración (get)', async () => {
+  // E0 (contención P0): estos 3 casos esperaban ALLOW; ahora el documento con
+  // secretos solo lo lee SuperAdmin. Revertir junto con la reapertura.
+  it('E0: Owner de tenantA ya NO lee el documento de integración (get)', async () => {
     const ownerA = testEnv.authenticatedContext('ownerA').firestore();
-    await assertSucceeds(getDoc(doc(ownerA, 'integrations', 'intA')));
+    await assertFails(getDoc(doc(ownerA, 'integrations', 'intA')));
   });
 
-  it('Owner de tenantA lee su propia integración (list — shape real de IntegrationService.getWhatsAppConfig)', async () => {
+  it('E0: Owner de tenantA ya NO lo lee por list (shape de IntegrationService.getWhatsAppConfig)', async () => {
     const ownerA = testEnv.authenticatedContext('ownerA').firestore();
     const q = query(collection(ownerA, 'integrations'), where('tenantId', '==', 'tenantA'), where('provider', '==', 'whatsapp'), limit(1));
-    await assertSucceeds(getDocs(q));
+    await assertFails(getDocs(q));
   });
 
-  it('Admin de tenantA lee la integración de su tenant', async () => {
+  it('E0: Admin de tenantA ya NO lee la integración de su tenant', async () => {
     const adminA = testEnv.authenticatedContext('adminA').firestore();
-    await assertSucceeds(getDoc(doc(adminA, 'integrations', 'intA')));
+    await assertFails(getDoc(doc(adminA, 'integrations', 'intA')));
   });
 
   it('Asesor Comercial de tenantA NO puede leer la integración', async () => {
@@ -747,5 +749,298 @@ describe('public_payment_links — get público, list cerrado (Hub Next S2)', ()
       id: 'linkAjeno', tenantId: 'tenantA', businessName: 'A', customer: 'C', concept: 'X',
       amount: 10, currency: 'USD', status: 'pending',
     }));
+  });
+});
+
+// ==============================================================================
+// E0 — CONTENCIÓN P0 (2026-12-01). Cada caso describe el comportamiento SEGURO
+// esperado: con las reglas anteriores los casos de ataque fallan. Datos sintéticos.
+// ==============================================================================
+describe('E0 — contención P0', () => {
+  const V = 'tVictim';
+  const M = 'tMalo';
+  const SA_UID = 'qsiEuc1lBWUOkjUQRiYvsRf3Syn2';
+  const OWNER_EMAIL = 'publicidadynegociosenlinea@gmail.com';
+  const AUTO_ID = 'AbCdEfGhIjKlMnOpQrSt'; // forma de un auto-ID de Firestore (20)
+  const db = (uid: string, token?: Record<string, unknown>) => testEnv.authenticatedContext(uid, token as never).firestore();
+  const seed = async (fn: (d: ReturnType<typeof db>) => Promise<void>) =>
+    testEnv.withSecurityRulesDisabled(async (ctx) => { await fn(ctx.firestore()); });
+  const mem = (d: ReturnType<typeof db>, id: string, data: Record<string, unknown>) => setDoc(doc(d, 'memberships', id), data);
+  const active = (uid: string, tenantId: string, role: string) => ({ userId: uid, tenantId, role, status: 'active' });
+
+  beforeEach(async () => {
+    await seed(async (d) => {
+      await setDoc(doc(d, 'tenants', V), { createdBy: 'vOwner', name: 'Victima QA' });
+      await setDoc(doc(d, 'tenants', M), { createdBy: 'atk', name: 'Atacante QA' });
+      await setDoc(doc(d, 'settings', V), { tenantId: V });
+      await mem(d, `vOwner_${V}`, { ...active('vOwner', V, 'Owner'), email: 'vowner@qa.invalid' });
+      await mem(d, `vAdmin_${V}`, active('vAdmin', V, 'Admin'));
+      await mem(d, `vAdv_${V}`, active('vAdv', V, 'Asesor Comercial'));
+      await mem(d, `vTec_${V}`, active('vTec', V, 'Técnico'));
+      await mem(d, `vRead_${V}`, active('vRead', V, 'Solo lectura'));
+      await mem(d, `vSusp_${V}`, { ...active('vSusp', V, 'Admin'), status: 'suspended' });
+      await mem(d, `atk_${M}`, active('atk', M, 'Owner'));
+      await mem(d, 'pendOwnerAAAAAAAAAAA', { userId: null, tenantId: V, role: 'Owner', status: 'pending', email: 'po@qa.invalid' });
+      await mem(d, 'draftAdvisorAAAAAAAA', { userId: null, tenantId: V, role: 'Asesor Comercial', status: 'draft', email: 'da@qa.invalid' });
+      await mem(d, 'prepAdvisorAAAAAAAAA', { userId: null, tenantId: V, role: 'Asesor Comercial', status: 'prepared', email: null });
+      await setDoc(doc(d, 'integrations', 'intVictim'), { tenantId: V, provider: 'whatsapp', isActive: true, phoneNumberId: 'PN-1', accessToken: 'FAKE', appSecret: 'FAKE' });
+      await setDoc(doc(d, 'conversations', 'cV'), { tenantId: V, advisorId: 'vAdv' });
+      await setDoc(doc(d, 'conversations', 'cV', 'messages', 'm1'), { sender: 'lead' });
+      for (const c of ['leads', 'quotes', 'tasks', 'agenda_items', 'notifications', 'catalog']) {
+        await setDoc(doc(d, c, `${c}V`), { tenantId: V, advisorId: 'vAdv' });
+      }
+    });
+  });
+
+  const forge = () => seed(async (d) => { await mem(d, `atk_${V}`, active('atk', M, 'Owner')); });
+
+  describe('H1 — membresías y apropiación de negocios', () => {
+    it('H1a no puede crear {suUid}_{tenantAjeno} declarando su propio tenantId', async () => {
+      await assertFails(mem(db('atk'), `atk_${V}`, active('atk', M, 'Owner')));
+    });
+    it('H1b un documento falsificado preexistente no da lectura de conversación ajena', async () => {
+      await forge(); await assertFails(getDoc(doc(db('atk'), 'conversations', 'cV')));
+    });
+    it('H1c ... ni de mensajes', async () => {
+      await forge(); await assertFails(getDoc(doc(db('atk'), 'conversations', 'cV', 'messages', 'm1')));
+    });
+    it('H1d ... ni de leads', async () => {
+      await forge(); await assertFails(getDoc(doc(db('atk'), 'leads', 'leadsV')));
+    });
+    it('H1e ... ni de la configuración', async () => {
+      await forge(); await assertFails(getDoc(doc(db('atk'), 'settings', V)));
+    });
+    it('H1f ... ni modificar el negocio', async () => {
+      await forge(); await assertFails(setDoc(doc(db('atk'), 'tenants', V), { name: 'Tomado' }, { merge: true }));
+    });
+    it('H1g ... ni borrar la membresía del dueño legítimo', async () => {
+      await forge(); await assertFails(deleteDoc(doc(db('atk'), 'memberships', `vOwner_${V}`)));
+    });
+    it('H1h un documento con userId de otra persona no da acceso', async () => {
+      await seed(async (d) => { await mem(d, `intruso_${V}`, active('otroUid', V, 'Owner')); });
+      await assertFails(getDoc(doc(db('intruso'), 'conversations', 'cV')));
+    });
+    it('H1i un documento sin userId/tenantId (ambiguo) no da acceso', async () => {
+      await seed(async (d) => { await mem(d, `ambiguo_${V}`, { role: 'Owner', status: 'active' }); });
+      await assertFails(getDoc(doc(db('ambiguo'), 'conversations', 'cV')));
+    });
+    it('H1j admin no puede crear membresía ligada a otro usuario', async () => {
+      await assertFails(mem(db('atk'), AUTO_ID, { userId: 'vOwner', tenantId: M, role: 'Asesor Comercial', status: 'pending' }));
+    });
+    it('H1k admin no puede crear membresía ya activa', async () => {
+      await assertFails(mem(db('atk'), AUTO_ID, { userId: null, tenantId: M, role: 'Asesor Comercial', status: 'active' }));
+    });
+    it('H1l admin no puede elegir el ID del documento', async () => {
+      await assertFails(mem(db('atk'), `vOwner_${M}`, { userId: null, tenantId: M, role: 'Asesor Comercial', status: 'pending' }));
+    });
+    it('H1m admin ajeno no puede invitar dentro del negocio víctima (control)', async () => {
+      await assertFails(mem(db('atk'), AUTO_ID, { userId: null, tenantId: V, role: 'Asesor Comercial', status: 'pending' }));
+    });
+  });
+
+  describe('Roles — sin escalamiento', () => {
+    const upd = (who: string, id: string, data: Record<string, unknown>) => setDoc(doc(db(who), 'memberships', id), data, { merge: true });
+    it('R1 Admin no puede invitar un Owner', async () => {
+      await assertFails(mem(db('vAdmin'), AUTO_ID, { userId: null, tenantId: V, role: 'Owner', status: 'pending', email: 'x@qa.invalid' }));
+    });
+    it('R2 Admin no puede ascenderse a Owner', async () => { await assertFails(upd('vAdmin', `vAdmin_${V}`, { role: 'Owner' })); });
+    it('R3 Admin no puede ascender a otro a Owner', async () => { await assertFails(upd('vAdmin', `vAdv_${V}`, { role: 'Owner' })); });
+    it('R4 Admin no puede degradar al Owner', async () => { await assertFails(upd('vAdmin', `vOwner_${V}`, { role: 'Asesor Comercial' })); });
+    it('R5 Admin no puede borrar al Owner', async () => { await assertFails(deleteDoc(doc(db('vAdmin'), 'memberships', `vOwner_${V}`))); });
+    it('R6 Admin no puede editar la invitación de un Owner', async () => {
+      await assertFails(upd('vAdmin', 'pendOwnerAAAAAAAAAAA', { email: 'atacante@qa.invalid' }));
+    });
+    it('R7 no se puede reasignar userId', async () => { await assertFails(upd('vAdmin', `vAdv_${V}`, { userId: 'atk' })); });
+    it('R8 no se puede activar una membresía desde el cliente', async () => {
+      await assertFails(upd('vAdmin', 'draftAdvisorAAAAAAAA', { status: 'active' }));
+    });
+    it('R9 no se puede reactivar un suspendido desde el cliente', async () => {
+      await assertFails(upd('vAdmin', `vSusp_${V}`, { status: 'active' }));
+    });
+    it('R10 no se puede cambiar el correo de una membresía ya vinculada', async () => {
+      await assertFails(upd('vAdmin', `vAdv_${V}`, { email: 'otro@qa.invalid' }));
+    });
+    it('R11 Asesor no puede cambiar su rol (control)', async () => { await assertFails(upd('vAdv', `vAdv_${V}`, { role: 'Admin' })); });
+    it('R12 Admin suspendido no administra (control)', async () => { await assertFails(upd('vSusp', `vAdv_${V}`, { role: 'Admin' })); });
+  });
+
+  describe('Propiedad de tenants', () => {
+    it('T1 no puede crear un negocio a nombre de otro creador', async () => {
+      await assertFails(setDoc(doc(db('atk'), 'tenants', 'tNuevo'), { createdBy: 'vOwner' }));
+    });
+    it('T2 no puede reclamar un tenantId que ya tiene configuración', async () => {
+      await seed(async (d) => { await setDoc(doc(d, 'settings', 'tHuerfano'), { tenantId: 'tHuerfano' }); });
+      await assertFails(setDoc(doc(db('atk'), 'tenants', 'tHuerfano'), { createdBy: 'atk' }));
+    });
+    it('T3 Admin no puede cambiar createdBy', async () => {
+      await assertFails(setDoc(doc(db('vAdmin'), 'tenants', V), { createdBy: 'vAdmin' }, { merge: true }));
+    });
+    it('T4 Admin no puede borrar el negocio', async () => { await assertFails(deleteDoc(doc(db('vAdmin'), 'tenants', V))); });
+    it('T5 un creador sin membresía ya no escribe la configuración', async () => {
+      await seed(async (d) => {
+        await setDoc(doc(d, 'tenants', 'tEx'), { createdBy: 'exCreador' });
+        await setDoc(doc(d, 'settings', 'tEx'), { tenantId: 'tEx' });
+      });
+      await assertFails(setDoc(doc(db('exCreador'), 'settings', 'tEx'), { x: 1 }, { merge: true }));
+    });
+    it('OK-T6 alta propia completa: negocio, Owner y configuración', async () => {
+      const n = db('nuevo', { email: 'n@qa.invalid' });
+      await assertSucceeds(setDoc(doc(n, 'tenants', 'negocio-nuevo'), { createdBy: 'nuevo', name: 'N' }));
+      await assertSucceeds(mem(n, 'nuevo_negocio-nuevo', { ...active('nuevo', 'negocio-nuevo', 'Owner'), email: 'n@qa.invalid' }));
+      await assertSucceeds(setDoc(doc(n, 'settings', 'negocio-nuevo'), { tenantId: 'negocio-nuevo' }, { merge: true }));
+      await assertSucceeds(getDoc(doc(n, 'tenants', 'negocio-nuevo')));
+    });
+    it('OK-T7 SuperAdmin da de alta un negocio con invitación pendiente', async () => {
+      const s = db(SA_UID);
+      await assertSucceeds(setDoc(doc(s, 'tenants', 't-sa'), { createdBy: SA_UID }));
+      await assertSucceeds(setDoc(doc(s, 'settings', 't-sa'), { tenantId: 't-sa' }));
+      await assertSucceeds(mem(s, 'pending_o_qa_invalid_t-sa', { userId: null, email: 'o@qa.invalid', tenantId: 't-sa', role: 'Owner', status: 'pending' }));
+    });
+    it('OK-T8 Owner actualiza datos de su negocio', async () => {
+      await assertSucceeds(setDoc(doc(db('vOwner'), 'tenants', V), { name: 'Nuevo' }, { merge: true }));
+    });
+  });
+
+  describe('Secretos e integraciones', () => {
+    it('S1 Owner no lee el documento con secretos (get)', async () => { await assertFails(getDoc(doc(db('vOwner'), 'integrations', 'intVictim'))); });
+    it('S2 Admin no lo lee por consulta', async () => {
+      await assertFails(getDocs(query(collection(db('vAdmin'), 'integrations'), where('tenantId', '==', V), where('provider', '==', 'whatsapp'), limit(1))));
+    });
+    it('S3 Asesor no lo lee (control)', async () => { await assertFails(getDoc(doc(db('vAdv'), 'integrations', 'intVictim'))); });
+    it('S4 negocio ajeno no lo lee (control)', async () => { await assertFails(getDoc(doc(db('atk'), 'integrations', 'intVictim'))); });
+    it('I1 un negocio no registra un número (casos 1 y 3)', async () => {
+      await assertFails(setDoc(doc(db('atk'), 'integrations', '0000'), { tenantId: M, provider: 'whatsapp', phoneNumberId: 'PN-1', isActive: true }));
+    });
+    it('I2 Owner no modifica su integración desde el cliente', async () => {
+      await assertFails(setDoc(doc(db('vOwner'), 'integrations', 'intVictim'), { phoneNumberId: 'PN-2' }, { merge: true }));
+    });
+    it('I3 Admin no crea integraciones Meta', async () => {
+      await assertFails(setDoc(doc(db('vAdmin'), 'integrations', 'fbX'), { tenantId: V, provider: 'facebook', platformId: 'P', isActive: true }));
+    });
+    it('I4 Admin no borra integraciones', async () => { await assertFails(deleteDoc(doc(db('vAdmin'), 'integrations', 'intVictim'))); });
+    it('I5 admin ajeno no modifica la integración (caso 2, control)', async () => {
+      await assertFails(setDoc(doc(db('atk'), 'integrations', 'intVictim'), { isActive: false }, { merge: true }));
+    });
+    it('OK-I6 SuperAdmin lee y escribe integraciones', async () => {
+      const s = db(SA_UID);
+      await assertSucceeds(getDoc(doc(s, 'integrations', 'intVictim')));
+      await assertSucceeds(setDoc(doc(s, 'integrations', 'intVictim'), { isAiAutomated: false }, { merge: true }));
+    });
+  });
+
+  describe('SuperAdmin', () => {
+    it('A1 correo del propietario SIN verificar no es SuperAdmin', async () => {
+      await assertFails(getDoc(doc(db('falso', { email: OWNER_EMAIL, email_verified: false }), 'conversations', 'cV')));
+    });
+    it('OK-A2 correo del propietario verificado sí', async () => {
+      await assertSucceeds(getDoc(doc(db('otroUidProp', { email: OWNER_EMAIL, email_verified: true }), 'conversations', 'cV')));
+    });
+    it('OK-A3 UID fijo sí', async () => { await assertSucceeds(getDoc(doc(db(SA_UID), 'conversations', 'cV'))); });
+    it('A4 nadie se marca isSuperAdmin (control)', async () => {
+      await assertFails(setDoc(doc(db('atk'), 'users', 'atk'), { isSuperAdmin: true }));
+    });
+  });
+
+  describe('H8 — documentos no migran entre negocios', () => {
+    for (const [c, id] of [['leads', 'leadsV'], ['conversations', 'cV'], ['quotes', 'quotesV'], ['tasks', 'tasksV'], ['agenda_items', 'agenda_itemsV'], ['notifications', 'notificationsV']]) {
+      it(`M-${c}: no se puede cambiar tenantId`, async () => {
+        await assertFails(setDoc(doc(db('vAdmin'), c, id), { tenantId: M }, { merge: true }));
+      });
+      it(`OK-M-${c}: Admin actualiza dentro de su negocio`, async () => {
+        await assertSucceeds(setDoc(doc(db('vAdmin'), c, id), { nota: 'ok' }, { merge: true }));
+      });
+    }
+    it('P1 no se puede ocupar el documento de presencia de otra persona', async () => {
+      await assertFails(setDoc(doc(db('atk'), 'user_presence', `${V}_vAdv`), { uid: 'atk', tenantId: M, status: 'online' }));
+    });
+  });
+
+  describe('OK — operaciones legítimas del equipo', () => {
+    const upd = (who: string, id: string, data: Record<string, unknown>) => setDoc(doc(db(who), 'memberships', id), data, { merge: true });
+    const inv = (status: string, role = 'Asesor Comercial') => ({ userId: null, tenantId: V, role, status, email: status === 'prepared' ? null : 'n@qa.invalid', name: 'N', invitedBy: 'vAdmin' });
+    it('OK-L1 Admin invita, crea borrador y preparado', async () => {
+      await assertSucceeds(mem(db('vAdmin'), AUTO_ID, inv('pending')));
+      await assertSucceeds(mem(db('vAdmin'), 'BbCdEfGhIjKlMnOpQrSt', inv('draft')));
+      await assertSucceeds(mem(db('vAdmin'), 'CbCdEfGhIjKlMnOpQrSt', inv('prepared', 'Admin')));
+    });
+    it('OK-L2 Admin envía invitación y convierte preparado en borrador', async () => {
+      await assertSucceeds(upd('vAdmin', 'draftAdvisorAAAAAAAA', { status: 'pending', invitedAt: new Date() }));
+      await assertSucceeds(upd('vAdmin', 'prepAdvisorAAAAAAAAA', { email: 'p@qa.invalid', status: 'draft' }));
+    });
+    it('OK-L3 Admin cambia rol y herramientas de un no-Owner', async () => {
+      await assertSucceeds(upd('vAdmin', `vAdv_${V}`, { role: 'Técnico' }));
+      await assertSucceeds(upd('vAdmin', `vAdv_${V}`, { allowedTools: ['crm'] }));
+      await assertSucceeds(upd('vAdmin', `vAdv_${V}`, { allowedTools: null }));
+    });
+    it('OK-L4 Owner invita Owner, asciende y reenvía invitación de Owner', async () => {
+      await assertSucceeds(mem(db('vOwner'), AUTO_ID, inv('pending', 'Owner')));
+      await assertSucceeds(upd('vOwner', `vAdmin_${V}`, { role: 'Owner' }));
+      await assertSucceeds(upd('vOwner', 'pendOwnerAAAAAAAAAAA', { status: 'pending', invitedAt: new Date() }));
+    });
+    it('OK-L5 Owner y Admin listan el equipo', async () => {
+      for (const who of ['vOwner', 'vAdmin']) await assertSucceeds(getDocs(query(collection(db(who), 'memberships'), where('tenantId', '==', V))));
+    });
+    it('OK-L6 cada rol lee su membresía y su negocio', async () => {
+      for (const who of ['vOwner', 'vAdmin', 'vAdv', 'vTec', 'vRead']) {
+        await assertSucceeds(getDoc(doc(db(who), 'memberships', `${who}_${V}`)));
+        await assertSucceeds(getDoc(doc(db(who), 'tenants', V)));
+        await assertSucceeds(getDocs(query(collection(db(who), 'memberships'), where('userId', '==', who))));
+      }
+    });
+    it('OK-L7 Asesor opera su conversación, mensajes y su consulta', async () => {
+      await assertSucceeds(getDoc(doc(db('vAdv'), 'conversations', 'cV')));
+      await assertSucceeds(setDoc(doc(db('vAdv'), 'conversations', 'cV', 'messages', 'm2'), { sender: 'advisor' }));
+      await assertSucceeds(setDoc(doc(db('vAdv'), 'conversations', 'cV'), { unreadCount: 0 }, { merge: true }));
+      await assertSucceeds(getDocs(query(collection(db('vAdv'), 'conversations'), where('tenantId', '==', V), where('advisorId', '==', 'vAdv'))));
+    });
+    it('OK-L7b Asesor escribe mensaje y conversación en un mismo lote (ConversationService)', async () => {
+      const a = db('vAdv');
+      const batch = writeBatch(a);
+      batch.set(doc(a, 'conversations', 'cV', 'messages', 'm3'), { sender: 'advisor' });
+      batch.update(doc(a, 'conversations', 'cV'), { lastMessage: 'ok' });
+      await assertSucceeds(batch.commit());
+    });
+    it('OK-L8 notificaciones, tareas y presencia propia', async () => {
+      await assertSucceeds(setDoc(doc(db('vAdv'), 'notifications', 'notificationsV'), { read: true }, { merge: true }));
+      await assertSucceeds(setDoc(doc(db('vAdv'), 'tasks', 'nueva'), { tenantId: V }));
+      await assertSucceeds(setDoc(doc(db('vAdv'), 'user_presence', `${V}_vAdv`), { uid: 'vAdv', tenantId: V, status: 'online' }));
+    });
+    it('OK-L9 Admin administra configuración y paneles', async () => {
+      await assertSucceeds(setDoc(doc(db('vAdmin'), 'settings', V), { x: 1 }, { merge: true }));
+      await assertSucceeds(getDocs(query(collection(db('vAdmin'), 'leads'), where('tenantId', '==', V))));
+      await assertSucceeds(getDocs(query(collection(db('vAdmin'), 'conversations'), where('tenantId', '==', V))));
+    });
+    it('OK-L10 cualquier sesión lee la configuración global del agente', async () => {
+      await assertSucceeds(getDoc(doc(db('vAdv'), 'config', 'agent_global')));
+    });
+
+    // Fase 1 — S1, S5, H11, superadmin_marketing_history y Solo lectura
+    it('F1-S1 Owner/Admin NO puede editar plan/status/features en tenants ni features en settings', async () => {
+      await assertFails(setDoc(doc(db('vOwner'), 'tenants', V), { plan: 'enterprise' }, { merge: true }));
+      await assertFails(setDoc(doc(db('vAdmin'), 'tenants', V), { status: 'active' }, { merge: true }));
+      await assertFails(setDoc(doc(db('vOwner'), 'settings', V), { features: { hasAiAgent: true } }, { merge: true }));
+      await assertFails(setDoc(doc(db('vOwner'), 'tenant_entitlements', V), { plan: 'enterprise' }));
+      // Pero SÍ puede actualizar campos operativos normales de settings
+      await assertSucceeds(setDoc(doc(db('vAdmin'), 'settings', V), { tradeName: 'Nuevo Nombre' }, { merge: true }));
+    });
+    it('F1-S5 Asesor crea mensajes pero NO puede editar ni borrar mensajes existentes', async () => {
+      await assertSucceeds(setDoc(doc(db('vAdv'), 'conversations', 'cV', 'messages', 'mAppend'), { sender: 'advisor', text: 'hola' }));
+      await assertFails(setDoc(doc(db('vAdv'), 'conversations', 'cV', 'messages', 'mAppend'), { text: 'alterado' }, { merge: true }));
+      await assertFails(deleteDoc(doc(db('vAdv'), 'conversations', 'cV', 'messages', 'mAppend')));
+    });
+    it('F1-H11 tenant_secrets y whatsapp_phone_locks cerrados al cliente', async () => {
+      await assertFails(getDoc(doc(db('vOwner'), 'tenant_secrets', V)));
+      await assertFails(setDoc(doc(db('vOwner'), 'tenant_secrets', V), { metaCapiAccessToken: 'tok' }));
+      await assertFails(setDoc(doc(db('vOwner'), 'whatsapp_phone_locks', '12345'), { tenantId: V }));
+    });
+    it('F1-RO Solo lectura NO puede crear leads, cotizaciones ni links pagados', async () => {
+      await assertFails(setDoc(doc(db('vRead'), 'leads', 'lRo'), { tenantId: V, advisorId: 'vRead' }));
+      await assertFails(setDoc(doc(db('vRead'), 'quotes', 'qRo'), { tenantId: V }));
+      await assertFails(setDoc(doc(db('vAdv'), 'payment_requests', 'prPaid'), { tenantId: V, status: 'paid' }));
+    });
+    it('F1-MKT superadmin_marketing_history solo SuperAdmin', async () => {
+      await assertFails(getDoc(doc(db('vOwner'), 'superadmin_marketing_history', 'h1')));
+      await assertSucceeds(setDoc(doc(db('qsiEuc1lBWUOkjUQRiYvsRf3Syn2'), 'superadmin_marketing_history', 'h1'), { ok: true }));
+    });
   });
 });

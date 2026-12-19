@@ -12,6 +12,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.checkVendorPinAuth = checkVendorPinAuth;
 exports.buildBreakGlassAuditEvent = buildBreakGlassAuditEvent;
 exports.checkPinLoginAllowed = checkPinLoginAllowed;
+exports.isTechnicalVendorEmail = isTechnicalVendorEmail;
+exports.checkVendorPinTargetSafety = checkVendorPinTargetSafety;
 /**
  * Camino normal: el caller tiene una membership activa de Owner/Admin EN
  * ESTE MISMO tenant — la consulta que resuelve `callerMembership` ya está
@@ -93,5 +95,56 @@ function checkPinLoginAllowed(input) {
     if (input.membershipStatus === 'pending' && !input.membershipUserId)
         return { allowed: true };
     return { allowed: false, reason: 'not-active' };
+}
+// ═══════════════════════════════════════════════════════════════════════
+// H10 — GUARD DE SEGURIDAD DEL OBJETIVO EN setVendorPin
+// Cierra las dos vías críticas de toma de cuenta (Loop 07 / Loop 08A):
+//  - Nunca emitir/enganchar PIN sobre una cuenta SuperAdmin (ni siquiera
+//    vía breakGlass).
+//  - Un Admin jamás puede emitir/regenerar PIN sobre un Owner.
+//  - Si la membership ya tiene un userId en Firebase Auth, solo se permite
+//    enganchar/regenerar PIN si esa cuenta es una cuenta técnica de ESTE
+//    mismo negocio (`vendedor.*@{tenantId}.usuarios.smartflow.internal`),
+//    o si opera SuperAdmin con breakGlass explícito sobre una cuenta técnica
+//    no-SuperAdmin. Nunca sobre cuentas humanas externas (Google/email real).
+// ═══════════════════════════════════════════════════════════════════════
+function isTechnicalVendorEmail(email, tenantId) {
+    if (!email || typeof email !== 'string')
+        return false;
+    const normalized = email.trim().toLowerCase();
+    if (!normalized.endsWith('.usuarios.smartflow.internal'))
+        return false;
+    if (!normalized.startsWith('vendedor.'))
+        return false;
+    if (tenantId) {
+        const expectedSuffix = `@${tenantId.trim().toLowerCase()}.usuarios.smartflow.internal`;
+        return normalized.endsWith(expectedSuffix);
+    }
+    return true;
+}
+function checkVendorPinTargetSafety(input) {
+    // 1. Jamás emitir PIN sobre una cuenta SuperAdmin bajo ninguna circunstancia.
+    if (input.isTargetSuperAdmin) {
+        return { allowed: false, reason: 'target-is-superadmin' };
+    }
+    // 2. Un Admin no puede emitir ni regenerar PIN de un Owner.
+    if (!input.isSuperAdminCaller && input.callerRole === 'Admin' && input.targetRole === 'Owner') {
+        return { allowed: false, reason: 'admin-cannot-target-owner' };
+    }
+    // 3. Si la membership ya está vinculada a una cuenta de Firebase Auth,
+    //    verificar que sea una cuenta técnica de vendedor de ESTE negocio.
+    //    (Excepción controlada: SuperAdmin + breakGlass sobre cuentas técnicas
+    //    de otro tenant clonado, nunca sobre cuentas humanas reales).
+    if (input.targetUserId) {
+        const isTechnicalForTenant = isTechnicalVendorEmail(input.targetAuthEmail, input.tenantId);
+        const isAnyTechnical = isTechnicalVendorEmail(input.targetAuthEmail);
+        if (!isTechnicalForTenant) {
+            if (input.isSuperAdminCaller && input.breakGlass === true && isAnyTechnical) {
+                return { allowed: true };
+            }
+            return { allowed: false, reason: 'target-is-not-technical-account' };
+        }
+    }
+    return { allowed: true };
 }
 //# sourceMappingURL=vendorPinAuth.js.map

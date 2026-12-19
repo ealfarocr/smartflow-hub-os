@@ -43,6 +43,14 @@ export const AIAgentView = () => {
         productFiles: aiAgentConfig.productFiles || [],
         mediaLibrary: aiAgentConfig.mediaLibrary || [],
         ...(aiAgentConfig.strictMode ? { strictMode: true } : {}),
+        ...(aiAgentConfig.defaultBotEnabled ? { defaultBotEnabled: true } : {}),
+        ...(aiAgentConfig.autoImproveEnabled ? { autoImproveEnabled: true } : {}),
+        ...(Array.isArray(aiAgentConfig.learnedGuidelines) ? { learnedGuidelines: aiAgentConfig.learnedGuidelines } : {}),
+        ...(aiAgentConfig.lastAutoImproveAt ? { lastAutoImproveAt: aiAgentConfig.lastAutoImproveAt } : {}),
+        ...(aiAgentConfig.crmOnlyPrequalified ? { crmOnlyPrequalified: true } : {}),
+        ...(aiAgentConfig.crmMinCreatedAt ? { crmMinCreatedAt: aiAgentConfig.crmMinCreatedAt } : {}),
+        ...(aiAgentConfig.customSystemPrompt ? { customSystemPrompt: aiAgentConfig.customSystemPrompt } : {}),
+        ...(aiAgentConfig.promptOverrides ? { promptOverrides: aiAgentConfig.promptOverrides } : {}),
       });
       setManualKnowledge(
         (aiAgentConfig.knowledgeFiles || []).find(f => f.url === 'manual')?.content || ''

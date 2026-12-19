@@ -16,15 +16,25 @@ export const TenantEntryView = () => {
       try {
         setStatus('Cargando negocio...');
 
-        // 1. Obtener datos del tenant desde Firestore
-        const { getDoc, doc } = await import('firebase/firestore');
-        const { db } = await import('@/lib/firebase');
-        const tDoc = await getDoc(doc(db, 'tenants', tenantId));
-        if (!tDoc.exists()) {
-          navigate('/super-admin', { replace: true });
-          return;
+        // 1. Validar y registrar auditoría server-side (S6) + obtener datos del tenant
+        const { httpsCallable } = await import('firebase/functions');
+        const { functions, db } = await import('@/lib/firebase');
+        const enterTenantFn = httpsCallable<{ tenantId: string }, { ok: boolean; tenantName: string }>(functions, 'enterTenant');
+        let tenantName = tenantId;
+        try {
+          const auditRes = await enterTenantFn({ tenantId });
+          if (auditRes.data?.tenantName) tenantName = auditRes.data.tenantName;
+        } catch (auditErr) {
+          // Respaldo de lectura directa solo si la función aún no está desplegada en el entorno
+          const { getDoc, doc } = await import('firebase/firestore');
+          const tDoc = await getDoc(doc(db, 'tenants', tenantId));
+          if (!tDoc.exists()) {
+            navigate('/super-admin', { replace: true });
+            return;
+          }
+          tenantName = tDoc.data().name || tenantId;
+          console.warn('[TenantEntryView] enterTenant fallback:', auditErr);
         }
-        const tenantName: string = tDoc.data().name || tenantId;
 
         // 2. Crear membresía de impersonación y activarla directamente
         const impersonated = {

@@ -32,10 +32,12 @@ const safeFormatDate = (dateVal: any) => {
   } catch { return 'Sin actividad'; }
 };
 
-const scoreColor = (s: number) =>
-  s >= 90 ? { text: 'text-emerald-600', bg: 'bg-emerald-50', bar: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700', label: 'Excelente' }
-  : s >= 60 ? { text: 'text-[#1877F2]', bg: 'bg-[#1877F2]/5', bar: 'bg-[#1877F2]', badge: 'bg-[#1877F2]/8 text-[#1877F2]', label: 'Buen Desempeño' }
-  : { text: 'text-red-500', bg: 'bg-red-50', bar: 'bg-red-400', badge: 'bg-red-50 text-red-600', label: 'Bajo Desempeño' };
+const scoreColor = (s: number | null) =>
+  s === null
+    ? { text: 'text-slate-400', bg: 'bg-slate-100 dark:bg-slate-700/50', bar: 'bg-slate-300', badge: 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300', label: 'SIN DATOS' }
+    : s >= 90 ? { text: 'text-emerald-600', bg: 'bg-emerald-50', bar: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700', label: 'Excelente' }
+    : s >= 60 ? { text: 'text-[#1877F2]', bg: 'bg-[#1877F2]/5', bar: 'bg-[#1877F2]', badge: 'bg-[#1877F2]/8 text-[#1877F2]', label: 'Buen Desempeño' }
+    : { text: 'text-red-500', bg: 'bg-red-50', bar: 'bg-red-400', badge: 'bg-red-50 text-red-600', label: 'Bajo Desempeño' };
 
 function generateBotSuggestions(conversations: any[]): { icon: any; color: string; bg: string; title: string; description: string }[] {
   const suggestions: { icon: any; color: string; bg: string; title: string; description: string }[] = [];
@@ -143,10 +145,14 @@ export const QualityAuditorView = () => {
     return teamMembers.map(member => {
       const agentConvs = conversations.filter(c => c.advisorId === member.userId);
       const resolved = agentConvs.filter(c => c.status === 'archived').length;
-      const baseScore = agentConvs.length > 0 ? (resolved / agentConvs.length) * 100 : 0;
+      const hasCommercialActivity = agentConvs.length > 0;
+      const baseScore = hasCommercialActivity ? (resolved / agentConvs.length) * 100 : 0;
       const sentimentBonus = agentConvs.filter(c => c.aiSentiment === 'positive').length * 2;
       const sentimentPenalty = agentConvs.filter(c => c.aiSentiment === 'critical').length * 10;
-      const finalScore = Math.max(0, Math.min(100, Math.round(baseScore + sentimentBonus - sentimentPenalty)));
+      // Q2: Con 0 conversaciones el score es null ("SIN DATOS"), nunca 0 / "Bajo Desempeño" / "Crítico".
+      const finalScore: number | null = hasCommercialActivity
+        ? Math.max(0, Math.min(100, Math.round(baseScore + sentimentBonus - sentimentPenalty)))
+        : null;
       const lastConv = [...agentConvs].sort((a, b) => getMs(b.updatedAt) - getMs(a.updatedAt))[0];
       return {
         ...member,
@@ -154,8 +160,8 @@ export const QualityAuditorView = () => {
         resolvedCount: resolved,
         activeCount: agentConvs.filter(c => c.status === 'active').length,
         lastActivity: safeFormatDate(lastConv?.updatedAt),
-        sentiment: finalScore >= 80 ? 'Positivo' : finalScore >= 50 ? 'Neutral' : 'Crítico',
-        hasCommercialActivity: agentConvs.length > 0,
+        sentiment: finalScore === null ? 'Sin datos' : finalScore >= 80 ? 'Positivo' : finalScore >= 50 ? 'Neutral' : 'Crítico',
+        hasCommercialActivity,
       };
     }).filter(m => {
       if (m.role === 'Owner' || m.role === 'Técnico' || m.role === 'Solo lectura') return false;
@@ -175,9 +181,10 @@ export const QualityAuditorView = () => {
     const total = conversations.length;
     const closed = conversations.filter(c => c.status === 'archived').length;
     const critical = conversations.filter(c => c.aiSentiment === 'critical').length;
-    const avgScore = auditorReports.length > 0
-      ? Math.round(auditorReports.reduce((acc, r) => acc + r.score, 0) / auditorReports.length)
-      : 0;
+    const scoredReports = auditorReports.filter(r => r.score !== null);
+    const avgScore: number | null = scoredReports.length > 0
+      ? Math.round(scoredReports.reduce((acc, r) => acc + (r.score as number), 0) / scoredReports.length)
+      : null;
     return { total, closed, critical, avgScore };
   }, [conversations, auditorReports]);
 
@@ -203,7 +210,7 @@ export const QualityAuditorView = () => {
   const kpis = [
     { label: 'Conversaciones', value: globalMetrics.total, icon: MessageCircle, color: '#1877F2', bgColor: 'bg-[#1877F2]/10' },
     { label: 'Tasa de Cierre',  value: globalMetrics.total > 0 ? `${Math.round((globalMetrics.closed / globalMetrics.total) * 100)}%` : '0%', icon: Target, color: '#10B981', bgColor: 'bg-emerald-50' },
-    { label: 'Score Global IA', value: `${globalMetrics.avgScore}%`, icon: ShieldCheck, color: '#7C3AED', bgColor: 'bg-violet-50' },
+    { label: 'Score Global IA', value: globalMetrics.avgScore !== null ? `${globalMetrics.avgScore}%` : 'SIN DATOS', icon: ShieldCheck, color: '#7C3AED', bgColor: 'bg-violet-50' },
     { label: 'Alertas Críticas', value: globalMetrics.critical, icon: AlertTriangle, color: '#F59E0B', bgColor: 'bg-amber-50' },
   ];
 
@@ -355,12 +362,12 @@ export const QualityAuditorView = () => {
                         <div className="flex-1 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                           <motion.div
                             initial={{ width: 0 }}
-                            animate={{ width: `${report.score}%` }}
+                            animate={{ width: `${report.score ?? 0}%` }}
                             transition={{ delay: 0.2 + i * 0.04, duration: 0.5 }}
                             className={`h-full rounded-full ${sc.bar}`}
                           />
                         </div>
-                        <span className={`text-xs font-black tabular-nums ${sc.text}`}>{report.score}%</span>
+                        <span className={`text-xs font-black tabular-nums ${sc.text}`}>{report.score !== null ? `${report.score}%` : '—'}</span>
                       </div>
                       <div className="col-span-2 text-center">
                         <span className="text-sm font-black text-slate-700 dark:text-slate-300">{report.resolvedCount}</span>
@@ -577,14 +584,14 @@ export const QualityAuditorView = () => {
                         <circle cx="28" cy="28" r="22" fill="none" stroke="currentColor" strokeWidth="6" className="text-white/60" />
                         <circle cx="28" cy="28" r="22" fill="none" strokeWidth="6"
                           strokeDasharray={`${2 * Math.PI * 22}`}
-                          strokeDashoffset={`${2 * Math.PI * 22 * (1 - selectedAdvisor.score / 100)}`}
+                          strokeDashoffset={`${2 * Math.PI * 22 * (1 - (selectedAdvisor.score ?? 0) / 100)}`}
                           strokeLinecap="round"
                           className={sc.text}
                           stroke="currentColor"
                         />
                       </svg>
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <span className={`text-sm font-black ${sc.text}`}>{selectedAdvisor.score}%</span>
+                        <span className={`text-sm font-black ${sc.text}`}>{selectedAdvisor.score !== null ? `${selectedAdvisor.score}%` : '—'}</span>
                       </div>
                     </div>
                     <div>

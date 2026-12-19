@@ -2,7 +2,7 @@ import { describe, it, beforeAll, afterAll } from 'vitest';
 import { initializeTestEnvironment, assertFails, assertSucceeds, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
 import { setDoc, doc } from 'firebase/firestore';
-import { ref, uploadBytes, getBytes } from 'firebase/storage';
+import { ref, uploadBytes, getBytes, listAll } from 'firebase/storage';
 
 // Corre contra los emuladores REALES de Firestore + Storage:
 //   firebase emulators:exec --only firestore,storage "npx vitest run storage.rules.test.ts"
@@ -146,5 +146,101 @@ describe('chat-live-video — escritura aislada por tenant, conversación, uid y
   it('sin autenticar → DENY', async () => {
     const anon = env.unauthenticatedContext().storage();
     await assertFails(uploadBytes(ref(anon, clvPath(T1, CONV1, OWNER)), small, mp4));
+  });
+});
+
+// ==============================================================================
+// E0 — CONTENCIÓN P0 (2026-12-01). Comportamiento SEGURO esperado.
+// ==============================================================================
+describe('E0 — Storage', () => {
+  const V = 't-e0-victima';
+  const M = 't-e0-malo';
+  const SA_UID = 'qsiEuc1lBWUOkjUQRiYvsRf3Syn2';
+  const OWNER_EMAIL = 'publicidadynegociosenlinea@gmail.com';
+  const pdf = { contentType: 'application/pdf' };
+  const png = { contentType: 'image/png' };
+  const mp4 = { contentType: 'video/mp4' };
+  const as = (uid: string, token?: Record<string, unknown>) => env.authenticatedContext(uid, token as never).storage();
+  const anon = () => env.unauthenticatedContext().storage();
+  const put = (s: ReturnType<typeof as>, p: string, m: { contentType: string } = png) => uploadBytes(ref(s, p), small, m);
+  const read = (s: ReturnType<typeof as>, p: string) => getBytes(ref(s, p));
+  const list = (s: ReturnType<typeof as>, p: string) => listAll(ref(s, p));
+  const PUBLIC = ['logos', 'catalog', 'chat-attachments', 'media-library'];
+  const PRIVATE = [`whatsapp-media/${V}/a.ogg`, `quotes/${V}/q.pdf`, `tenants/${V}/ai-agent/docs/k.txt`];
+
+  beforeAll(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const fs = ctx.firestore();
+      const mem = (id: string, userId: string, tenantId: string, status: string, role: string) =>
+        setDoc(doc(fs, 'memberships', id), { userId, tenantId, status, role });
+      await mem(`e0Owner_${V}`, 'e0Owner', V, 'active', 'Owner');
+      await mem(`e0Adv_${V}`, 'e0Adv', V, 'active', 'Asesor Comercial');
+      await mem(`e0Susp_${V}`, 'e0Susp', V, 'suspended', 'Admin');
+      await mem(`e0Atk_${M}`, 'e0Atk', M, 'active', 'Owner');
+      await mem(`e0Atk_${V}`, 'e0Atk', M, 'active', 'Owner'); // falsificada
+      await mem(`e0Otro_${V}`, 'alguienMas', V, 'active', 'Owner'); // userId ajeno
+      await setDoc(doc(fs, 'conversations', 'conv-e0'), { tenantId: V });
+      const s = ctx.storage();
+      for (const p of PUBLIC) await uploadBytes(ref(s, `${p}/${V}/f.png`), small, png);
+      await uploadBytes(ref(s, `whatsapp-media/${V}/a.ogg`), small);
+      await uploadBytes(ref(s, `quotes/${V}/q.pdf`), small, pdf);
+      await uploadBytes(ref(s, `tenants/${V}/ai-agent/docs/k.txt`), small, { contentType: 'text/plain' });
+      await uploadBytes(ref(s, 'admin_attachments/e0.bin'), small);
+    });
+  });
+
+  it('SE1 membresía falsificada no lee archivos privados de la víctima', async () => {
+    for (const p of PRIVATE) await assertFails(read(as('e0Atk'), p));
+  });
+  it('SE2 membresía falsificada no escribe en la víctima', async () => {
+    await assertFails(put(as('e0Atk'), `chat-attachments/${V}/x.png`));
+    await assertFails(put(as('e0Atk'), `catalog/${V}/x.png`));
+  });
+  it('SE3 membresía con userId ajeno no da acceso', async () => {
+    await assertFails(read(as('e0Otro'), `whatsapp-media/${V}/a.ogg`));
+  });
+  it('SE4 miembro suspendido no lee', async () => {
+    for (const p of PRIVATE) await assertFails(read(as('e0Susp'), p));
+  });
+  it('SE5 miembro suspendido no escribe', async () => {
+    await assertFails(put(as('e0Susp'), `chat-attachments/${V}/s.png`));
+  });
+  it('SE6 anónimo no puede ENUMERAR rutas públicas', async () => {
+    for (const p of PUBLIC) await assertFails(list(anon(), `${p}/${V}`));
+  });
+  it('SE7 una sesión ajena no puede enumerarlas', async () => {
+    for (const p of PUBLIC) await assertFails(list(as('sinMembresia'), `${p}/${V}`));
+  });
+  it('SE8 membresía falsificada no sube video en vivo a la víctima', async () => {
+    await assertFails(put(as('e0Atk'), `chat-live-video/${V}/conv-e0/e0Atk/job1234567890/c0000`, mp4));
+  });
+  it('SE9 correo del propietario sin verificar no es SuperAdmin', async () => {
+    await assertFails(read(as('falso', { email: OWNER_EMAIL, email_verified: false }), 'admin_attachments/e0.bin'));
+  });
+  it('SE10 otro negocio no lee ni escribe (control)', async () => {
+    await assertFails(read(as('sinMembresia'), `whatsapp-media/${V}/a.ogg`));
+    await assertFails(put(as('sinMembresia'), `chat-attachments/${V}/z.png`));
+  });
+  it('OK-S1 el cliente final abre un archivo público concreto sin sesión', async () => {
+    for (const p of PUBLIC) await assertSucceeds(read(anon(), `${p}/${V}/f.png`));
+  });
+  it('OK-S2 Owner y Asesor leen privados y suben archivos', async () => {
+    for (const u of ['e0Owner', 'e0Adv']) {
+      for (const p of PRIVATE) await assertSucceeds(read(as(u), p));
+      await assertSucceeds(put(as(u), `chat-attachments/${V}/${u}.png`));
+      await assertSucceeds(put(as(u), `quotes/${V}/${u}.pdf`, pdf));
+      await assertSucceeds(put(as(u), `catalog/${V}/${u}.png`));
+      await assertSucceeds(put(as(u), `logos/${V}/${u}.png`));
+      await assertSucceeds(put(as(u), `media-library/${V}/${u}.png`));
+      await assertSucceeds(put(as(u), `tenants/${V}/ai-agent/docs/${u}.pdf`, pdf));
+      await assertSucceeds(put(as(u), `chat-live-video/${V}/conv-e0/${u}/job1234567890/c0000`, mp4));
+    }
+  });
+  it('OK-S3 miembro activo lista las carpetas de su negocio', async () => {
+    for (const p of PUBLIC) await assertSucceeds(list(as('e0Owner'), `${p}/${V}`));
+  });
+  it('OK-S4 correo del propietario verificado y UID fijo leen adjuntos admin', async () => {
+    await assertSucceeds(read(as('prop', { email: OWNER_EMAIL, email_verified: true }), 'admin_attachments/e0.bin'));
+    await assertSucceeds(read(as(SA_UID), 'admin_attachments/e0.bin'));
   });
 });

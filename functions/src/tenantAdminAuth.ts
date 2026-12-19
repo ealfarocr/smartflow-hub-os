@@ -10,11 +10,13 @@
 export interface TenantAdminAuthInput {
   isSuperAdmin: boolean;
   callerMembership: { status: string; role: string } | null;
+  /** H12: rol de la membresía objetivo (si se conoce). Un Admin no puede actuar sobre un Owner. */
+  targetRole?: string | null;
 }
 
 export interface TenantAdminAuthResult {
   allowed: boolean;
-  reason?: 'no-active-admin';
+  reason?: 'no-active-admin' | 'admin-cannot-target-owner';
 }
 
 export function checkTenantAdminAuth(input: TenantAdminAuthInput): TenantAdminAuthResult {
@@ -23,6 +25,9 @@ export function checkTenantAdminAuth(input: TenantAdminAuthInput): TenantAdminAu
     input.callerMembership?.status === 'active' &&
     (input.callerMembership.role === 'Owner' || input.callerMembership.role === 'Admin')
   ) {
+    if (input.callerMembership.role === 'Admin' && input.targetRole === 'Owner') {
+      return { allowed: false, reason: 'admin-cannot-target-owner' };
+    }
     return { allowed: true };
   }
   return { allowed: false, reason: 'no-active-admin' };

@@ -18,12 +18,87 @@ export function extractJsonText(raw: string): string {
   return t.slice(start, end + 1);
 }
 
+export interface ParsedAgentReply {
+  reply: string;
+  crm_action: string | null;
+  prequalified: boolean;
+  visit_date: string | null;
+  visit_time: string | null;
+  media_url: string | null;
+  media_type: string | null;
+}
+
+/**
+ * Parsea la salida JSON del modelo de forma segura y resiliente ante truncamientos.
+ * Garantiza que NUNCA se filtre JSON crudo ({"reply":..., "crm_action":...}) al cliente.
+ */
+export function parseAgentJsonReply(raw: string): ParsedAgentReply {
+  const empty: ParsedAgentReply = {
+    reply: '',
+    crm_action: null,
+    prequalified: false,
+    visit_date: null,
+    visit_time: null,
+    media_url: null,
+    media_type: null,
+  };
+  if (!raw || typeof raw !== 'string') return empty;
+
+  const cleaned = extractJsonText(raw);
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        reply: typeof parsed.reply === 'string' ? parsed.reply.trim() : '',
+        crm_action: typeof parsed.crm_action === 'string' ? parsed.crm_action : null,
+        prequalified: parsed.prequalified === true,
+        visit_date: typeof parsed.visit_date === 'string' ? parsed.visit_date : null,
+        visit_time: typeof parsed.visit_time === 'string' ? parsed.visit_time : null,
+        media_url: typeof parsed.media_url === 'string' ? parsed.media_url : null,
+        media_type: typeof parsed.media_type === 'string' ? parsed.media_type : null,
+      };
+    }
+  } catch {
+    // Fallback resiliente si el JSON vino truncado por max_tokens o mal cerrado:
+    // intentamos extraer el valor de "reply" y decodificar sus secuencias de escape.
+    const replyMatch = raw.match(/"reply"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    let extractedReply = '';
+    if (replyMatch) {
+      try {
+        extractedReply = JSON.parse(`"${replyMatch[1]}"`).trim();
+      } catch {
+        extractedReply = replyMatch[1]
+          .replace(/\\n/g, '\n')
+          .replace(/\\"/g, '"')
+          .replace(/\\\\/g, '\\')
+          .trim();
+      }
+    } else if (!/^\s*\{[\s\S]*"(?:reply|crm_action|prequalified)"\s*:/.test(raw)) {
+      // Si realmente era texto plano (no JSON), lo usamos tal cual
+      extractedReply = raw.trim();
+    }
+
+    const crmMatch = raw.match(/"crm_action"\s*:\s*"([^"]+)"/);
+    const preqMatch = raw.match(/"prequalified"\s*:\s*(true|false)/);
+    return {
+      reply: extractedReply,
+      crm_action: crmMatch ? crmMatch[1] : null,
+      prequalified: preqMatch ? preqMatch[1] === 'true' : false,
+      visit_date: null,
+      visit_time: null,
+      media_url: null,
+      media_type: null,
+    };
+  }
+  return empty;
+}
+
 async function callClaude(systemPrompt: string, userText: string, apiKey: string): Promise<string | null> {
   const res = await axios.post(
     'https://api.anthropic.com/v1/messages',
     {
       model: CLAUDE_AGENT_MODEL,
-      max_tokens: 700,
+      max_tokens: 1000,
       system: systemPrompt,
       messages: [{ role: 'user', content: userText }],
     },
@@ -47,7 +122,7 @@ async function callOpenAI(systemPrompt: string, userText: string, apiKey: string
         { role: 'user', content: userText },
       ],
       response_format: { type: 'json_object' },
-      max_tokens: 350,
+      max_tokens: 1000,
       temperature: 0.55,
     },
     { headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, timeout: 25_000 },

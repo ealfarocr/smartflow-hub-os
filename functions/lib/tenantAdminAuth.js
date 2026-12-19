@@ -14,6 +14,9 @@ function checkTenantAdminAuth(input) {
         return { allowed: true };
     if (input.callerMembership?.status === 'active' &&
         (input.callerMembership.role === 'Owner' || input.callerMembership.role === 'Admin')) {
+        if (input.callerMembership.role === 'Admin' && input.targetRole === 'Owner') {
+            return { allowed: false, reason: 'admin-cannot-target-owner' };
+        }
         return { allowed: true };
     }
     return { allowed: false, reason: 'no-active-admin' };

@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.chatLiveVideo = exports.liveVideoQa = exports.checkSilentLeads = exports.checkWindowExpiry = exports.capturePaymentRequestPaypalOrder = exports.createPaymentRequestPaypalOrder = exports.verifyPaypalOrder = exports.generateSocialMediaContent = exports.checkSubscriptionRenewals = exports.sendOnboardingFollowups = exports.onTenantCreatedAutomation = exports.processOutboundEmail = exports.inboundEmailV2 = exports.getWhatsappNumbers = exports.sendMetaMessage = exports.claimConversation = exports.tickPresence = exports.setOperationalStatus = exports.setMembershipActive = exports.revokeDevice = exports.renameDevice = exports.registerDevice = exports.verifyDeviceSession = exports.loginWithDevice = exports.loginWithPin = exports.getTenantAccessOverview = exports.getVendorAccessInfo = exports.setVendorPin = exports.acceptTenantInvite = exports.saveManualWhatsAppConfig = exports.completeWhatsappEmbeddedSignup = exports.sendWhatsappMessage = exports.generateMarketingImage = exports.chatWithAgent = exports.metaWebhook = exports.whatsappWebhook = void 0;
+exports.chatLiveVideo = exports.liveVideoQa = exports.enterTenant = exports.onLeadStageUpdatedMetaCapi = exports.nightlyAutoImproveBot = exports.checkSilentLeads = exports.checkWindowExpiry = exports.capturePaymentRequestPaypalOrder = exports.createPaymentRequestPaypalOrder = exports.verifyPaypalOrder = exports.generateSocialMediaContent = exports.checkSubscriptionRenewals = exports.sendOnboardingFollowups = exports.onTenantCreatedAutomation = exports.processOutboundEmail = exports.inboundEmailV2 = exports.getWhatsappNumbers = exports.sendMetaMessage = exports.claimConversation = exports.tickPresence = exports.setOperationalStatus = exports.setMembershipActive = exports.revokeDevice = exports.renameDevice = exports.registerDevice = exports.verifyDeviceSession = exports.loginWithDevice = exports.loginWithPin = exports.getTenantAccessOverview = exports.getVendorAccessInfo = exports.setVendorPin = exports.acceptTenantInvite = exports.saveManualWhatsAppConfig = exports.completeWhatsappEmbeddedSignup = exports.sendWhatsappMessage = exports.generateMarketingImage = exports.chatWithAgent = exports.metaWebhook = exports.whatsappWebhook = void 0;
 const functions = __importStar(require("firebase-functions"));
 const admin = __importStar(require("firebase-admin"));
 const crypto = __importStar(require("crypto"));
@@ -59,11 +59,14 @@ const pinAuth_1 = require("./pinAuth");
 const sendMessageAuth_1 = require("./sendMessageAuth");
 const sendMetaMessageCore_1 = require("./sendMetaMessageCore");
 const strictAgentPrompt_1 = require("./strictAgentPrompt");
+const metaCapi_1 = require("./metaCapi");
+const aiAutoImprove_1 = require("./aiAutoImprove");
 const aiModel_1 = require("./aiModel");
 const vendorPinAuth_1 = require("./vendorPinAuth");
 const messageStatusUpdate_1 = require("./messageStatusUpdate");
 const autoAssign_1 = require("./autoAssign");
 const tenantAdminAuth_1 = require("./tenantAdminAuth");
+const superAdminOnlyAuth_1 = require("./superAdminOnlyAuth");
 const accessLifecycle_1 = require("./accessLifecycle");
 const deviceSessionAuth_1 = require("./deviceSessionAuth");
 const deviceSecret_1 = require("./deviceSecret");
@@ -194,16 +197,55 @@ function validateAiReplyPrices(aiReply, knowledgeContext) {
 }
 const AI_SAFE_ESCALATION_REPLY = 'Quiero confirmarte la información correcta antes de indicártela. Un asesor te ayuda con ese dato.';
 /**
+ * Lee si el tenant tiene configurado el bot encendido por defecto para conversaciones nuevas.
+ * Por defecto es false (opt-in por conversación) salvo que settings/{tenantId}.aiAgentConfig.defaultBotEnabled === true.
+ */
+async function getTenantDefaultBotEnabled(tenantId) {
+    try {
+        const snap = await db.collection('settings').doc(tenantId).get();
+        return snap.data()?.aiAgentConfig?.defaultBotEnabled === true;
+    }
+    catch (e) {
+        console.warn('[DefaultBot] Error leyendo settings para', tenantId, e?.message);
+        return false;
+    }
+}
+/**
  * Ejecuta el Piloto Automático con IA usando Gemini 1.5 Flash
  */
 async function triggerAiAutopilot(tenantId, conversationId, incomingText, source, integrationData) {
+    const convDocRef = db.collection('conversations').doc(conversationId);
+    const lockToken = crypto.randomBytes(6).toString('hex');
+    let lockAcquired = false;
     try {
         console.log(`[AI Autopilot] INICIADO — tenant: ${tenantId}, conv: ${conversationId}, texto: "${incomingText}"`);
+        // 1. LOCK TRANSACCIONAL POR CONVERSACIÓN:
+        // Si el cliente manda 2+ mensajes rápidos seguidos, evita ejecutar 2 respuestas
+        // en paralelo que terminarían enviando el mismo saludo/mensaje duplicado.
+        lockAcquired = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(convDocRef);
+            if (!snap.exists)
+                return false;
+            const data = snap.data() || {};
+            const now = Date.now();
+            if (typeof data.aiLockUntil === 'number' && data.aiLockUntil > now) {
+                return false;
+            }
+            tx.update(convDocRef, {
+                aiLockUntil: now + 25000,
+                aiLockToken: lockToken,
+            });
+            return true;
+        });
+        if (!lockAcquired) {
+            console.log(`[AI Autopilot] Lock activo en conv ${conversationId} — omitiendo ejecución concurrente.`);
+            return;
+        }
         // Leer conversación, settings y mensajes recientes en paralelo
         const [convDoc, settingsDoc, recentMsgsSnap] = await Promise.all([
-            db.collection('conversations').doc(conversationId).get(),
+            convDocRef.get(),
             db.collection('settings').doc(tenantId).get(),
-            db.collection('conversations').doc(conversationId)
+            convDocRef
                 .collection('messages')
                 .orderBy('timestamp', 'desc')
                 .limit(12)
@@ -279,16 +321,46 @@ async function triggerAiAutopilot(tenantId, conversationId, incomingText, source
         const clientNameContext = isGenericName
             ? `Nombre del contacto: DESCONOCIDO — debes pedirlo antes de agendar.`
             : `Nombre del contacto: ${contactName}`;
-        const systemPrompt = (strictMode && knowledgeContext)
-            ? (0, strictAgentPrompt_1.buildStrictAgentPrompt)({
-                businessName,
-                clientNameContext,
-                knowledgeContext,
-                history,
-                today: new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
-            })
-            : knowledgeContext
-                ? `Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
+        const learnedGuidelines = (0, aiAutoImprove_1.filterSafeLearnings)(Array.isArray(agentConfig.learnedGuidelines) ? agentConfig.learnedGuidelines : []);
+        const customSystemPrompt = typeof agentConfig.customSystemPrompt === 'string'
+            ? agentConfig.customSystemPrompt.trim()
+            : '';
+        const promptOverrides = typeof agentConfig.promptOverrides === 'string'
+            ? agentConfig.promptOverrides.trim()
+            : '';
+        const todayFormatted = new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+        const learnedBlock = learnedGuidelines.length > 0
+            ? `\nAPRENDIZAJES RECIENTES DE CONVERSACIONES REALES (solo tono, flujo y manejo de objeciones; NUNCA contradicen el PROMPT MAESTRO ni agregan precios, cuotas, tasas o requisitos):\n${learnedGuidelines.map((g) => `- ${g}`).join('\n')}\n`
+            : '';
+        const systemPrompt = customSystemPrompt
+            ? `${promptOverrides ? `${promptOverrides}\n\n---\n\n` : ''}${customSystemPrompt}
+
+---
+${promptOverrides ? `RECORDATORIO DE REGLAS PRIORITARIAS (APLICAR SIEMPRE POR ENCIMA DEL TEXTO ANTERIOR):\n${promptOverrides}\n\n` : ''}DATOS DEL CONTACTO ACTUAL:
+${clientNameContext}
+${learnedBlock}
+HISTORIAL DE LA CONVERSACIÓN:
+${history}
+
+SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto fuera del JSON):
+{"reply":"tu respuesta al cliente aquí","crm_action":null,"prequalified":false,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
+Reglas del JSON:
+- reply: tu respuesta exacta para el cliente por WhatsApp siguiendo al pie de la letra las REGLAS PRIORITARIAS y el PROMPT MAESTRO (sin asteriscos dobles **, usa solo *uno* para negrita).
+- crm_action: null=conversación general o filtrando | "seguimiento"=prospecto precalificado o que solicita atención personalizada | "perdido"=NO cumple requisitos obligatorios (no trabaja en la CCSS, es pensionado/jubilado, es interino, solo refundición/solo efectivo sin propiedad, obligaciones atrasadas) o solicita detener mensajes. Nunca uses "visita" ni "venta".
+- prequalified: true ÚNICAMENTE cuando el prospecto confirmó los 4 requisitos obligatorios (funcionario activo de la CCSS, plaza en propiedad, interés en adquirir propiedad y pagos al día o sin deudas) y aceptó continuar con la solicitud de estudio; en cualquier otro caso pon false.
+- media_url y media_type: siempre null.
+Hoy es: ${todayFormatted}.`
+            : (strictMode && knowledgeContext)
+                ? (0, strictAgentPrompt_1.buildStrictAgentPrompt)({
+                    businessName,
+                    clientNameContext,
+                    knowledgeContext,
+                    history,
+                    today: todayFormatted,
+                    learnedGuidelines,
+                })
+                : knowledgeContext
+                    ? `Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
 IDENTIDAD: Los documentos de entrenamiento definen quién eres, cómo te llamas, qué vendes y los precios. Síguelos al pie de la letra y habla del producto con seguridad total.
 NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
 
@@ -388,7 +460,7 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
 Si envías un archivo de ARCHIVOS DISPONIBLES: pon su URL exacta en media_url y "image" o "document" en media_type. El reply debe acompañar el envío.
 Hoy es: ${new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.
 Si el cliente menciona un día de visita, calcula la fecha ISO YYYY-MM-DD más cercana en visit_date. Si no confirma hora, usa "10:00" como default en visit_time y pregunta si esa hora le queda bien.`
-                : `Eres el asistente virtual de ${businessName}.
+                    : `Eres el asistente virtual de ${businessName}.
 Todavía no tienes documentos de entrenamiento cargados, así que no conoces precios, medidas ni detalles específicos del proyecto.
 
 CÓMO RESPONDER SIN CONOCIMIENTO:
@@ -422,21 +494,20 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         }
         console.log(`[AI Autopilot] Modelo usado: ${modelResult.provider}`);
         const candidate = modelResult.text;
-        let parsed = {};
-        try {
-            parsed = JSON.parse(candidate);
+        const parsed = (0, aiModel_1.parseAgentJsonReply)(candidate);
+        let aiReply = parsed.reply;
+        if (!aiReply) {
+            console.error('[AI Autopilot] Respuesta vacía o JSON inválido no recuperable. Abortando envío:', candidate.slice(0, 200));
+            return;
         }
-        catch {
-            parsed = { reply: candidate };
-        }
-        let aiReply = (parsed.reply || candidate).trim();
-        const crmAction = parsed.crm_action || null;
-        const visitDate = parsed.visit_date || null;
-        const visitTime = parsed.visit_time || null;
-        // En modo estricto el bot nunca adjunta archivos.
-        const botMediaUrl = strictMode ? null : (parsed.media_url || null);
-        const botMediaType = strictMode ? null : (parsed.media_type || null);
-        console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction}`);
+        const crmAction = parsed.crm_action;
+        const isPrequalified = parsed.prequalified;
+        const visitDate = parsed.visit_date;
+        const visitTime = parsed.visit_time;
+        // En modo estricto o con prompt maestro propio, el bot nunca adjunta archivos.
+        const botMediaUrl = (strictMode || customSystemPrompt) ? null : (parsed.media_url || null);
+        const botMediaType = (strictMode || customSystemPrompt) ? null : (parsed.media_type || null);
+        console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction} | prequalified: ${isPrequalified}`);
         // MODO ESTRICTO: el % exacto de la tasa solo se menciona si el cliente lo pregunta.
         if (strictMode && !/tasa|inter[eé]s|porcentaje|%/i.test(incomingText)) {
             aiReply = aiReply
@@ -516,7 +587,7 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         // BLOQUEA el envío del texto original, se reemplaza por una respuesta
         // segura, y se apaga el bot en esta conversación para que un humano la
         // retome — nunca se manda un precio no verificado a un cliente real.
-        const priceCheck = validateAiReplyPrices(aiReply, knowledgeContext);
+        const priceCheck = validateAiReplyPrices(aiReply, customSystemPrompt || knowledgeContext);
         if (!priceCheck.ok) {
             console.error('AI_PRICE_VALIDATION_FAILED', {
                 tenantId, conversationId, invalidTokens: priceCheck.invalidTokens, originalReply: aiReply,
@@ -534,6 +605,22 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
                 read: false,
                 createdAt: admin.firestore.FieldValue.serverTimestamp(),
             }).catch((e) => console.warn('[AI Autopilot] Notif price validation error:', e.message));
+        }
+        // ANTI-DUPLICADO: nunca enviar exactamente la misma respuesta que el bot ya mandó
+        // en los últimos 10 minutos en esta conversación (ej. cliente manda 2 saludos seguidos).
+        const normalizeReplyForDedup = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+        const replyNorm = normalizeReplyForDedup(aiReply);
+        const replyHash = crypto.createHash('sha256').update(replyNorm).digest('hex');
+        const lastAdvisorMsg = recentMsgsSnap.docs
+            .map((d) => d.data())
+            .find((m) => m.sender === 'advisor' && typeof m.text === 'string' && m.text.trim().length > 0);
+        const lastAdvisorNorm = lastAdvisorMsg ? normalizeReplyForDedup(lastAdvisorMsg.text) : '';
+        const lastAiReplyAtMs = typeof convData?.lastAiReplyAt === 'number' ? convData.lastAiReplyAt : 0;
+        const isRecentWindow = (Date.now() - lastAiReplyAtMs) < 10 * 60 * 1000;
+        if ((convData?.lastAiReplyHash === replyHash && isRecentWindow) ||
+            (lastAdvisorNorm && lastAdvisorNorm === replyNorm)) {
+            console.log(`[AI Autopilot] Respuesta duplicada bloqueada en conv ${conversationId}.`);
+            return;
         }
         console.log(`[AI Autopilot] Respuesta final: "${aiReply}"`);
         // ENVIAR RESPUESTA SEGÚN EL CANAL
@@ -622,17 +709,26 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
                 status: 'sent',
                 externalId: `ai.${crypto.randomBytes(8).toString('hex')}`
             });
-            transaction.update(conversationRef, {
+            const convUpdate = {
                 lastMessage: aiReply,
                 lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
                 lastMessageSender: 'advisor',
+                lastAiReplyHash: replyHash,
+                lastAiReplyAt: Date.now(),
                 unreadCount: 0,
-                updatedAt: admin.firestore.FieldValue.serverTimestamp()
-            });
+                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            };
+            if (isPrequalified) {
+                convUpdate.qualificationStatus = 'qualified';
+            }
+            else if (crmAction === 'perdido') {
+                convUpdate.qualificationStatus = 'disqualified';
+            }
+            transaction.update(conversationRef, convUpdate);
         });
         console.log('[AI Autopilot] Guardado con éxito.');
         // CRM + AGENDA AUTOMATION
-        if (crmAction && convData?.leadId) {
+        if ((crmAction || isPrequalified) && convData?.leadId) {
             // Resolver la etiqueta REAL de la etapa desde el pipeline del negocio (el tenant
             // puede haber renombrado las columnas, p.ej. "Agendo" en vez de "Agendado").
             // Se mapea por ID de etapa (estable); si no, por palabra clave; y por último al default.
@@ -666,8 +762,10 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
                     return byKw.label;
                 return fallbackLabel[action];
             };
-            const newStage = (crmAction === 'venta' || crmAction === 'perdido') ? undefined : resolveStageLabel(crmAction);
-            if (newStage) {
+            const newStage = (crmAction && crmAction !== 'venta' && crmAction !== 'perdido')
+                ? resolveStageLabel(crmAction)
+                : undefined;
+            if (newStage || isPrequalified) {
                 // El leadId guardado en la conversación puede haber quedado huérfano
                 // (documento borrado/movido). Si el update falla por "not-found",
                 // se busca el lead real por tenantId+telefono (mismo criterio que al
@@ -687,14 +785,74 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
                     }
                 }
                 if (leadSnap.exists) {
-                    await leadRef.update({
-                        stage: newStage,
-                        lastActivity: new Date().toISOString(),
-                    }).then(() => console.log(`[AI Autopilot] CRM: Lead ${leadRef.id} → ${newStage}`))
+                    const existingLead = leadSnap.data() || {};
+                    const nowIso = new Date().toISOString();
+                    const updatePayload = {
+                        lastActivity: nowIso,
+                    };
+                    if (newStage)
+                        updatePayload.stage = newStage;
+                    const newlyPrequalified = isPrequalified && existingLead.prequalified !== true;
+                    if (isPrequalified) {
+                        updatePayload.prequalified = true;
+                        updatePayload.qualificationStatus = 'qualified';
+                        if (!existingLead.prequalifiedAt)
+                            updatePayload.prequalifiedAt = nowIso;
+                    }
+                    await leadRef.update(updatePayload)
+                        .then(() => console.log(`[AI Autopilot] CRM: Lead ${leadRef.id} actualizado`, updatePayload))
                         .catch((e) => console.error('[AI Autopilot] CRM update error:', e.message));
+                    if (newlyPrequalified) {
+                        await db.collection('notifications').add({
+                            tenantId,
+                            type: 'nuevo_lead',
+                            title: 'Prospecto precalificado ✅',
+                            body: `${convData.contactName || 'Cliente'} cumplió los requisitos por WhatsApp y entró al CRM.`,
+                            link: '/crm',
+                            leadId: leadRef.id,
+                            conversationId,
+                            read: false,
+                            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                        }).catch((e) => console.warn('[AI Autopilot] Notif precalificado error:', e.message));
+                        // META CONVERSIONS API (CAPI) — retroalimentación automática a Meta Ads cuando el prospecto califica
+                        const secretSnap = await db.collection('tenant_secrets').doc(tenantId).get().catch(() => null);
+                        const capiConfig = (0, metaCapi_1.resolveMetaCapiConfig)(settingsData.metaCapi, secretSnap?.exists ? secretSnap.data()?.metaCapiAccessToken : null);
+                        if (capiConfig?.enabled && capiConfig.datasetId && capiConfig.accessToken && !existingLead.capiLeadSentAt) {
+                            const attr = existingLead.adAttribution || convData.adAttribution || {};
+                            const capiRes = await (0, metaCapi_1.sendMetaCapiEvent)(capiConfig, {
+                                eventName: 'LeadSubmitted',
+                                leadId: leadRef.id,
+                                phone: existingLead.phone || convData.phoneRaw || convData.phoneE164,
+                                ctwaClid: attr.ctwaClid || null,
+                                adId: attr.sourceId || null,
+                                adHeadline: attr.headline || null,
+                            });
+                            await db.collection('meta_capi_events').add({
+                                tenantId,
+                                leadId: leadRef.id,
+                                conversationId,
+                                eventName: 'LeadSubmitted',
+                                eventId: capiRes.eventId,
+                                ok: capiRes.ok,
+                                fbtraceId: capiRes.fbtraceId || null,
+                                error: capiRes.error || null,
+                                adId: attr.sourceId || null,
+                                adHeadline: attr.headline || null,
+                                hasCtwaClid: Boolean(attr.ctwaClid),
+                                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                            }).catch(() => { });
+                            if (capiRes.ok) {
+                                await leadRef.update({ capiLeadSentAt: new Date().toISOString() }).catch(() => { });
+                                console.log(`[Meta CAPI] LeadSubmitted enviado para lead ${leadRef.id} (fbtrace: ${capiRes.fbtraceId})`);
+                            }
+                            else {
+                                console.warn(`[Meta CAPI] Fallo enviando LeadSubmitted para ${leadRef.id}:`, capiRes.error);
+                            }
+                        }
+                    }
                 }
                 else {
-                    console.error(`[AI Autopilot] CRM: no se encontró ningún lead (ni por id ni por teléfono) para mover a "${newStage}"`);
+                    console.error(`[AI Autopilot] CRM: no se encontró ningún lead (ni por id ni por teléfono) para actualizar`);
                 }
             }
             // "venta"/"perdido" NUNCA mueven la etapa solos (ver comentario arriba) —
@@ -717,6 +875,14 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
             }
             if (crmAction === 'perdido') {
                 console.log('AI_LOST_SUGGESTED', { tenantId, conversationId, leadId: convData.leadId });
+                // Marcar el lead como no calificado para que se vea gris en WhatsApp y no suba al CRM
+                if (!isPrequalified && convData.leadId) {
+                    await db.collection('leads').doc(convData.leadId).update({
+                        qualificationStatus: 'disqualified',
+                        prequalified: false,
+                        lastActivity: new Date().toISOString(),
+                    }).catch((e) => console.warn('[AI Autopilot] Error marcando lead disqualified:', e.message));
+                }
                 await db.collection('notifications').add({
                     tenantId,
                     type: 'perdido_sugerido',
@@ -798,6 +964,11 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
     catch (err) {
         console.error('[AI Autopilot] Error:', err.message || err);
     }
+    finally {
+        if (lockAcquired) {
+            await convDocRef.update({ aiLockUntil: 0 }).catch(() => { });
+        }
+    }
 }
 // ─── Multi-Agente: asignación automática (round-robin) ────────────────────
 // La lógica vive en ./autoAssign (extraída sin cambios para poder probarla
@@ -839,48 +1010,59 @@ exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHR
     // 2. Recepción de Mensajes (POST)
     if (req.method === 'POST') {
         const body = req.body;
-        if (body.object === 'whatsapp_business_account') {
-            try {
-                const entry = body.entry?.[0];
-                const changes = entry?.changes?.[0];
-                const value = changes?.value;
-                // B. RESOLUCIÓN DE TENANT E INTEGRACION ANTES DE FIRMA (BYOA Schema)
-                const phoneNumberId = value?.metadata?.phone_number_id;
-                if (!phoneNumberId) {
-                    res.sendStatus(200);
-                    return;
-                }
-                let integrationsSnapshot = await db.collection('integrations')
-                    .where('phoneNumberId', '==', phoneNumberId)
-                    .where('isActive', '==', true)
-                    .limit(1)
-                    .get();
-                if (integrationsSnapshot.empty) {
-                    console.error('Tenant no encontrado para phoneNumberId:', phoneNumberId);
-                    await db.collection('integration_logs').add({
-                        type: 'ERROR',
-                        message: `No se encontró integración activa para el número ID: ${phoneNumberId}`,
-                        timestamp: admin.firestore.FieldValue.serverTimestamp(),
-                        metadata: { phoneNumberId }
-                    });
-                    res.sendStatus(200);
-                    return;
-                }
-                const integrationData = integrationsSnapshot.docs[0].data();
-                const tenantId = integrationData.tenantId;
-                // Cachear el número legible (display_phone_number) que envía Meta en cada
-                // webhook, para mostrarlo en el panel de SuperAdmin sin llamar a Graph.
-                const incomingDisplayPhone = value?.metadata?.display_phone_number;
-                if (incomingDisplayPhone && incomingDisplayPhone !== integrationData.displayPhoneNumber) {
-                    integrationsSnapshot.docs[0].ref
-                        .update({ displayPhoneNumber: incomingDisplayPhone })
-                        .catch((e) => console.warn('[Webhook WA] No se pudo cachear displayPhoneNumber:', e.message));
-                }
-                // 2.1 Validación de firma HMAC de Meta usando el appSecret del tenant
-                const signature = req.headers['x-hub-signature-256'];
-                const tenantAppSecret = integrationData.appSecret || (process.env.WHATSAPP_APP_SECRET || '').trim();
-                if (signature) {
-                    const rawBody = req.rawBody;
+        const signature = req.headers['x-hub-signature-256'];
+        const rawBody = req.rawBody;
+        const globalAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+        if (!signature) {
+            res.status(403).send('Missing signature');
+            return;
+        }
+        if (body?.object !== 'whatsapp_business_account') {
+            // C6: validar firma incluso para objetos/eventos desconocidos antes de responder 200.
+            if (!validateSignature(rawBody, signature, globalAppSecret)) {
+                res.status(403).send('Signature check failed');
+                return;
+            }
+            res.sendStatus(200);
+            return;
+        }
+        try {
+            const entries = Array.isArray(body.entry) ? body.entry : [];
+            let validatedAnyTenantSignature = false;
+            for (const entry of entries) {
+                const changesList = Array.isArray(entry?.changes) ? entry.changes : [];
+                for (const changes of changesList) {
+                    const value = changes?.value;
+                    // B. RESOLUCIÓN DE TENANT E INTEGRACION ANTES DE FIRMA (BYOA Schema)
+                    const phoneNumberId = value?.metadata?.phone_number_id;
+                    if (!phoneNumberId) {
+                        continue;
+                    }
+                    const integrationsSnapshot = await db.collection('integrations')
+                        .where('phoneNumberId', '==', phoneNumberId)
+                        .where('isActive', '==', true)
+                        .limit(1)
+                        .get();
+                    if (integrationsSnapshot.empty) {
+                        // C6: validar firma global antes de aceptar/registrar eventos de números desconocidos.
+                        if (!validatedAnyTenantSignature && !validateSignature(rawBody, signature, globalAppSecret)) {
+                            res.status(403).send('Signature check failed');
+                            return;
+                        }
+                        validatedAnyTenantSignature = true;
+                        console.error('Tenant no encontrado para phoneNumberId:', phoneNumberId);
+                        await db.collection('integration_logs').add({
+                            type: 'ERROR',
+                            message: `No se encontró integración activa para el número ID: ${phoneNumberId}`,
+                            timestamp: admin.firestore.FieldValue.serverTimestamp(),
+                            metadata: { phoneNumberId }
+                        });
+                        continue;
+                    }
+                    const integrationData = integrationsSnapshot.docs[0].data();
+                    const tenantId = integrationData.tenantId;
+                    // 2.1 Validación de firma HMAC de Meta usando el appSecret del tenant (o global)
+                    const tenantAppSecret = integrationData.appSecret || globalAppSecret;
                     if (!rawBody)
                         console.error('rawBody is undefined!');
                     const isValid = validateSignature(rawBody, signature, tenantAppSecret);
@@ -889,394 +1071,403 @@ exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHR
                         res.status(403).send('Signature check failed');
                         return;
                     }
-                }
-                else {
-                    res.status(403).send('Missing signature');
-                    return;
-                }
-                // Validar que sea un evento de mensaje
-                if (value && value.messages?.[0]) {
-                    const message = value.messages[0];
-                    const contact = value.contacts[0];
-                    const wamid = message.id;
-                    // A. DEDUPLICACIÓN ROBUSTA
-                    const dedupRef = db.collection('whatsapp_message_dedup').doc(wamid);
-                    const dedupDoc = await dedupRef.get();
-                    if (dedupDoc.exists) {
-                        console.log('Documento duplicado omitido:', wamid);
-                        res.sendStatus(200);
-                        return;
+                    validatedAnyTenantSignature = true;
+                    // Cachear el número legible (display_phone_number) que envía Meta en cada
+                    // webhook, para mostrarlo en el panel de SuperAdmin sin llamar a Graph.
+                    const incomingDisplayPhone = value?.metadata?.display_phone_number;
+                    if (incomingDisplayPhone && incomingDisplayPhone !== integrationData.displayPhoneNumber) {
+                        integrationsSnapshot.docs[0].ref
+                            .update({ displayPhoneNumber: incomingDisplayPhone })
+                            .catch((e) => console.warn('[Webhook WA] No se pudo cachear displayPhoneNumber:', e.message));
                     }
-                    // Bloque C: Preparacion y Upsert Leads - El tenant resolve ya se hizo arriba
-                    // C. PREPARACIÓN DE DATOS
-                    const waId = message.from; // Número del cliente
-                    // Rate limiting por número de teléfono (max 20 msgs/min)
-                    if (isRateLimited(waId)) {
-                        console.warn(`[RateLimit] Flood detectado desde ${waId}, mensaje descartado`);
-                        res.sendStatus(200);
-                        return;
-                    }
-                    const phoneE164 = `+${waId}`;
-                    const contactName = contact.profile?.name || phoneE164;
-                    let text = '[Mensaje no textual]';
-                    if (message.type === 'text') {
-                        text = message.text?.body || '[Mensaje no textual]';
-                    }
-                    else if (message.type === 'location') {
-                        const loc = message.location;
-                        const parts = ['[Ubicación compartida]'];
-                        if (loc?.name)
-                            parts.push(loc.name);
-                        if (loc?.address)
-                            parts.push(loc.address);
-                        if (loc?.latitude && loc?.longitude) {
-                            parts.push(`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`);
+                    // S7: Iterar TODOS los mensajes del lote (no solo messages[0])
+                    const incomingMessages = Array.isArray(value?.messages) ? value.messages : [];
+                    for (const message of incomingMessages) {
+                        const contact = (Array.isArray(value?.contacts) ? value.contacts.find((c) => c?.wa_id === message.from) : null) || value?.contacts?.[0] || {};
+                        const wamid = message.id;
+                        // A. DEDUPLICACIÓN ROBUSTA
+                        const dedupRef = db.collection('whatsapp_message_dedup').doc(wamid);
+                        const dedupDoc = await dedupRef.get();
+                        if (dedupDoc.exists) {
+                            console.log('Documento duplicado omitido:', wamid);
+                            continue;
                         }
-                        text = parts.join(' — ');
-                    }
-                    else if (message.type === 'image') {
-                        text = '[El cliente envió una imagen]';
-                    }
-                    else if (message.type === 'audio') {
-                        text = '[El cliente envió un audio]';
-                    }
-                    else if (message.type === 'document') {
-                        text = `[El cliente envió un documento: ${message.document?.filename || 'archivo'}]`;
-                    }
-                    else if (message.type === 'sticker') {
-                        text = '[El cliente envió un sticker]';
-                    }
-                    // D. DETECCIÓN DE ORIGEN DEL LEAD
-                    const referral = message.referral;
-                    let utmSource = 'organico';
-                    let sourceLabel = 'Orgánico / Directo';
-                    let productInterest = '';
-                    const textLower = text.toLowerCase().trim();
-                    // Textos exactos de los botones de la landing page
-                    const isLandingLote = textLower.includes('me interesa un lote en iguana park');
-                    const isLandingQuinta = textLower.includes('me interesa una quinta en iguana park');
-                    const isLandingGeneral = textLower.includes('me interesa el proyecto iguana park');
-                    const isLandingInfo = textLower.includes('quiero información completa del proyecto iguana park') ||
-                        textLower.includes('quiero informacion completa del proyecto iguana park');
-                    // Texto exacto de la plantilla VEG2025 (campaña directa WhatsApp Ads)
-                    const isCampaignTemplate = textLower.includes('deseo más información sobre las quintas y los lotes') ||
-                        textLower.includes('deseo mas informacion sobre las quintas y los lotes');
-                    if (referral?.source_type === 'ad') {
-                        utmSource = 'whatsapp_ad';
-                        const headline = referral.headline ? ` — "${referral.headline}"` : '';
-                        sourceLabel = `Campaña WhatsApp Ads${headline}`;
-                    }
-                    else if (isCampaignTemplate) {
-                        // Fallback: plantilla VEG2025 sin referral (doble seguridad)
-                        utmSource = 'whatsapp_ad';
-                        sourceLabel = 'Campaña WhatsApp Ads (VEG2025)';
-                    }
-                    else if (isLandingLote) {
-                        utmSource = 'landing_page';
-                        sourceLabel = 'Landing Page — Lote';
-                        productInterest = 'Lote';
-                    }
-                    else if (isLandingQuinta) {
-                        utmSource = 'landing_page';
-                        sourceLabel = 'Landing Page — Quinta';
-                        productInterest = 'Quinta';
-                    }
-                    else if (isLandingGeneral || isLandingInfo) {
-                        utmSource = 'landing_page';
-                        sourceLabel = 'Landing Page (botón web)';
-                    }
-                    // Fase 4 go-live (atribución Meta): antes solo se guardaba sourceLabel
-                    // como STRING legible ("Campaña WhatsApp Ads — headline") — útil para
-                    // mostrar en el CRM, pero inservible el día que se implemente el envío
-                    // de eventos a Meta CAPI (necesita los IDs/campos crudos, no un texto
-                    // ya formateado). Se preserva el objeto `referral` completo tal como
-                    // llega de Meta, más los campos ya documentados hoy (source_type,
-                    // source_id, headline) sueltos para lectura fácil. El nombre exacto
-                    // del campo de click id de click-to-WhatsApp (`ctwa_clid` aquí) NO
-                    // está confirmado contra la documentación vigente de WhatsApp
-                    // Business Platform — por eso también se guarda `raw` completo: si el
-                    // campo real tiene otro nombre, no se pierde, solo no queda además
-                    // como columna suelta hasta confirmarlo. No se envía nada a Meta
-                    // todavía — esto es solo persistencia para no perder el dato.
-                    const adAttribution = referral ? {
-                        sourceType: referral.source_type || null,
-                        sourceId: referral.source_id || null,
-                        headline: referral.headline || null,
-                        ctwaClid: referral.ctwa_clid || null,
-                        raw: referral,
-                        capturedAt: admin.firestore.FieldValue.serverTimestamp(),
-                    } : null;
-                    // D.0 RESOLVER ETAPA POR DEFECTO DEL PIPELINE DEL TENANT
-                    // El CRM (Kanban) solo renderiza leads cuya `stage` coincide con una etapa
-                    // configurada en settings/{tenantId}.pipeline.stages. Si hardcodeamos 'Nuevo'
-                    // y el tenant personalizó su pipeline sin esa etiqueta, el lead queda huérfano
-                    // (se crea en Firestore pero no aparece en ninguna columna del CRM).
-                    let defaultStage = 'Nuevo';
-                    try {
-                        const settingsSnap = await db.collection('settings').doc(tenantId).get();
-                        const pipelineStages = settingsSnap.data()?.pipeline?.stages;
-                        if (Array.isArray(pipelineStages) && pipelineStages.length > 0) {
-                            const def = pipelineStages.find((s) => s.isDefault)
-                                || pipelineStages.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
-                            if (def?.label)
-                                defaultStage = def.label;
+                        // Bloque C: Preparacion y Upsert Leads - El tenant resolve ya se hizo arriba
+                        // C. PREPARACIÓN DE DATOS
+                        const waId = message.from; // Número del cliente
+                        // Rate limiting por número de teléfono (max 20 msgs/min)
+                        if (isRateLimited(waId)) {
+                            console.warn(`[RateLimit] Flood detectado desde ${waId}, mensaje descartado`);
+                            continue;
                         }
-                    }
-                    catch (e) {
-                        console.warn(`[Webhook WA] No se pudo leer el pipeline del tenant ${tenantId}, usando etapa por defecto "Nuevo"`);
-                    }
-                    // D. UPSERT LEAD
-                    let leadId = '';
-                    const leadsSnapshot = await db.collection('leads')
-                        .where('tenantId', '==', tenantId)
-                        .where('phone', '==', waId)
-                        .limit(1)
-                        .get();
-                    if (leadsSnapshot.empty) {
-                        const newLeadRef = await db.collection('leads').add({
-                            tenantId,
-                            name: contactName,
-                            phone: waId,
-                            city: 'Desconocido',
-                            clientType: 'Residencial',
-                            keyData: `Origen: ${sourceLabel}${productInterest ? ` | Interés: ${productInterest}` : ''}`,
-                            advisorId: '',
-                            source: 'WhatsApp',
-                            utmSource,
-                            productInterest: productInterest || '',
-                            ...(adAttribution ? { adAttribution } : {}),
-                            stage: defaultStage,
-                            lastActivity: new Date().toISOString(),
-                            createdAt: new Date().toISOString(),
-                            orderIndex: Date.now(),
-                        });
-                        leadId = newLeadRef.id;
-                        console.log(`[Webhook WA] Nuevo lead creado: ${leadId} | Origen: ${sourceLabel}`);
-                        db.collection('notifications').add({
-                            tenantId,
-                            type: 'nuevo_lead',
-                            title: 'Nuevo lead 🚀',
-                            body: `${contactName || 'Cliente'} escribió por WhatsApp`,
-                            link: '/crm',
-                            leadId,
-                            read: false,
-                            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-                        }).catch((e) => console.warn('[Webhook WA] Notif lead error:', e.message));
-                    }
-                    else {
-                        leadId = leadsSnapshot.docs[0].id;
-                    }
-                    // E. UPSERT CONVERSATION
-                    let conversationId = '';
-                    const convSnapshot = await db.collection('conversations')
-                        .where('tenantId', '==', tenantId)
-                        .where('phoneRaw', '==', waId)
-                        .limit(1)
-                        .get();
-                    if (convSnapshot.empty) {
-                        const assignment = await assignConversationAdvisor(tenantId);
-                        const newConvRef = await db.collection('conversations').add({
-                            tenantId,
-                            leadId,
-                            contactName,
-                            phoneRaw: waId,
-                            phoneE164: phoneE164,
-                            phoneSearchKey: waId,
-                            lastMessage: text,
-                            lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
-                            lastInboundDate: admin.firestore.FieldValue.serverTimestamp(),
-                            lastMessageSender: 'lead',
-                            unreadCount: 1,
-                            status: 'active',
-                            // El bot SIEMPRE arranca apagado — el asesor lo activa a mano por
-                            // chat con el toggle "Bot ON/OFF". Pedido explícito: nunca auto-ON.
-                            botEnabled: false,
-                            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-                            advisorId: assignment.advisorId || '',
-                            assignmentSource: assignment.assignmentSource,
-                            assignedAt: assignment.advisorId ? admin.firestore.FieldValue.serverTimestamp() : null,
-                            ...(adAttribution ? { adAttribution } : {}),
-                        });
-                        conversationId = newConvRef.id;
-                        // El lead se crea (paso D) ANTES de calcular la asignación de
-                        // Multi-Agente (recién disponible acá), así que siempre nacía con
-                        // advisorId:'' aunque la conversación sí quedara bien asignada —
-                        // el lead quedaba "Sin asignar" en el CRM aunque un asesor ya
-                        // tuviera la conversación. Se propaga la MISMA asignación al lead,
-                        // sin pisar un advisorId ya puesto a mano (ej. lead reusado).
-                        if (assignment.advisorId) {
-                            const leadRef = db.collection('leads').doc(leadId);
-                            const leadSnapForAssign = await leadRef.get();
-                            if (leadSnapForAssign.exists && !leadSnapForAssign.data()?.advisorId) {
-                                await leadRef.update({ advisorId: assignment.advisorId }).catch((e) => console.warn('[Webhook WA] No se pudo propagar advisorId al lead:', e.message));
+                        const phoneE164 = `+${waId}`;
+                        const contactName = contact.profile?.name || phoneE164;
+                        let text = '[Mensaje no textual]';
+                        if (message.type === 'text') {
+                            text = message.text?.body || '[Mensaje no textual]';
+                        }
+                        else if (message.type === 'location') {
+                            const loc = message.location;
+                            const parts = ['[Ubicación compartida]'];
+                            if (loc?.name)
+                                parts.push(loc.name);
+                            if (loc?.address)
+                                parts.push(loc.address);
+                            if (loc?.latitude && loc?.longitude) {
+                                parts.push(`https://maps.google.com/?q=${loc.latitude},${loc.longitude}`);
+                            }
+                            text = parts.join(' — ');
+                        }
+                        else if (message.type === 'image') {
+                            text = '[El cliente envió una imagen]';
+                        }
+                        else if (message.type === 'audio') {
+                            text = '[El cliente envió un audio]';
+                        }
+                        else if (message.type === 'document') {
+                            text = `[El cliente envió un documento: ${message.document?.filename || 'archivo'}]`;
+                        }
+                        else if (message.type === 'sticker') {
+                            text = '[El cliente envió un sticker]';
+                        }
+                        // D. DETECCIÓN DE ORIGEN DEL LEAD
+                        const referral = message.referral;
+                        let utmSource = 'organico';
+                        let sourceLabel = 'Orgánico / Directo';
+                        let productInterest = '';
+                        const textLower = text.toLowerCase().trim();
+                        // Textos exactos de los botones de la landing page
+                        const isLandingLote = textLower.includes('me interesa un lote en iguana park');
+                        const isLandingQuinta = textLower.includes('me interesa una quinta en iguana park');
+                        const isLandingGeneral = textLower.includes('me interesa el proyecto iguana park');
+                        const isLandingInfo = textLower.includes('quiero información completa del proyecto iguana park') ||
+                            textLower.includes('quiero informacion completa del proyecto iguana park');
+                        // Texto exacto de la plantilla VEG2025 (campaña directa WhatsApp Ads)
+                        const isCampaignTemplate = textLower.includes('deseo más información sobre las quintas y los lotes') ||
+                            textLower.includes('deseo mas informacion sobre las quintas y los lotes');
+                        if (referral?.source_type === 'ad') {
+                            utmSource = 'whatsapp_ad';
+                            const headline = referral.headline ? ` — "${referral.headline}"` : '';
+                            sourceLabel = `Campaña WhatsApp Ads${headline}`;
+                        }
+                        else if (isCampaignTemplate) {
+                            // Fallback: plantilla VEG2025 sin referral (doble seguridad)
+                            utmSource = 'whatsapp_ad';
+                            sourceLabel = 'Campaña WhatsApp Ads (VEG2025)';
+                        }
+                        else if (isLandingLote) {
+                            utmSource = 'landing_page';
+                            sourceLabel = 'Landing Page — Lote';
+                            productInterest = 'Lote';
+                        }
+                        else if (isLandingQuinta) {
+                            utmSource = 'landing_page';
+                            sourceLabel = 'Landing Page — Quinta';
+                            productInterest = 'Quinta';
+                        }
+                        else if (isLandingGeneral || isLandingInfo) {
+                            utmSource = 'landing_page';
+                            sourceLabel = 'Landing Page (botón web)';
+                        }
+                        // Fase 4 go-live (atribución Meta): antes solo se guardaba sourceLabel
+                        // como STRING legible ("Campaña WhatsApp Ads — headline") — útil para
+                        // mostrar en el CRM, pero inservible el día que se implemente el envío
+                        // de eventos a Meta CAPI (necesita los IDs/campos crudos, no un texto
+                        // ya formateado). Se preserva el objeto `referral` completo tal como
+                        // llega de Meta, más los campos ya documentados hoy (source_type,
+                        // source_id, headline) sueltos para lectura fácil. El nombre exacto
+                        // del campo de click id de click-to-WhatsApp (`ctwa_clid` aquí) NO
+                        // está confirmado contra la documentación vigente de WhatsApp
+                        // Business Platform — por eso también se guarda `raw` completo: si el
+                        // campo real tiene otro nombre, no se pierde, solo no queda además
+                        // como columna suelta hasta confirmarlo. No se envía nada a Meta
+                        // todavía — esto es solo persistencia para no perder el dato.
+                        const adAttribution = referral ? {
+                            sourceType: referral.source_type || null,
+                            sourceId: referral.source_id || null,
+                            headline: referral.headline || null,
+                            ctwaClid: referral.ctwa_clid || null,
+                            raw: referral,
+                            capturedAt: admin.firestore.FieldValue.serverTimestamp(),
+                        } : null;
+                        // D.0 RESOLVER ETAPA POR DEFECTO DEL PIPELINE DEL TENANT
+                        // El CRM (Kanban) solo renderiza leads cuya `stage` coincide con una etapa
+                        // configurada en settings/{tenantId}.pipeline.stages. Si hardcodeamos 'Nuevo'
+                        // y el tenant personalizó su pipeline sin esa etiqueta, el lead queda huérfano
+                        // (se crea en Firestore pero no aparece en ninguna columna del CRM).
+                        let defaultStage = 'Nuevo';
+                        let crmOnlyPrequalified = false;
+                        try {
+                            const settingsSnap = await db.collection('settings').doc(tenantId).get();
+                            const sData = settingsSnap.data() || {};
+                            crmOnlyPrequalified = sData.aiAgentConfig?.crmOnlyPrequalified === true;
+                            const pipelineStages = sData.pipeline?.stages;
+                            if (Array.isArray(pipelineStages) && pipelineStages.length > 0) {
+                                const def = pipelineStages.find((s) => s.isDefault)
+                                    || pipelineStages.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
+                                if (def?.label)
+                                    defaultStage = def.label;
                             }
                         }
-                    }
-                    else {
-                        conversationId = convSnapshot.docs[0].id;
-                        // Quedó sin asesor (nadie elegible / error): se reintenta al volver a escribir.
-                        if (!convSnapshot.docs[0].data().advisorId) {
-                            await ensureAdvisorForExistingConversation(tenantId, conversationId, leadId);
+                        catch (e) {
+                            console.warn(`[Webhook WA] No se pudo leer el pipeline del tenant ${tenantId}, usando etapa por defecto "Nuevo"`);
                         }
-                    }
-                    // F. MEDIA DOWNLOAD (audio/imagen entrante desde WhatsApp → Firebase Storage)
-                    let inboundMediaUrl = null;
-                    const inboundMsgType = (message.type === 'text' || message.type === 'location') ? 'text' : message.type;
-                    if ((message.type === 'audio' || message.type === 'image') && integrationData.accessToken) {
-                        const mediaId = message.audio?.id || message.image?.id;
-                        if (mediaId) {
-                            try {
-                                const mediaInfoRes = await axios_1.default.get(`https://graph.facebook.com/v17.0/${mediaId}`, {
-                                    headers: { Authorization: `Bearer ${integrationData.accessToken}` }
-                                });
-                                const whatsappMediaUrl = mediaInfoRes.data.url;
-                                const rawMime = mediaInfoRes.data.mime_type || (message.type === 'audio' ? 'audio/ogg' : 'image/jpeg');
-                                const mimeType = rawMime.split(';')[0].trim();
-                                const extMap = {
-                                    'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac',
-                                    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'
-                                };
-                                const ext = extMap[mimeType] || (message.type === 'audio' ? 'ogg' : 'jpg');
-                                const mediaBuffer = await axios_1.default.get(whatsappMediaUrl, {
-                                    responseType: 'arraybuffer',
-                                    headers: { Authorization: `Bearer ${integrationData.accessToken}` }
-                                });
-                                const bucket = admin.storage().bucket();
-                                // P1 SEGURIDAD: la ruta antes era `${tenantId}/${Date.now()}.${ext}`
-                                // — con el tenantId conocido y un timestamp en milisegundos
-                                // (rango acotado y adivinable), el audio/foto de un lead podía
-                                // enumerarse por fuerza bruta desde la URL pública. Se agrega un
-                                // token aleatorio de 16 bytes: sigue siendo una URL pública (no
-                                // rompe la reproducción de audio/video actual, que consume la
-                                // URL tal cual) pero deja de ser adivinable/enumerable.
-                                const randomToken = crypto.randomBytes(16).toString('hex');
-                                const filePath = `whatsapp-media/${tenantId}/${randomToken}.${ext}`;
-                                const fileRef = bucket.file(filePath);
-                                await fileRef.save(Buffer.from(mediaBuffer.data), { metadata: { contentType: mimeType } });
-                                await fileRef.makePublic();
-                                inboundMediaUrl = `https://storage.googleapis.com/${bucket.name}/${filePath}`;
-                                text = message.type === 'audio' ? '🎵 Audio' : '📷 Imagen';
-                                console.log(`[WhatsApp Media] ${message.type} descargado y subido: ${inboundMediaUrl}`);
-                            }
-                            catch (mediaErr) {
-                                console.warn('[WhatsApp Media Download] Error:', mediaErr.message);
-                            }
-                        }
-                    }
-                    // G. TRANSACTIONAL PERSISTENCE (DEDUPLICATION + INSERCIÓN)
-                    // El chequeo de arriba (dedupDoc.exists, paso A) es solo un fast-path
-                    // FUERA de la transacción — no cierra la ventana de carrera por sí
-                    // solo: Firestore solo detecta conflictos sobre documentos LEÍDOS
-                    // dentro de la transacción, y antes acá se hacía `transaction.set`
-                    // sin `transaction.get` previo. Dos entregas casi simultáneas del
-                    // mismo wamid (Meta reintenta si el webhook tarda, y este handler
-                    // baja medios a Storage de forma síncrona antes de llegar aquí, lo
-                    // que amplía la ventana) podían pasar ambas el chequeo externo antes
-                    // de que cualquiera terminara de comitear, y terminar creando el
-                    // mensaje/lead duplicado. Re-leer dedupRef DENTRO de la transacción
-                    // es lo que realmente cierra la ventana.
-                    const wasDuplicateInTransaction = await db.runTransaction(async (transaction) => {
-                        const dedupSnapInTx = await transaction.get(dedupRef);
-                        if (dedupSnapInTx.exists) {
-                            return true;
-                        }
-                        // Registrar dedup
-                        transaction.set(dedupRef, {
-                            timestamp: admin.firestore.FieldValue.serverTimestamp(),
-                            tenantId,
-                            conversationId
-                        });
-                        // Insertar mensaje
-                        const msgRef = db.collection('conversations').doc(conversationId).collection('messages').doc();
-                        transaction.set(msgRef, {
-                            text,
-                            sender: 'lead',
-                            direction: 'inbound',
-                            timestamp: admin.firestore.FieldValue.serverTimestamp(),
-                            type: inboundMsgType,
-                            ...(inboundMediaUrl && { mediaUrl: inboundMediaUrl }),
-                            externalId: wamid
-                        });
-                        // Actualizar conversación raíz (si no es la creación inicial)
-                        if (!convSnapshot.empty) {
-                            const convRef = db.collection('conversations').doc(conversationId);
-                            transaction.update(convRef, {
-                                lastMessage: text,
-                                lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
-                                lastMessageSender: 'lead',
-                                lastInboundDate: admin.firestore.FieldValue.serverTimestamp(), // Actualizar para ventana 24h
-                                unreadCount: admin.firestore.FieldValue.increment(1),
-                                visitNudgeSent: false, // El lead volvio a escribir: habilita un futuro nudge de visita
-                                updatedAt: admin.firestore.FieldValue.serverTimestamp()
-                            });
-                        }
-                        return false;
-                    });
-                    if (wasDuplicateInTransaction) {
-                        console.log('Documento duplicado omitido (detectado dentro de la transacción):', wamid);
-                        res.sendStatus(200);
-                        return;
-                    }
-                    console.log(`Mensaje procesado para tenant ${tenantId}. Conv: ${conversationId}`);
-                    // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
-                    if (integrationData.isAiAutomated) {
-                        await triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
-                            phoneNumberId: integrationData.phoneNumberId,
-                            accessToken: integrationData.accessToken
-                        }).catch(e => console.error('Error running AI Autopilot WhatsApp:', e));
-                    }
-                }
-                // G. GESTIÓN DE STATUSES (Delivery/Read Receipts) — LOOP nocturno
-                // USADITOS, Fase 6. Antes esto solo logueaba; el mensaje se quedaba
-                // en status:'sent' para siempre aunque Meta confirmara delivered/read
-                // — afecta a TODOS los tenants, no solo a USADITOS. wamid es único
-                // globalmente en la plataforma de Meta, así que buscar por
-                // externalId con un collection-group query no tiene riesgo de
-                // ambigüedad entre tenants; igual se verifica abajo que la
-                // conversación dueña del mensaje sea la de ESTE tenant (defensa en
-                // profundidad, no debería poder fallar en la práctica).
-                if (value && value.statuses?.[0]) {
-                    const statusUpdate = value.statuses[0];
-                    const wamid = statusUpdate.id;
-                    const newStatus = statusUpdate.status;
-                    console.log(`Webhook Status Update: ${newStatus} for wamid: ${wamid}`);
-                    try {
-                        const msgQuery = await db.collectionGroup('messages')
-                            .where('externalId', '==', wamid)
+                        // D. UPSERT LEAD
+                        let leadId = '';
+                        const leadsSnapshot = await db.collection('leads')
+                            .where('tenantId', '==', tenantId)
+                            .where('phone', '==', waId)
                             .limit(1)
                             .get();
-                        if (msgQuery.empty) {
-                            console.warn(`[Webhook Status] wamid desconocido (sin mensaje asociado): ${wamid}`);
+                        if (leadsSnapshot.empty) {
+                            const newLeadRef = await db.collection('leads').add({
+                                tenantId,
+                                name: contactName,
+                                phone: waId,
+                                city: 'Desconocido',
+                                clientType: 'Residencial',
+                                keyData: `Origen: ${sourceLabel}${productInterest ? ` | Interés: ${productInterest}` : ''}`,
+                                advisorId: '',
+                                source: 'WhatsApp',
+                                utmSource,
+                                productInterest: productInterest || '',
+                                ...(adAttribution ? { adAttribution } : {}),
+                                ...(crmOnlyPrequalified ? { prequalified: false } : {}),
+                                stage: defaultStage,
+                                lastActivity: new Date().toISOString(),
+                                createdAt: new Date().toISOString(),
+                                orderIndex: Date.now(),
+                            });
+                            leadId = newLeadRef.id;
+                            console.log(`[Webhook WA] Nuevo lead creado: ${leadId} | Origen: ${sourceLabel}`);
+                            if (!crmOnlyPrequalified) {
+                                db.collection('notifications').add({
+                                    tenantId,
+                                    type: 'nuevo_lead',
+                                    title: 'Nuevo lead 🚀',
+                                    body: `${contactName || 'Cliente'} escribió por WhatsApp`,
+                                    link: '/crm',
+                                    leadId,
+                                    read: false,
+                                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                                }).catch((e) => console.warn('[Webhook WA] Notif lead error:', e.message));
+                            }
                         }
                         else {
-                            const msgDoc = msgQuery.docs[0];
-                            const msgConversationRef = msgDoc.ref.parent.parent;
-                            const msgConvSnap = msgConversationRef ? await msgConversationRef.get() : null;
-                            if (!msgConvSnap?.exists || msgConvSnap.data()?.tenantId !== tenantId) {
-                                console.error(`[Webhook Status] wamid ${wamid} resolvió a una conversación de otro tenant — se ignora el update.`);
-                            }
-                            else if ((0, messageStatusUpdate_1.shouldApplyStatusUpdate)(msgDoc.data()?.status, newStatus)) {
-                                const updatePayload = { status: newStatus };
-                                if (newStatus === 'failed' && statusUpdate.errors?.[0]) {
-                                    updatePayload.errorMessage = statusUpdate.errors[0].title || statusUpdate.errors[0].message || 'Meta reportó un fallo de entrega';
-                                    // Solo diagnóstico: no altera status ni errorMessage.
-                                    updatePayload.metaError = (0, messageStatusUpdate_1.buildWebhookMetaError)(statusUpdate.errors[0], wamid, new Date().toISOString());
-                                    console.error('[Webhook Status] failed', JSON.stringify({ tenantId, previousStatus: msgDoc.data()?.status ?? null, ...updatePayload.metaError }));
+                            leadId = leadsSnapshot.docs[0].id;
+                        }
+                        // E. UPSERT CONVERSATION
+                        let conversationId = '';
+                        const convSnapshot = await db.collection('conversations')
+                            .where('tenantId', '==', tenantId)
+                            .where('phoneRaw', '==', waId)
+                            .limit(1)
+                            .get();
+                        if (convSnapshot.empty) {
+                            const [assignment, defaultBotEnabled] = await Promise.all([
+                                assignConversationAdvisor(tenantId),
+                                getTenantDefaultBotEnabled(tenantId),
+                            ]);
+                            const newConvRef = await db.collection('conversations').add({
+                                tenantId,
+                                leadId,
+                                contactName,
+                                phoneRaw: waId,
+                                phoneE164: phoneE164,
+                                phoneSearchKey: waId,
+                                lastMessage: text,
+                                lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
+                                lastInboundDate: admin.firestore.FieldValue.serverTimestamp(),
+                                lastMessageSender: 'lead',
+                                unreadCount: 1,
+                                status: 'active',
+                                // Por defecto arranca apagado (opt-in), salvo que el negocio tenga
+                                // settings/{tenantId}.aiAgentConfig.defaultBotEnabled === true.
+                                botEnabled: defaultBotEnabled,
+                                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+                                advisorId: assignment.advisorId || '',
+                                assignmentSource: assignment.assignmentSource,
+                                assignedAt: assignment.advisorId ? admin.firestore.FieldValue.serverTimestamp() : null,
+                                ...(adAttribution ? { adAttribution } : {}),
+                            });
+                            conversationId = newConvRef.id;
+                            // El lead se crea (paso D) ANTES de calcular la asignación de
+                            // Multi-Agente (recién disponible acá), así que siempre nacía con
+                            // advisorId:'' aunque la conversación sí quedara bien asignada —
+                            // el lead quedaba "Sin asignar" en el CRM aunque un asesor ya
+                            // tuviera la conversación. Se propaga la MISMA asignación al lead,
+                            // sin pisar un advisorId ya puesto a mano (ej. lead reusado).
+                            if (assignment.advisorId) {
+                                const leadRef = db.collection('leads').doc(leadId);
+                                const leadSnapForAssign = await leadRef.get();
+                                if (leadSnapForAssign.exists && !leadSnapForAssign.data()?.advisorId) {
+                                    await leadRef.update({ advisorId: assignment.advisorId }).catch((e) => console.warn('[Webhook WA] No se pudo propagar advisorId al lead:', e.message));
                                 }
-                                await msgDoc.ref.update(updatePayload);
                             }
                         }
+                        else {
+                            conversationId = convSnapshot.docs[0].id;
+                            // Quedó sin asesor (nadie elegible / error): se reintenta al volver a escribir.
+                            if (!convSnapshot.docs[0].data().advisorId) {
+                                await ensureAdvisorForExistingConversation(tenantId, conversationId, leadId);
+                            }
+                        }
+                        // F. MEDIA DOWNLOAD (audio/imagen entrante desde WhatsApp → Firebase Storage)
+                        let inboundMediaUrl = null;
+                        const inboundMsgType = (message.type === 'text' || message.type === 'location') ? 'text' : message.type;
+                        if ((message.type === 'audio' || message.type === 'image') && integrationData.accessToken) {
+                            const mediaId = message.audio?.id || message.image?.id;
+                            if (mediaId) {
+                                try {
+                                    const mediaInfoRes = await axios_1.default.get(`https://graph.facebook.com/v17.0/${mediaId}`, {
+                                        headers: { Authorization: `Bearer ${integrationData.accessToken}` }
+                                    });
+                                    const whatsappMediaUrl = mediaInfoRes.data.url;
+                                    const rawMime = mediaInfoRes.data.mime_type || (message.type === 'audio' ? 'audio/ogg' : 'image/jpeg');
+                                    const mimeType = rawMime.split(';')[0].trim();
+                                    const extMap = {
+                                        'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/aac': 'aac',
+                                        'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'
+                                    };
+                                    const ext = extMap[mimeType] || (message.type === 'audio' ? 'ogg' : 'jpg');
+                                    const mediaBuffer = await axios_1.default.get(whatsappMediaUrl, {
+                                        responseType: 'arraybuffer',
+                                        headers: { Authorization: `Bearer ${integrationData.accessToken}` }
+                                    });
+                                    const bucket = admin.storage().bucket();
+                                    // P1 SEGURIDAD: la ruta antes era `${tenantId}/${Date.now()}.${ext}`
+                                    // — con el tenantId conocido y un timestamp en milisegundos
+                                    // (rango acotado y adivinable), el audio/foto de un lead podía
+                                    // enumerarse por fuerza bruta desde la URL pública. Se agrega un
+                                    // token aleatorio de 16 bytes: sigue siendo una URL pública (no
+                                    // rompe la reproducción de audio/video actual, que consume la
+                                    // URL tal cual) pero deja de ser adivinable/enumerable.
+                                    const randomToken = crypto.randomBytes(16).toString('hex');
+                                    const filePath = `whatsapp-media/${tenantId}/${randomToken}.${ext}`;
+                                    const fileRef = bucket.file(filePath);
+                                    await fileRef.save(Buffer.from(mediaBuffer.data), { metadata: { contentType: mimeType } });
+                                    await fileRef.makePublic();
+                                    inboundMediaUrl = `https://storage.googleapis.com/${bucket.name}/${filePath}`;
+                                    text = message.type === 'audio' ? '🎵 Audio' : '📷 Imagen';
+                                    console.log(`[WhatsApp Media] ${message.type} descargado y subido: ${inboundMediaUrl}`);
+                                }
+                                catch (mediaErr) {
+                                    console.warn('[WhatsApp Media Download] Error:', mediaErr.message);
+                                }
+                            }
+                        }
+                        // G. TRANSACTIONAL PERSISTENCE (DEDUPLICATION + INSERCIÓN)
+                        // El chequeo de arriba (dedupDoc.exists, paso A) es solo un fast-path
+                        // FUERA de la transacción — no cierra la ventana de carrera por sí
+                        // solo: Firestore solo detecta conflictos sobre documentos LEÍDOS
+                        // dentro de la transacción, y antes acá se hacía `transaction.set`
+                        // sin `transaction.get` previo. Dos entregas casi simultáneas del
+                        // mismo wamid (Meta reintenta si el webhook tarda, y este handler
+                        // baja medios a Storage de forma síncrona antes de llegar aquí, lo
+                        // que amplía la ventana) podían pasar ambas el chequeo externo antes
+                        // de que cualquiera terminara de comitear, y terminar creando el
+                        // mensaje/lead duplicado. Re-leer dedupRef DENTRO de la transacción
+                        // es lo que realmente cierra la ventana.
+                        const wasDuplicateInTransaction = await db.runTransaction(async (transaction) => {
+                            const dedupSnapInTx = await transaction.get(dedupRef);
+                            if (dedupSnapInTx.exists) {
+                                return true;
+                            }
+                            // Registrar dedup
+                            transaction.set(dedupRef, {
+                                timestamp: admin.firestore.FieldValue.serverTimestamp(),
+                                tenantId,
+                                conversationId
+                            });
+                            // Insertar mensaje
+                            const msgRef = db.collection('conversations').doc(conversationId).collection('messages').doc();
+                            transaction.set(msgRef, {
+                                text,
+                                sender: 'lead',
+                                direction: 'inbound',
+                                timestamp: admin.firestore.FieldValue.serverTimestamp(),
+                                type: inboundMsgType,
+                                ...(inboundMediaUrl && { mediaUrl: inboundMediaUrl }),
+                                externalId: wamid
+                            });
+                            // Actualizar conversación raíz (si no es la creación inicial)
+                            if (!convSnapshot.empty) {
+                                const convRef = db.collection('conversations').doc(conversationId);
+                                transaction.update(convRef, {
+                                    lastMessage: text,
+                                    lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
+                                    lastMessageSender: 'lead',
+                                    lastInboundDate: admin.firestore.FieldValue.serverTimestamp(), // Actualizar para ventana 24h
+                                    unreadCount: admin.firestore.FieldValue.increment(1),
+                                    visitNudgeSent: false, // El lead volvio a escribir: habilita un futuro nudge de visita
+                                    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+                                });
+                            }
+                            return false;
+                        });
+                        if (wasDuplicateInTransaction) {
+                            console.log('Documento duplicado omitido (detectado dentro de la transacción):', wamid);
+                            continue;
+                        }
+                        console.log(`Mensaje procesado para tenant ${tenantId}. Conv: ${conversationId}`);
+                        // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
+                        if (integrationData.isAiAutomated) {
+                            await triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
+                                phoneNumberId: integrationData.phoneNumberId,
+                                accessToken: integrationData.accessToken
+                            }).catch(e => console.error('Error running AI Autopilot WhatsApp:', e));
+                        }
                     }
-                    catch (statusErr) {
-                        console.error('[Webhook Status] Error procesando status update:', statusErr.message);
+                    // G. GESTIÓN DE STATUSES (Delivery/Read Receipts) — S7: iterar todos los statuses del lote
+                    const incomingStatuses = Array.isArray(value?.statuses) ? value.statuses : [];
+                    for (const statusUpdate of incomingStatuses) {
+                        const wamid = statusUpdate.id;
+                        const newStatus = statusUpdate.status;
+                        console.log(`Webhook Status Update: ${newStatus} for wamid: ${wamid}`);
+                        try {
+                            const msgQuery = await db.collectionGroup('messages')
+                                .where('externalId', '==', wamid)
+                                .limit(1)
+                                .get();
+                            if (msgQuery.empty) {
+                                console.warn(`[Webhook Status] wamid desconocido (sin mensaje asociado): ${wamid}`);
+                            }
+                            else {
+                                const msgDoc = msgQuery.docs[0];
+                                const msgConversationRef = msgDoc.ref.parent.parent;
+                                const msgConvSnap = msgConversationRef ? await msgConversationRef.get() : null;
+                                if (!msgConvSnap?.exists || msgConvSnap.data()?.tenantId !== tenantId) {
+                                    console.error(`[Webhook Status] wamid ${wamid} resolvió a una conversación de otro tenant — se ignora el update.`);
+                                }
+                                else if ((0, messageStatusUpdate_1.shouldApplyStatusUpdate)(msgDoc.data()?.status, newStatus)) {
+                                    const updatePayload = { status: newStatus };
+                                    if (newStatus === 'failed' && statusUpdate.errors?.[0]) {
+                                        updatePayload.errorMessage = statusUpdate.errors[0].title || statusUpdate.errors[0].message || 'Meta reportó un fallo de entrega';
+                                        // Solo diagnóstico: no altera status ni errorMessage.
+                                        updatePayload.metaError = (0, messageStatusUpdate_1.buildWebhookMetaError)(statusUpdate.errors[0], wamid, new Date().toISOString());
+                                        console.error('[Webhook Status] failed', JSON.stringify({ tenantId, previousStatus: msgDoc.data()?.status ?? null, ...updatePayload.metaError }));
+                                    }
+                                    await msgDoc.ref.update(updatePayload);
+                                }
+                            }
+                        }
+                        catch (statusErr) {
+                            console.error('[Webhook Status] Error procesando status update:', statusErr.message);
+                        }
                     }
                 }
             }
-            catch (error) {
-                console.error('Error procesando webhook:', error);
-                res.status(500).send('Error');
+            // C6: si ningún cambio tenía phoneNumberId (evento administrativo/desconocido),
+            // validar firma contra el secreto global antes de devolver 200.
+            if (!validatedAnyTenantSignature && !validateSignature(rawBody, signature, globalAppSecret)) {
+                res.status(403).send('Signature check failed');
                 return;
             }
+        }
+        catch (error) {
+            console.error('Error procesando webhook:', error);
+            res.status(500).send('Error');
+            return;
         }
         res.sendStatus(200);
         return;
@@ -1312,16 +1503,30 @@ exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC
     // 2. Recepción de Eventos (POST)
     if (req.method === 'POST') {
         const body = req.body;
-        const object = body.object; // 'instagram' o 'page'
-        if (object === 'instagram' || object === 'page') {
-            try {
-                const entry = body.entry?.[0];
+        const object = body?.object; // 'instagram' o 'page'
+        const metaSignature = req.headers['x-hub-signature-256'];
+        const rawBody = req.rawBody;
+        const globalAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+        if (!metaSignature) {
+            res.status(403).send('Missing signature');
+            return;
+        }
+        if (object !== 'instagram' && object !== 'page') {
+            if (!validateSignature(rawBody, metaSignature, globalAppSecret)) {
+                res.status(403).send('Signature check failed');
+                return;
+            }
+            res.sendStatus(200);
+            return;
+        }
+        try {
+            const entries = Array.isArray(body.entry) ? body.entry : [];
+            let validatedMetaSignature = false;
+            for (const entry of entries) {
                 const platformId = entry?.id; // Page ID o IG ID
-                const messaging = entry?.messaging?.[0];
-                if (!messaging || !platformId) {
-                    res.sendStatus(200);
-                    return;
-                }
+                const messagingList = Array.isArray(entry?.messaging) ? entry.messaging : [];
+                if (!platformId || messagingList.length === 0)
+                    continue;
                 // A. RESOLUCIÓN DE TENANT
                 const integrationSnapshot = await db.collection('integrations')
                     .where('platformId', '==', platformId)
@@ -1329,169 +1534,177 @@ exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC
                     .limit(1)
                     .get();
                 if (integrationSnapshot.empty) {
+                    if (!validatedMetaSignature && !validateSignature(rawBody, metaSignature, globalAppSecret)) {
+                        res.status(403).send('Signature check failed');
+                        return;
+                    }
+                    validatedMetaSignature = true;
                     console.warn('Integración Meta no encontrada para platformId:', platformId);
-                    res.sendStatus(200);
-                    return;
+                    continue;
                 }
                 const integrationData = integrationSnapshot.docs[0].data();
                 const tenantId = integrationData.tenantId;
                 const source = object === 'instagram' ? 'instagram' : 'facebook';
                 // B. VALIDACIÓN DE FIRMA HMAC (obligatoria)
-                const metaSignature = req.headers['x-hub-signature-256'];
-                const metaAppSecret = integrationData.appSecret || (process.env.WHATSAPP_APP_SECRET || '').trim();
-                if (!metaSignature) {
-                    res.status(403).send('Missing signature');
-                    return;
-                }
-                const rawBody = req.rawBody;
+                const metaAppSecret = integrationData.appSecret || globalAppSecret;
                 if (!validateSignature(rawBody, metaSignature, metaAppSecret)) {
                     console.error('Meta webhook signature check failed para platformId:', platformId);
                     res.status(403).send('Signature check failed');
                     return;
                 }
-                // C. PROCESAR MENSAJE
-                if (messaging.message) {
-                    const senderId = messaging.sender.id; // PSID del cliente
-                    const text = messaging.message.text || '[Contenido multimedia]';
-                    const mid = messaging.message.mid;
-                    // Deduplicación
-                    const dedupRef = db.collection('meta_message_dedup').doc(mid);
-                    const dedupDoc = await dedupRef.get();
-                    if (dedupDoc.exists) {
-                        res.sendStatus(200);
-                        return;
-                    }
-                    // D. DETECCIÓN DE ORIGEN DEL LEAD (referral de anuncio o keyword)
-                    const referralMeta = messaging.referral;
-                    let utmSourceMeta = 'organico';
-                    let sourceLabelMeta = 'Orgánico / Directo';
-                    if (referralMeta?.source === 'ADS' || referralMeta?.type === 'OPEN_THREAD') {
-                        utmSourceMeta = 'meta_ad';
-                        sourceLabelMeta = `Campaña Meta Ads${referralMeta.headline ? ` — "${referralMeta.headline}"` : ''}`;
-                    }
-                    else if (text && /quiero inform|me interes|lotes|quintas|iguana park|landing|precio|proyecto/i.test(text)) {
-                        utmSourceMeta = 'landing_page';
-                        sourceLabelMeta = 'Landing Page (botón web)';
-                    }
-                    // D. UPSERT LEAD & CONVERSATION
-                    // Buscamos conversación existente por platformId (PSID) y fuente
-                    let conversationId = '';
-                    const convSnapshot = await db.collection('conversations')
-                        .where('tenantId', '==', tenantId)
-                        .where('platformId', '==', senderId)
-                        .where('source', '==', source)
-                        .limit(1)
-                        .get();
-                    if (convSnapshot.empty) {
-                        const contactName = `Usuario ${source.charAt(0).toUpperCase() + source.slice(1)}`;
-                        // Resolver la etapa por defecto del pipeline del tenant (evita leads
-                        // huérfanos que no aparecen en el CRM por mismatch de `stage`).
-                        let defaultStageMeta = 'Nuevo';
-                        try {
-                            const settingsSnap = await db.collection('settings').doc(tenantId).get();
-                            const pipelineStages = settingsSnap.data()?.pipeline?.stages;
-                            if (Array.isArray(pipelineStages) && pipelineStages.length > 0) {
-                                const def = pipelineStages.find((s) => s.isDefault)
-                                    || pipelineStages.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
-                                if (def?.label)
-                                    defaultStageMeta = def.label;
+                validatedMetaSignature = true;
+                // C. PROCESAR TODOS LOS MENSAJES DEL LOTE (S7)
+                for (const messaging of messagingList) {
+                    if (messaging.message) {
+                        const senderId = messaging.sender.id; // PSID del cliente
+                        const text = messaging.message.text || '[Contenido multimedia]';
+                        const mid = messaging.message.mid;
+                        // Deduplicación
+                        const dedupRef = db.collection('meta_message_dedup').doc(mid);
+                        const dedupDoc = await dedupRef.get();
+                        if (dedupDoc.exists) {
+                            continue;
+                        }
+                        // D. DETECCIÓN DE ORIGEN DEL LEAD (referral de anuncio o keyword)
+                        const referralMeta = messaging.referral;
+                        let utmSourceMeta = 'organico';
+                        let sourceLabelMeta = 'Orgánico / Directo';
+                        if (referralMeta?.source === 'ADS' || referralMeta?.type === 'OPEN_THREAD') {
+                            utmSourceMeta = 'meta_ad';
+                            sourceLabelMeta = `Campaña Meta Ads${referralMeta.headline ? ` — "${referralMeta.headline}"` : ''}`;
+                        }
+                        else if (text && /quiero inform|me interes|lotes|quintas|iguana park|landing|precio|proyecto/i.test(text)) {
+                            utmSourceMeta = 'landing_page';
+                            sourceLabelMeta = 'Landing Page (botón web)';
+                        }
+                        // D. UPSERT LEAD & CONVERSATION
+                        // Buscamos conversación existente por platformId (PSID) y fuente
+                        let conversationId = '';
+                        const convSnapshot = await db.collection('conversations')
+                            .where('tenantId', '==', tenantId)
+                            .where('platformId', '==', senderId)
+                            .where('source', '==', source)
+                            .limit(1)
+                            .get();
+                        if (convSnapshot.empty) {
+                            const contactName = `Usuario ${source.charAt(0).toUpperCase() + source.slice(1)}`;
+                            // Resolver la etapa por defecto del pipeline del tenant (evita leads
+                            // huérfanos que no aparecen en el CRM por mismatch de `stage`).
+                            let defaultStageMeta = 'Nuevo';
+                            try {
+                                const settingsSnap = await db.collection('settings').doc(tenantId).get();
+                                const pipelineStages = settingsSnap.data()?.pipeline?.stages;
+                                if (Array.isArray(pipelineStages) && pipelineStages.length > 0) {
+                                    const def = pipelineStages.find((s) => s.isDefault)
+                                        || pipelineStages.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
+                                    if (def?.label)
+                                        defaultStageMeta = def.label;
+                                }
                             }
-                        }
-                        catch (e) {
-                            console.warn(`[Webhook Meta] No se pudo leer el pipeline del tenant ${tenantId}, usando etapa por defecto "Nuevo"`);
-                        }
-                        // Crear lead automáticamente
-                        const newLeadRef = await db.collection('leads').add({
-                            tenantId,
-                            name: contactName,
-                            stage: defaultStageMeta,
-                            source: sourceLabelMeta,
-                            utmSource: utmSourceMeta,
-                            keyData: `Origen: ${sourceLabelMeta}`,
-                            phone: '',
-                            email: '',
-                            notes: '',
-                            orderIndex: Date.now(),
-                            createdAt: new Date().toISOString(),
-                            lastActivity: new Date().toISOString()
-                        });
-                        const assignment = await assignConversationAdvisor(tenantId);
-                        const newConvRef = await db.collection('conversations').add({
-                            tenantId,
-                            contactName,
-                            source,
-                            platformId: senderId,
-                            leadId: newLeadRef.id,
-                            lastMessage: text,
-                            lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
-                            lastMessageSender: 'lead',
-                            unreadCount: 1,
-                            status: 'active',
-                            // El bot SIEMPRE arranca apagado — el asesor lo activa a mano.
-                            botEnabled: false,
-                            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-                            advisorId: assignment.advisorId || '',
-                            assignmentSource: assignment.assignmentSource,
-                            assignedAt: assignment.advisorId ? admin.firestore.FieldValue.serverTimestamp() : null,
-                            phoneRaw: '',
-                            phoneE164: '',
-                            phoneSearchKey: ''
-                        });
-                        conversationId = newConvRef.id;
-                        db.collection('notifications').add({
-                            tenantId,
-                            type: 'nuevo_lead',
-                            title: 'Nuevo lead 🚀',
-                            body: `${contactName || 'Cliente'} escribió por ${sourceLabelMeta}`,
-                            link: '/crm',
-                            leadId: newLeadRef.id,
-                            read: false,
-                            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-                        }).catch((e) => console.warn('[Webhook Meta] Notif lead error:', e.message));
-                        // Vincular conversación al lead
-                        await newLeadRef.update({ conversationId: newConvRef.id });
-                    }
-                    else {
-                        conversationId = convSnapshot.docs[0].id;
-                        if (!convSnapshot.docs[0].data().advisorId) {
-                            await ensureAdvisorForExistingConversation(tenantId, conversationId, convSnapshot.docs[0].data().leadId);
-                        }
-                    }
-                    // E. PERSISTENCIA TRANSACCIONAL
-                    await db.runTransaction(async (transaction) => {
-                        transaction.set(dedupRef, { timestamp: admin.firestore.FieldValue.serverTimestamp() });
-                        const msgRef = db.collection('conversations').doc(conversationId).collection('messages').doc();
-                        transaction.set(msgRef, {
-                            text,
-                            sender: 'lead',
-                            direction: 'inbound',
-                            timestamp: admin.firestore.FieldValue.serverTimestamp(),
-                            type: 'text',
-                            externalId: mid
-                        });
-                        if (!convSnapshot.empty) {
-                            transaction.update(db.collection('conversations').doc(conversationId), {
+                            catch (e) {
+                                console.warn(`[Webhook Meta] No se pudo leer el pipeline del tenant ${tenantId}, usando etapa por defecto "Nuevo"`);
+                            }
+                            // Crear lead automáticamente
+                            const newLeadRef = await db.collection('leads').add({
+                                tenantId,
+                                name: contactName,
+                                stage: defaultStageMeta,
+                                source: sourceLabelMeta,
+                                utmSource: utmSourceMeta,
+                                keyData: `Origen: ${sourceLabelMeta}`,
+                                phone: '',
+                                email: '',
+                                notes: '',
+                                orderIndex: Date.now(),
+                                createdAt: new Date().toISOString(),
+                                lastActivity: new Date().toISOString()
+                            });
+                            const [assignment, defaultBotEnabled] = await Promise.all([
+                                assignConversationAdvisor(tenantId),
+                                getTenantDefaultBotEnabled(tenantId),
+                            ]);
+                            const newConvRef = await db.collection('conversations').add({
+                                tenantId,
+                                contactName,
+                                source,
+                                platformId: senderId,
+                                leadId: newLeadRef.id,
                                 lastMessage: text,
                                 lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
                                 lastMessageSender: 'lead',
-                                unreadCount: admin.firestore.FieldValue.increment(1),
-                                visitNudgeSent: false, // El lead volvio a escribir: habilita un futuro nudge de visita
-                                updatedAt: admin.firestore.FieldValue.serverTimestamp()
+                                unreadCount: 1,
+                                status: 'active',
+                                // Por defecto arranca apagado (opt-in), salvo que el negocio tenga
+                                // settings/{tenantId}.aiAgentConfig.defaultBotEnabled === true.
+                                botEnabled: defaultBotEnabled,
+                                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+                                advisorId: assignment.advisorId || '',
+                                assignmentSource: assignment.assignmentSource,
+                                assignedAt: assignment.advisorId ? admin.firestore.FieldValue.serverTimestamp() : null,
+                                phoneRaw: '',
+                                phoneE164: '',
+                                phoneSearchKey: ''
                             });
+                            conversationId = newConvRef.id;
+                            db.collection('notifications').add({
+                                tenantId,
+                                type: 'nuevo_lead',
+                                title: 'Nuevo lead 🚀',
+                                body: `${contactName || 'Cliente'} escribió por ${sourceLabelMeta}`,
+                                link: '/crm',
+                                leadId: newLeadRef.id,
+                                read: false,
+                                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                            }).catch((e) => console.warn('[Webhook Meta] Notif lead error:', e.message));
+                            // Vincular conversación al lead
+                            await newLeadRef.update({ conversationId: newConvRef.id });
                         }
-                    });
-                    // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
-                    if (integrationData.isAiAutomated) {
-                        await triggerAiAutopilot(tenantId, conversationId, text, source, {
-                            accessToken: integrationData.accessToken,
-                            recipientId: senderId
-                        }).catch(e => console.error('Error running AI Autopilot Meta:', e));
+                        else {
+                            conversationId = convSnapshot.docs[0].id;
+                            if (!convSnapshot.docs[0].data().advisorId) {
+                                await ensureAdvisorForExistingConversation(tenantId, conversationId, convSnapshot.docs[0].data().leadId);
+                            }
+                        }
+                        // E. PERSISTENCIA TRANSACCIONAL
+                        await db.runTransaction(async (transaction) => {
+                            transaction.set(dedupRef, { timestamp: admin.firestore.FieldValue.serverTimestamp() });
+                            const msgRef = db.collection('conversations').doc(conversationId).collection('messages').doc();
+                            transaction.set(msgRef, {
+                                text,
+                                sender: 'lead',
+                                direction: 'inbound',
+                                timestamp: admin.firestore.FieldValue.serverTimestamp(),
+                                type: 'text',
+                                externalId: mid
+                            });
+                            if (!convSnapshot.empty) {
+                                transaction.update(db.collection('conversations').doc(conversationId), {
+                                    lastMessage: text,
+                                    lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
+                                    lastMessageSender: 'lead',
+                                    unreadCount: admin.firestore.FieldValue.increment(1),
+                                    visitNudgeSent: false, // El lead volvio a escribir: habilita un futuro nudge de visita
+                                    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+                                });
+                            }
+                        });
+                        // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
+                        if (integrationData.isAiAutomated) {
+                            await triggerAiAutopilot(tenantId, conversationId, text, source, {
+                                accessToken: integrationData.accessToken,
+                                recipientId: senderId
+                            }).catch(e => console.error('Error running AI Autopilot Meta:', e));
+                        }
                     }
                 }
             }
-            catch (error) {
-                console.error('Error en metaWebhook:', error);
+            if (!validatedMetaSignature && !validateSignature(rawBody, metaSignature, globalAppSecret)) {
+                res.status(403).send('Signature check failed');
+                return;
             }
+        }
+        catch (error) {
+            console.error('Error en metaWebhook:', error);
         }
         res.sendStatus(200);
         return;
@@ -1504,7 +1717,7 @@ exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC
 exports.chatWithAgent = (0, https_1.onCall)({
     maxInstances: 10,
     timeoutSeconds: 60,
-    secrets: ['OPENAI_API_KEY'],
+    secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'],
 }, async (request) => {
     console.log('[chatWithAgent] HANDLER INVOCADO — auth uid:', request.auth?.uid ?? 'NONE');
     try {
@@ -1527,15 +1740,21 @@ exports.chatWithAgent = (0, https_1.onCall)({
         if (!callerMembershipSnap.exists || callerMembershipSnap.data()?.status !== 'active') {
             throw new https_1.HttpsError('permission-denied', 'No tenés acceso activo a este negocio.');
         }
-        const apiKey = process.env.OPENAI_API_KEY;
-        console.log('[chatWithAgent] apiKey present:', !!apiKey, '| length:', apiKey?.length ?? 0);
-        if (!apiKey)
-            throw new https_1.HttpsError('failed-precondition', 'OPENAI_API_KEY no configurada');
-        // Leer config del agente y features del tenant desde Firestore
-        const settingsDoc = await db.collection('settings').doc(tenantId).get();
+        const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
+        const anthropicKey = (process.env.ANTHROPIC_API_KEY || '').trim();
+        console.log('[chatWithAgent] providers present:', { anthropic: Boolean(anthropicKey), openai: Boolean(openaiKey) });
+        if (!openaiKey && !anthropicKey)
+            throw new https_1.HttpsError('failed-precondition', 'Falta configurar ANTHROPIC_API_KEY u OPENAI_API_KEY');
+        // Leer config del agente y entitlements (S1: doble lectura priorizando tenant_entitlements)
+        const [settingsDoc, entitlementsDoc] = await Promise.all([
+            db.collection('settings').doc(tenantId).get(),
+            db.collection('tenant_entitlements').doc(tenantId).get().catch(() => null),
+        ]);
         const raw = settingsDoc.data() || {};
         const agentConfig = raw.aiAgentConfig || { knowledgeFiles: [], productFiles: [] };
-        const features = raw.features || {};
+        const features = (entitlementsDoc?.exists && entitlementsDoc.data()?.features)
+            ? entitlementsDoc.data().features
+            : (raw.features || {});
         const businessName = raw.tradeName || raw.companyName || 'el negocio';
         // Límite mensual de consultas según plan
         const LIMIT_FREE = 20; // trial sin módulo IA activo
@@ -1589,8 +1808,41 @@ MÓDULOS:
 - Catálogo Digital: $27/mes — organiza productos y servicios
 - Agenda Inteligente: $20/mes — citas con recordatorios automáticos
 - Pack completo: máximo $197/mes`;
-        const systemPrompt = knowledgeContext
-            ? `Eres el asistente virtual oficial de ${businessName}.
+        const customSystemPrompt = typeof agentConfig.customSystemPrompt === 'string'
+            ? agentConfig.customSystemPrompt.trim()
+            : '';
+        const promptOverridesChat = typeof agentConfig.promptOverrides === 'string'
+            ? agentConfig.promptOverrides.trim()
+            : '';
+        const isStrictMode = agentConfig.strictMode === true;
+        const learnedGuidelines = Array.isArray(agentConfig.learnedGuidelines)
+            ? (0, aiAutoImprove_1.filterSafeLearnings)(agentConfig.learnedGuidelines)
+            : [];
+        const transcriptHistory = messages
+            .slice(0, -1)
+            .map((m) => `${m.role === 'user' ? 'Cliente' : 'Asistente'}: ${m.content}`)
+            .join('\n');
+        const lastUserMessage = messages[messages.length - 1]?.content || '';
+        const todayStr = new Date().toISOString().slice(0, 10);
+        let systemPrompt;
+        let expectsJson = false;
+        if (customSystemPrompt) {
+            systemPrompt = `${promptOverridesChat ? `${promptOverridesChat}\n\n---\n\n` : ''}${customSystemPrompt}${promptOverridesChat ? `\n\n---\nRECORDATORIO DE REGLAS PRIORITARIAS:\n${promptOverridesChat}` : ''}`;
+        }
+        else if (isStrictMode && knowledgeContext) {
+            // Fase 1: Simulador alineado con producción (usa el mismo buildStrictAgentPrompt + learnedGuidelines)
+            expectsJson = true;
+            systemPrompt = (0, strictAgentPrompt_1.buildStrictAgentPrompt)({
+                businessName,
+                clientNameContext: 'Cliente de prueba',
+                knowledgeContext,
+                history: transcriptHistory || '(inicio de conversación)',
+                today: todayStr,
+                learnedGuidelines,
+            });
+        }
+        else if (knowledgeContext) {
+            systemPrompt = `Eres el asistente virtual oficial de ${businessName}.
 IDENTIDAD: Los documentos de entrenamiento definen quién eres, cómo te llamas y qué vendes. Síguelos al pie de la letra.
 NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
 
@@ -1615,8 +1867,10 @@ Cuando el cliente muestra interés real (pregunta precio de algo puntual, cómo 
 - Si no responde a la invitación, seguí la conversación con naturalidad y esperá otra señal antes de volver a proponerla.
 ${mediaContext}
 DOCUMENTOS DE ENTRENAMIENTO (máxima prioridad — definen tu identidad y conocimiento):
-${knowledgeContext}`
-            : `Eres Sofía, asesora de SmartFlow Hub OS. Eres consultora, no vendedora.
+${knowledgeContext}`;
+        }
+        else {
+            systemPrompt = `Eres Sofía, asesora de SmartFlow Hub OS. Eres consultora, no vendedora.
 
 FILOSOFÍA: El cliente compra cuando entiende el valor. Tu trabajo es guiar con claridad, nunca empujar.
 
@@ -1634,32 +1888,24 @@ REGLAS:
 LINK DE PAGO: Solo cuando el cliente pide pagar: [PAGO:módulo:precio:USD]
 
 ${platformKnowledgeCRM}`;
-        let response;
-        try {
-            response = await axios_1.default.post('https://api.openai.com/v1/chat/completions', {
-                model: 'gpt-4o-mini',
-                messages: [
-                    { role: 'system', content: systemPrompt },
-                    ...messages,
-                ],
-                max_tokens: 500,
-                temperature: 0.7,
-            }, {
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    'Content-Type': 'application/json',
-                },
-            });
         }
-        catch (axiosErr) {
-            const status = axiosErr?.response?.status;
-            const errData = axiosErr?.response?.data;
-            console.error('[chatWithAgent] OpenAI error:', status, JSON.stringify(errData));
-            throw new https_1.HttpsError('failed-precondition', `OpenAI error ${status}: ${errData?.error?.message || axiosErr.message}`);
-        }
-        const reply = response.data.choices?.[0]?.message?.content;
-        if (!reply)
+        // Usar el MISMO motor global que producción (Claude Sonnet 5.5 con respaldo OpenAI)
+        const combinedUserTurn = expectsJson
+            ? lastUserMessage
+            : (transcriptHistory ? `HISTORIAL:\n${transcriptHistory}\n\nMENSAJE ACTUAL DEL CLIENTE:\n${lastUserMessage}` : lastUserMessage);
+        const effectiveSystemPrompt = expectsJson
+            ? systemPrompt
+            : `${systemPrompt}\n\nRESPONDE ÚNICAMENTE EN FORMATO JSON VÁLIDO: { "reply": "tu respuesta al cliente" }`;
+        const modelRes = await (0, aiModel_1.callAgentModel)(effectiveSystemPrompt, combinedUserTurn, {
+            ANTHROPIC_API_KEY: anthropicKey || undefined,
+            OPENAI_API_KEY: openaiKey || undefined,
+        });
+        if (!modelRes?.text) {
             throw new https_1.HttpsError('failed-precondition', 'El modelo no retornó respuesta');
+        }
+        const parsedChat = (0, aiModel_1.parseAgentJsonReply)(modelRes.text);
+        const reply = parsedChat.reply || modelRes.text.trim();
+        console.log(`[chatWithAgent] Modelo usado: ${modelRes.provider} | strictMode=${isStrictMode}`);
         // Incrementar contador de uso
         await usageRef.set({ chatAgent: { count: chatUsage.count + 1, month: currentMonth } }, { merge: true });
         return {
@@ -1686,8 +1932,9 @@ exports.generateMarketingImage = (0, https_1.onCall)({
     timeoutSeconds: 120,
     secrets: ['OPENAI_API_KEY']
 }, async (request) => {
-    if (!request.auth)
-        throw new https_1.HttpsError('unauthenticated', 'Usuario no autenticado');
+    // Hub Next S3: solo el generador de marketing del SuperAdmin lo usa; antes
+    // cualquier cuenta autenticada podía gastar imágenes de gpt-image-1.
+    await (0, superAdminOnlyAuth_1.assertSuperAdminCaller)(db, request.auth);
     const { format } = request.data;
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey)
@@ -1716,7 +1963,7 @@ Scene: a premium dark desk environment — a sleek laptop and a smartphone side 
     if (!b64)
         throw new https_1.HttpsError('internal', 'gpt-image-1 no retornó imagen');
     // Subir a Firebase Storage para obtener URL pública (requerida por Meta API)
-    const uid = request.auth.uid;
+    const uid = request.auth.uid; // garantizado por assertSuperAdminCaller al inicio
     const filename = `marketing-images/${uid}/${format}-${Date.now()}.png`;
     const bucket = admin.storage().bucket();
     const file = bucket.file(filename);
@@ -1920,7 +2167,13 @@ exports.sendWhatsappMessage = (0, https_1.onCall)({
             messagePayload.type = 'text';
             messagePayload.text = { body: text };
         }
-        console.log('[Diagnostic] Meta API Payload:', JSON.stringify(messagePayload));
+        console.log('[Diagnostic] Meta API Send:', JSON.stringify({
+            tenantId,
+            conversationId,
+            type: messagePayload.type,
+            hasMedia: Boolean(mediaUrl),
+            isTemplate: Boolean(templateName),
+        }));
         // Llamada POST nativa a facebook graph API v17.0+
         const metaResponse = await fetch(`https://graph.facebook.com/v17.0/${phoneNumberId}/messages`, {
             method: 'POST',
@@ -1940,7 +2193,7 @@ exports.sendWhatsappMessage = (0, https_1.onCall)({
             // Ver buildMetaErrorDetail (sendMessageAuth.ts) — P0 USADITOS
             // 2026-09-14: un campo undefined acá tiraba abajo toda la transacción.
             metaErrorDetail = (0, sendMessageAuth_1.buildMetaErrorDetail)(metaResponse.status, bodyData.error);
-            console.error('[Diagnostic] Meta API Error:', JSON.stringify({ tenantId, phoneNumberId, to: messagePayload.to, ...metaErrorDetail, message: bodyData.error?.message }));
+            console.error('[Diagnostic] Meta API Error:', JSON.stringify({ tenantId, phoneNumberId, toLast4: String(messagePayload.to || '').slice(-4), ...metaErrorDetail, message: bodyData.error?.message }));
             throw new Error(bodyData.error?.message || 'Error en respuesta de Meta Graph API');
         }
         externalId = bodyData.messages?.[0]?.id || externalId;
@@ -2134,12 +2387,31 @@ exports.completeWhatsappEmbeddedSignup = (0, https_1.onCall)({
         connectedAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
-    if (existingSnapshot.empty) {
-        await db.collection('integrations').add(integrationData);
-    }
-    else {
-        await existingSnapshot.docs[0].ref.set(integrationData, { merge: true });
-    }
+    // C11: Lock transaccional determinista por phoneNumberId para impedir altas
+    // concurrentes del mismo número en dos negocios distintos.
+    const phoneLockRef = db.collection('whatsapp_phone_locks').doc(String(phoneNumberId));
+    await db.runTransaction(async (tx) => {
+        const lockSnap = await tx.get(phoneLockRef);
+        if (lockSnap.exists) {
+            const lockData = lockSnap.data();
+            if (lockData.isActive === true && lockData.tenantId !== tenantId) {
+                throw new https_1.HttpsError('already-exists', 'Este número de WhatsApp ya está conectado a otro negocio en SmartFlow. Contactá a soporte antes de continuar.');
+            }
+        }
+        tx.set(phoneLockRef, {
+            phoneNumberId: String(phoneNumberId),
+            tenantId,
+            isActive: true,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        if (existingSnapshot.empty) {
+            const newRef = db.collection('integrations').doc();
+            tx.set(newRef, integrationData);
+        }
+        else {
+            tx.set(existingSnapshot.docs[0].ref, integrationData, { merge: true });
+        }
+    });
     return { success: true, displayPhoneNumber, verifiedName };
 });
 /**
@@ -2262,12 +2534,32 @@ exports.saveManualWhatsAppConfig = (0, https_1.onCall)({
         connectedAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
-    if (existingSnapshot.empty) {
-        await db.collection('integrations').add(integrationData);
-    }
-    else {
-        await existingSnapshot.docs[0].ref.set(integrationData, { merge: true });
-    }
+    // C11: Lock transaccional determinista por phoneNumberId contra altas concurrentes.
+    const phoneLockRef = db.collection('whatsapp_phone_locks').doc(String(phoneNumberId));
+    await db.runTransaction(async (tx) => {
+        const lockSnap = await tx.get(phoneLockRef);
+        if (wantsActive && lockSnap.exists) {
+            const lockData = lockSnap.data();
+            if (lockData.isActive === true && lockData.tenantId !== tenantId) {
+                throw new https_1.HttpsError('already-exists', 'Este número de WhatsApp ya está conectado a otro negocio en SmartFlow. Contactá a soporte antes de continuar.');
+            }
+        }
+        if (wantsActive || (lockSnap.exists && lockSnap.data()?.tenantId === tenantId)) {
+            tx.set(phoneLockRef, {
+                phoneNumberId: String(phoneNumberId),
+                tenantId,
+                isActive: wantsActive,
+                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+        }
+        if (existingSnapshot.empty) {
+            const newRef = db.collection('integrations').doc();
+            tx.set(newRef, integrationData);
+        }
+        else {
+            tx.set(existingSnapshot.docs[0].ref, integrationData, { merge: true });
+        }
+    });
     return { success: true, displayPhoneNumber, verifiedName };
 });
 /**
@@ -2283,6 +2575,13 @@ exports.acceptTenantInvite = (0, https_1.onCall)({ maxInstances: 10 }, async (re
     const email = request.auth.token.email;
     if (!email) {
         throw new https_1.HttpsError('failed-precondition', 'El usuario no tiene un correo electrónico verificado');
+    }
+    // H4: Exigir correo verificado para aceptar invitaciones por email.
+    // Excepción controlada: cuentas técnicas internas de vendedores por PIN
+    // (`vendedor.*@{tenant}.usuarios.smartflow.internal`), creadas por Admin SDK.
+    const isVerifiedEmail = request.auth.token.email_verified === true;
+    if (!isVerifiedEmail && !(0, vendorPinAuth_1.isTechnicalVendorEmail)(email)) {
+        throw new https_1.HttpsError('failed-precondition', 'Debés verificar tu correo electrónico antes de aceptar la invitación.');
     }
     console.log(`[Invites] Intentando vincular invitaciones para: ${email} (uid: ${uid})`);
     // 2. BUSCAR INVITACIONES POR EMAIL
@@ -2647,6 +2946,38 @@ exports.setVendorPin = (0, https_1.onCall)({ maxInstances: 10 }, async (request)
     if (!pinAuth.allowed) {
         throw new https_1.HttpsError('permission-denied', 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
     }
+    // H10 — GUARD CRÍTICO DE OBJETIVO:
+    // Impide enganchar un PIN a cuentas SuperAdmin, a cuentas humanas reales
+    // (Google/correo) o a cuentas técnicas de otro negocio; y bloquea a un Admin
+    // intentando operar sobre un Owner.
+    let isTargetSuperAdmin = false;
+    let targetAuthEmail = null;
+    if (membership.userId) {
+        const [targetUserSnap, targetAuthUser] = await Promise.all([
+            db.collection('users').doc(membership.userId).get(),
+            admin.auth().getUser(membership.userId).catch(() => null),
+        ]);
+        isTargetSuperAdmin = targetUserSnap.exists && targetUserSnap.data()?.isSuperAdmin === true;
+        targetAuthEmail = targetAuthUser?.email ?? membership.email ?? null;
+    }
+    const targetSafety = (0, vendorPinAuth_1.checkVendorPinTargetSafety)({
+        isSuperAdminCaller,
+        callerRole: callerMembershipData?.role ?? null,
+        targetRole: membership.role ?? null,
+        isTargetSuperAdmin,
+        targetUserId: membership.userId ?? null,
+        targetAuthEmail,
+        tenantId,
+        breakGlass: breakGlass === true,
+    });
+    if (!targetSafety.allowed) {
+        const safetyMsg = targetSafety.reason === 'target-is-superadmin'
+            ? 'No está permitido generar un PIN sobre una cuenta SuperAdmin.'
+            : targetSafety.reason === 'admin-cannot-target-owner'
+                ? 'Un Admin no puede generar ni regenerar el PIN de un Owner.'
+                : 'Solo se puede generar PIN sobre cuentas de vendedor del mismo negocio (no sobre cuentas personales con correo/Google).';
+        throw new https_1.HttpsError('permission-denied', safetyMsg);
+    }
     // FIX URGENTE — estado muerto real: una membership 'active' SIN credencial
     // resoluble no podía generar PIN (el guard viejo exigía prepared/draft), y
     // la UI ya sabía que no tenía PIN. Ahora la transición la decide la máquina
@@ -2847,9 +3178,12 @@ exports.getVendorAccessInfo = (0, https_1.onCall)({ maxInstances: 10 }, async (r
         callerMembership: callerMembershipSnap.exists && callerMembershipData
             ? { status: callerMembershipData.status, role: callerMembershipData.role }
             : null,
+        targetRole: membership.role ?? null,
     });
     if (!auth.allowed) {
-        throw new https_1.HttpsError('permission-denied', 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
+        throw new https_1.HttpsError('permission-denied', auth.reason === 'admin-cannot-target-owner'
+            ? 'Un Admin no puede suspender ni reactivar a un Owner.'
+            : 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
     }
     // Resuelve también las credenciales guardadas bajo un ID de membership
     // viejo (ver resolveVendorCredential) — antes esto devolvía
@@ -3363,9 +3697,12 @@ exports.setMembershipActive = (0, https_1.onCall)({ maxInstances: 10 }, async (r
         callerMembership: callerMembershipSnap.exists && callerMembershipData
             ? { status: callerMembershipData.status, role: callerMembershipData.role }
             : null,
+        targetRole: membership.role ?? null,
     });
     if (!auth.allowed) {
-        throw new https_1.HttpsError('permission-denied', 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
+        throw new https_1.HttpsError('permission-denied', auth.reason === 'admin-cannot-target-owner'
+            ? 'Un Admin no puede suspender ni reactivar a un Owner.'
+            : 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
     }
     // Evita quedarse sin forma de revertirlo: nadie puede desactivar su
     // propio acceso (si es el único Owner/Admin activo, esto lo dejaría
@@ -4375,10 +4712,9 @@ exports.generateSocialMediaContent = (0, https_1.onCall)({
     memory: '256MiB',
     timeoutSeconds: 60,
 }, async (request) => {
-    // Asegurar que el usuario está logueado
-    if (!request.auth) {
-        throw new https_1.HttpsError('unauthenticated', 'Debes iniciar sesión para usar este generador.');
-    }
+    // Hub Next S3: uso exclusivo del SuperAdmin (MarketingView); antes bastaba
+    // con estar autenticado y cada llamada consumía cuota de Gemini.
+    await (0, superAdminOnlyAuth_1.assertSuperAdminCaller)(db, request.auth);
     const { topic, tone, additionalNotes } = request.data || {};
     if (!topic || typeof topic !== 'string') {
         throw new https_1.HttpsError('invalid-argument', 'El tema de la publicación es obligatorio.');
@@ -4536,7 +4872,9 @@ Estructura requerida del JSON:
     "hashtags": "Mínimo 10 hashtags profesionales separados por espacios listos para copiar"
   }
 }`;
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+        // La clave viaja en el header (x-goog-api-key) y no en la URL, para que no
+        // quede en logs de acceso ni en mensajes de error de axios.
+        const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
         console.log('[Gemini API] Iniciando petición a Gemini 1.5 Flash...');
         const response = await axios_1.default.post(geminiUrl, {
             contents: [{
@@ -4547,6 +4885,8 @@ Estructura requerida del JSON:
             generationConfig: {
                 responseMimeType: "application/json"
             }
+        }, {
+            headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' }
         });
         let jsonText = response.data.candidates[0].content.parts[0].text;
         console.log('[Gemini API] Respuesta recibida con éxito.');
@@ -5133,6 +5473,248 @@ exports.checkSilentLeads = (0, scheduler_1.onSchedule)({
         }
     }
     console.log('[SilentLeads] Ejecución completada.');
+});
+/**
+ * CLOUD FUNCTION: nightlyAutoImproveBot
+ * Corre cada madrugada (03:00 hora Costa Rica) para los negocios con
+ * settings/{tenantId}.aiAgentConfig.autoImproveEnabled === true.
+ * Analiza las conversaciones reales de las últimas 24h y genera:
+ *  - learnedGuidelines seguras (solo tono/flujo/objeciones, nunca precios ni requisitos)
+ *  - reporte de preguntas sin respuesta en el documento + notificación al negocio
+ */
+exports.nightlyAutoImproveBot = (0, scheduler_1.onSchedule)({
+    schedule: 'every day 03:00',
+    timeZone: 'America/Costa_Rica',
+    secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'],
+    memory: '512MiB',
+    timeoutSeconds: 300,
+}, async () => {
+    const sinceMs = Date.now() - 24 * 60 * 60 * 1000;
+    const dateKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' });
+    const settingsSnap = await db.collection('settings').get();
+    const enabledDocs = settingsSnap.docs.filter((d) => d.data()?.aiAgentConfig?.autoImproveEnabled === true);
+    console.log(`[AutoImprove] Tenants habilitados: ${enabledDocs.length}`);
+    for (const sDoc of enabledDocs) {
+        const tenantId = sDoc.id;
+        const settingsData = sDoc.data() || {};
+        const agentConfig = settingsData.aiAgentConfig || {};
+        const businessName = settingsData.tradeName || settingsData.companyName || tenantId;
+        const strictMode = agentConfig.strictMode === true;
+        try {
+            // Traemos conversaciones del tenant y filtramos últimas 24h en memoria
+            // (evita requerir índice compuesto nuevo en Firestore).
+            const convsSnap = await db.collection('conversations')
+                .where('tenantId', '==', tenantId)
+                .limit(120)
+                .get();
+            const recentConvs = convsSnap.docs
+                .map((d) => ({ id: d.id, data: d.data() }))
+                .filter(({ data }) => {
+                if (data.status === 'archived')
+                    return false;
+                const lm = data.lastMessageDate;
+                const tsMs = lm?.toMillis ? lm.toMillis() : (lm ? new Date(lm).getTime() : 0);
+                return tsMs >= sinceMs;
+            })
+                .sort((a, b) => {
+                const aMs = a.data.lastMessageDate?.toMillis ? a.data.lastMessageDate.toMillis() : 0;
+                const bMs = b.data.lastMessageDate?.toMillis ? b.data.lastMessageDate.toMillis() : 0;
+                return bMs - aMs;
+            })
+                .slice(0, 20);
+            if (recentConvs.length === 0) {
+                console.log(`[AutoImprove] ${tenantId}: sin conversaciones en las últimas 24h.`);
+                continue;
+            }
+            const transcripts = [];
+            for (const conv of recentConvs) {
+                const msgsSnap = await db.collection('conversations').doc(conv.id)
+                    .collection('messages')
+                    .orderBy('timestamp', 'desc')
+                    .limit(14)
+                    .get();
+                const messages = msgsSnap.docs
+                    .reverse()
+                    .map((m) => {
+                    const md = m.data();
+                    return {
+                        sender: (md.sender === 'advisor' ? 'advisor' : 'lead'),
+                        text: String(md.text || '').trim().slice(0, 400),
+                    };
+                })
+                    .filter((m) => m.text.length > 0);
+                if (messages.length >= 2) {
+                    transcripts.push({
+                        conversationId: conv.id,
+                        contactName: String(conv.data.contactName || 'Cliente'),
+                        messages,
+                    });
+                }
+            }
+            if (transcripts.length === 0) {
+                console.log(`[AutoImprove] ${tenantId}: sin chats con >= 2 mensajes en 24h.`);
+                continue;
+            }
+            const allFiles = [...(agentConfig.knowledgeFiles || []), ...(agentConfig.productFiles || [])];
+            const customPromptForAnalyzer = typeof agentConfig.customSystemPrompt === 'string'
+                ? agentConfig.customSystemPrompt.trim()
+                : '';
+            const knowledgeExcerpt = customPromptForAnalyzer
+                || allFiles
+                    .filter((f) => f?.content)
+                    .map((f) => `=== ${f.name} ===\n${f.content}`)
+                    .join('\n\n');
+            const currentLearnings = (0, aiAutoImprove_1.filterSafeLearnings)(Array.isArray(agentConfig.learnedGuidelines) ? agentConfig.learnedGuidelines : []);
+            const prompt = (0, aiAutoImprove_1.buildAutoImproveAnalyzerPrompt)({
+                businessName,
+                strictMode,
+                knowledgeExcerpt,
+                currentLearnings,
+                transcripts,
+            });
+            const modelRes = await (0, aiModel_1.callAgentModel)(prompt, 'Analiza las conversaciones y devuelve el JSON solicitado.');
+            if (!modelRes) {
+                console.warn(`[AutoImprove] ${tenantId}: sin respuesta del modelo.`);
+                continue;
+            }
+            const result = (0, aiAutoImprove_1.parseAutoImproveResult)(modelRes.text);
+            const mergedLearnings = (0, aiAutoImprove_1.mergeSafeLearnings)(currentLearnings, result.learnings);
+            const nowIso = new Date().toISOString();
+            await db.collection('settings').doc(tenantId).update({
+                'aiAgentConfig.learnedGuidelines': mergedLearnings,
+                'aiAgentConfig.lastAutoImproveAt': nowIso,
+            });
+            await db.collection('settings').doc(tenantId)
+                .collection('auto_improve_runs').doc(dateKey)
+                .set({
+                dateKey,
+                conversationsAnalyzed: transcripts.length,
+                newLearnings: result.learnings,
+                activeLearningsCount: mergedLearnings.length,
+                unansweredQuestions: result.unansweredQuestions,
+                summary: result.summary,
+                provider: modelRes.provider,
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+            if (result.unansweredQuestions.length > 0 || result.learnings.length > 0) {
+                const parts = [];
+                if (result.learnings.length > 0) {
+                    parts.push(`Aprendió ${result.learnings.length} ajuste(s) de tono/flujo.`);
+                }
+                if (result.unansweredQuestions.length > 0) {
+                    parts.push(`Preguntas sin respuesta en tu documento: ${result.unansweredQuestions.slice(0, 4).join(' | ')}`);
+                }
+                await db.collection('notifications').add({
+                    tenantId,
+                    type: 'ai_auto_improve',
+                    title: 'Automejora nocturna del Agente IA',
+                    body: parts.join(' '),
+                    link: '/ai-agent',
+                    read: false,
+                    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                }).catch((e) => console.warn('[AutoImprove] Error creando notificación:', e.message));
+            }
+            console.log(`[AutoImprove] ${tenantId}: ${transcripts.length} chats analizados, +${result.learnings.length} aprendizajes, ${result.unansweredQuestions.length} preguntas sin respuesta.`);
+        }
+        catch (err) {
+            console.error(`[AutoImprove] Error en tenant ${tenantId}:`, err?.message || err);
+        }
+    }
+    console.log('[AutoImprove] Ejecución nocturna completada.');
+});
+/**
+ * CLOUD FUNCTION: onLeadStageUpdatedMetaCapi
+ * Cuando un asesor/admin mueve un lead a "Venta Realizada" en el CRM, envía
+ * automáticamente el evento `Purchase` a Meta Conversions API (si el negocio
+ * tiene settings/{tenantId}.metaCapi.enabled === true) para retroalimentar el
+ * algoritmo de Meta Ads y registrar trazabilidad completa.
+ */
+exports.onLeadStageUpdatedMetaCapi = (0, firestore_2.onDocumentUpdated)('leads/{leadId}', async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!before || !after)
+        return;
+    const prevStage = String(before.stage || '').toLowerCase();
+    const nextStage = String(after.stage || '').toLowerCase();
+    if (prevStage === nextStage)
+        return;
+    if (!/venta\s*realizada|vendido|ganado/i.test(nextStage))
+        return;
+    if (after.capiPurchaseSentAt)
+        return;
+    const tenantId = after.tenantId;
+    if (!tenantId)
+        return;
+    const [settingsSnap, secretSnap] = await Promise.all([
+        db.collection('settings').doc(tenantId).get(),
+        db.collection('tenant_secrets').doc(tenantId).get().catch(() => null),
+    ]);
+    const settingsData = settingsSnap.data() || {};
+    const capiConfig = (0, metaCapi_1.resolveMetaCapiConfig)(settingsData.metaCapi, secretSnap?.exists ? secretSnap.data()?.metaCapiAccessToken : null);
+    if (!capiConfig?.enabled || !capiConfig.datasetId || !capiConfig.accessToken)
+        return;
+    const attr = after.adAttribution || {};
+    const currency = settingsData.commercial?.currency || 'CRC';
+    const capiRes = await (0, metaCapi_1.sendMetaCapiEvent)(capiConfig, {
+        eventName: 'Purchase',
+        leadId: event.params.leadId,
+        phone: after.phone,
+        ctwaClid: attr.ctwaClid || null,
+        adId: attr.sourceId || null,
+        adHeadline: attr.headline || null,
+        currency,
+        value: 1,
+    });
+    await db.collection('meta_capi_events').add({
+        tenantId,
+        leadId: event.params.leadId,
+        eventName: 'Purchase',
+        eventId: capiRes.eventId,
+        ok: capiRes.ok,
+        fbtraceId: capiRes.fbtraceId || null,
+        error: capiRes.error || null,
+        adId: attr.sourceId || null,
+        adHeadline: attr.headline || null,
+        hasCtwaClid: Boolean(attr.ctwaClid),
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    }).catch(() => { });
+    if (capiRes.ok) {
+        await event.data.after.ref.update({ capiPurchaseSentAt: new Date().toISOString() }).catch(() => { });
+        console.log(`[Meta CAPI] Purchase enviado para lead ${event.params.leadId}`);
+    }
+    else {
+        console.warn(`[Meta CAPI] Error enviando Purchase para ${event.params.leadId}:`, capiRes.error);
+    }
+});
+// S6: Entrada auditada de SuperAdmin a un negocio (impersonación con bitácora).
+exports.enterTenant = (0, https_1.onCall)({ maxInstances: 10 }, async (request) => {
+    if (!request.auth) {
+        throw new https_1.HttpsError('unauthenticated', 'Usuario no autenticado');
+    }
+    const { tenantId } = (request.data || {});
+    if (!tenantId || typeof tenantId !== 'string') {
+        throw new https_1.HttpsError('invalid-argument', 'Falta tenantId');
+    }
+    const callerUid = request.auth.uid;
+    const callerUserSnap = await db.collection('users').doc(callerUid).get();
+    const isSuperAdmin = callerUserSnap.exists && callerUserSnap.data()?.isSuperAdmin === true;
+    if (!isSuperAdmin) {
+        throw new https_1.HttpsError('permission-denied', 'Solo SuperAdmin puede ingresar a otro negocio.');
+    }
+    const tenantSnap = await db.collection('tenants').doc(tenantId).get();
+    if (!tenantSnap.exists) {
+        throw new https_1.HttpsError('not-found', 'El negocio no existe.');
+    }
+    const tenantName = String(tenantSnap.data()?.name || tenantId);
+    await db.collection('security_audit').add({
+        type: 'SUPERADMIN_ENTER_TENANT',
+        tenantId,
+        tenantName,
+        performedByUid: callerUid,
+        performedByEmail: request.auth.token.email ?? null,
+        createdAt: firestore_1.FieldValue.serverTimestamp(),
+    });
+    return { ok: true, tenantId, tenantName };
 });
 // Prototipo QA "Live Video" (solo SuperAdmin; no toca tenants ni WhatsApp).
 var liveVideoQa_1 = require("./liveVideoQa");

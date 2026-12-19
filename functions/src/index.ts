@@ -12,7 +12,7 @@ import * as crypto from 'crypto';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import * as Busboy from 'busboy';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import sgMail from '@sendgrid/mail';
 import axios from 'axios';
@@ -23,8 +23,16 @@ import {
 import { checkMembershipAuth, checkConversationTenantMatch, checkConversationSendAccess, buildMetaErrorDetail, MetaErrorDetail } from './sendMessageAuth';
 import { runSendMetaMessage } from './sendMetaMessageCore';
 import { buildStrictAgentPrompt } from './strictAgentPrompt';
-import { callAgentModel } from './aiModel';
-import { checkVendorPinAuth, buildBreakGlassAuditEvent, checkPinLoginAllowed } from './vendorPinAuth';
+import { sendMetaCapiEvent, resolveMetaCapiConfig, MetaCapiConfig } from './metaCapi';
+import {
+  buildAutoImproveAnalyzerPrompt,
+  filterSafeLearnings,
+  mergeSafeLearnings,
+  parseAutoImproveResult,
+  ConversationTranscript,
+} from './aiAutoImprove';
+import { callAgentModel, parseAgentJsonReply } from './aiModel';
+import { checkVendorPinAuth, buildBreakGlassAuditEvent, checkPinLoginAllowed, checkVendorPinTargetSafety, isTechnicalVendorEmail } from './vendorPinAuth';
 import { shouldApplyStatusUpdate, buildWebhookMetaError } from './messageStatusUpdate';
 import { assignConversationAdvisor as assignConversationAdvisorImpl, ensureConversationAdvisor } from './autoAssign';
 import { checkTenantAdminAuth } from './tenantAdminAuth';
@@ -164,6 +172,20 @@ function validateAiReplyPrices(aiReply: string, knowledgeContext: string): { ok:
 const AI_SAFE_ESCALATION_REPLY = 'Quiero confirmarte la información correcta antes de indicártela. Un asesor te ayuda con ese dato.';
 
 /**
+ * Lee si el tenant tiene configurado el bot encendido por defecto para conversaciones nuevas.
+ * Por defecto es false (opt-in por conversación) salvo que settings/{tenantId}.aiAgentConfig.defaultBotEnabled === true.
+ */
+async function getTenantDefaultBotEnabled(tenantId: string): Promise<boolean> {
+  try {
+    const snap = await db.collection('settings').doc(tenantId).get();
+    return snap.data()?.aiAgentConfig?.defaultBotEnabled === true;
+  } catch (e: any) {
+    console.warn('[DefaultBot] Error leyendo settings para', tenantId, e?.message);
+    return false;
+  }
+}
+
+/**
  * Ejecuta el Piloto Automático con IA usando Gemini 1.5 Flash
  */
 async function triggerAiAutopilot(
@@ -173,14 +195,41 @@ async function triggerAiAutopilot(
   source: 'whatsapp' | 'facebook' | 'instagram',
   integrationData: any
 ) {
+  const convDocRef = db.collection('conversations').doc(conversationId);
+  const lockToken = crypto.randomBytes(6).toString('hex');
+  let lockAcquired = false;
+
   try {
     console.log(`[AI Autopilot] INICIADO — tenant: ${tenantId}, conv: ${conversationId}, texto: "${incomingText}"`);
 
+    // 1. LOCK TRANSACCIONAL POR CONVERSACIÓN:
+    // Si el cliente manda 2+ mensajes rápidos seguidos, evita ejecutar 2 respuestas
+    // en paralelo que terminarían enviando el mismo saludo/mensaje duplicado.
+    lockAcquired = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(convDocRef);
+      if (!snap.exists) return false;
+      const data = snap.data() || {};
+      const now = Date.now();
+      if (typeof data.aiLockUntil === 'number' && data.aiLockUntil > now) {
+        return false;
+      }
+      tx.update(convDocRef, {
+        aiLockUntil: now + 25_000,
+        aiLockToken: lockToken,
+      });
+      return true;
+    });
+
+    if (!lockAcquired) {
+      console.log(`[AI Autopilot] Lock activo en conv ${conversationId} — omitiendo ejecución concurrente.`);
+      return;
+    }
+
     // Leer conversación, settings y mensajes recientes en paralelo
     const [convDoc, settingsDoc, recentMsgsSnap] = await Promise.all([
-      db.collection('conversations').doc(conversationId).get(),
+      convDocRef.get(),
       db.collection('settings').doc(tenantId).get(),
-      db.collection('conversations').doc(conversationId)
+      convDocRef
         .collection('messages')
         .orderBy('timestamp', 'desc')
         .limit(12)
@@ -262,13 +311,46 @@ async function triggerAiAutopilot(
       ? `Nombre del contacto: DESCONOCIDO — debes pedirlo antes de agendar.`
       : `Nombre del contacto: ${contactName}`;
 
-    const systemPrompt = (strictMode && knowledgeContext)
+    const learnedGuidelines = filterSafeLearnings(
+      Array.isArray(agentConfig.learnedGuidelines) ? agentConfig.learnedGuidelines : []
+    );
+    const customSystemPrompt: string = typeof agentConfig.customSystemPrompt === 'string'
+      ? agentConfig.customSystemPrompt.trim()
+      : '';
+    const promptOverrides: string = typeof agentConfig.promptOverrides === 'string'
+      ? agentConfig.promptOverrides.trim()
+      : '';
+    const todayFormatted = new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    const learnedBlock = learnedGuidelines.length > 0
+      ? `\nAPRENDIZAJES RECIENTES DE CONVERSACIONES REALES (solo tono, flujo y manejo de objeciones; NUNCA contradicen el PROMPT MAESTRO ni agregan precios, cuotas, tasas o requisitos):\n${learnedGuidelines.map((g) => `- ${g}`).join('\n')}\n`
+      : '';
+
+    const systemPrompt = customSystemPrompt
+      ? `${promptOverrides ? `${promptOverrides}\n\n---\n\n` : ''}${customSystemPrompt}
+
+---
+${promptOverrides ? `RECORDATORIO DE REGLAS PRIORITARIAS (APLICAR SIEMPRE POR ENCIMA DEL TEXTO ANTERIOR):\n${promptOverrides}\n\n` : ''}DATOS DEL CONTACTO ACTUAL:
+${clientNameContext}
+${learnedBlock}
+HISTORIAL DE LA CONVERSACIÓN:
+${history}
+
+SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto fuera del JSON):
+{"reply":"tu respuesta al cliente aquí","crm_action":null,"prequalified":false,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
+Reglas del JSON:
+- reply: tu respuesta exacta para el cliente por WhatsApp siguiendo al pie de la letra las REGLAS PRIORITARIAS y el PROMPT MAESTRO (sin asteriscos dobles **, usa solo *uno* para negrita).
+- crm_action: null=conversación general o filtrando | "seguimiento"=prospecto precalificado o que solicita atención personalizada | "perdido"=NO cumple requisitos obligatorios (no trabaja en la CCSS, es pensionado/jubilado, es interino, solo refundición/solo efectivo sin propiedad, obligaciones atrasadas) o solicita detener mensajes. Nunca uses "visita" ni "venta".
+- prequalified: true ÚNICAMENTE cuando el prospecto confirmó los 4 requisitos obligatorios (funcionario activo de la CCSS, plaza en propiedad, interés en adquirir propiedad y pagos al día o sin deudas) y aceptó continuar con la solicitud de estudio; en cualquier otro caso pon false.
+- media_url y media_type: siempre null.
+Hoy es: ${todayFormatted}.`
+      : (strictMode && knowledgeContext)
       ? buildStrictAgentPrompt({
           businessName,
           clientNameContext,
           knowledgeContext,
           history,
-          today: new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+          today: todayFormatted,
+          learnedGuidelines,
         })
       : knowledgeContext
       ? `Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
@@ -407,16 +489,20 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
     console.log(`[AI Autopilot] Modelo usado: ${modelResult.provider}`);
     const candidate = modelResult.text;
 
-    let parsed: any = {};
-    try { parsed = JSON.parse(candidate); } catch { parsed = { reply: candidate }; }
-    let aiReply = (parsed.reply || candidate).trim();
-    const crmAction: string | null = parsed.crm_action || null;
-    const visitDate: string | null = parsed.visit_date || null;
-    const visitTime: string | null = parsed.visit_time || null;
-    // En modo estricto el bot nunca adjunta archivos.
-    const botMediaUrl: string | null = strictMode ? null : (parsed.media_url || null);
-    const botMediaType: string | null = strictMode ? null : (parsed.media_type || null);
-    console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction}`);
+    const parsed = parseAgentJsonReply(candidate);
+    let aiReply = parsed.reply;
+    if (!aiReply) {
+      console.error('[AI Autopilot] Respuesta vacía o JSON inválido no recuperable. Abortando envío:', candidate.slice(0, 200));
+      return;
+    }
+    const crmAction: string | null = parsed.crm_action;
+    const isPrequalified: boolean = parsed.prequalified;
+    const visitDate: string | null = parsed.visit_date;
+    const visitTime: string | null = parsed.visit_time;
+    // En modo estricto o con prompt maestro propio, el bot nunca adjunta archivos.
+    const botMediaUrl: string | null = (strictMode || customSystemPrompt) ? null : (parsed.media_url || null);
+    const botMediaType: string | null = (strictMode || customSystemPrompt) ? null : (parsed.media_type || null);
+    console.log(`[AI Autopilot] Respuesta raw: "${aiReply}" | crm_action: ${crmAction} | prequalified: ${isPrequalified}`);
 
     // MODO ESTRICTO: el % exacto de la tasa solo se menciona si el cliente lo pregunta.
     if (strictMode && !/tasa|inter[eé]s|porcentaje|%/i.test(incomingText)) {
@@ -501,7 +587,7 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
     // BLOQUEA el envío del texto original, se reemplaza por una respuesta
     // segura, y se apaga el bot en esta conversación para que un humano la
     // retome — nunca se manda un precio no verificado a un cliente real.
-    const priceCheck = validateAiReplyPrices(aiReply, knowledgeContext);
+    const priceCheck = validateAiReplyPrices(aiReply, customSystemPrompt || knowledgeContext);
     if (!priceCheck.ok) {
       console.error('AI_PRICE_VALIDATION_FAILED', {
         tenantId, conversationId, invalidTokens: priceCheck.invalidTokens, originalReply: aiReply,
@@ -519,6 +605,26 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         read: false,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       }).catch((e: any) => console.warn('[AI Autopilot] Notif price validation error:', e.message));
+    }
+
+    // ANTI-DUPLICADO: nunca enviar exactamente la misma respuesta que el bot ya mandó
+    // en los últimos 10 minutos en esta conversación (ej. cliente manda 2 saludos seguidos).
+    const normalizeReplyForDedup = (s: string) =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const replyNorm = normalizeReplyForDedup(aiReply);
+    const replyHash = crypto.createHash('sha256').update(replyNorm).digest('hex');
+    const lastAdvisorMsg = recentMsgsSnap.docs
+      .map((d: any) => d.data())
+      .find((m: any) => m.sender === 'advisor' && typeof m.text === 'string' && m.text.trim().length > 0);
+    const lastAdvisorNorm = lastAdvisorMsg ? normalizeReplyForDedup(lastAdvisorMsg.text) : '';
+    const lastAiReplyAtMs = typeof convData?.lastAiReplyAt === 'number' ? convData.lastAiReplyAt : 0;
+    const isRecentWindow = (Date.now() - lastAiReplyAtMs) < 10 * 60 * 1000;
+    if (
+      (convData?.lastAiReplyHash === replyHash && isRecentWindow) ||
+      (lastAdvisorNorm && lastAdvisorNorm === replyNorm)
+    ) {
+      console.log(`[AI Autopilot] Respuesta duplicada bloqueada en conv ${conversationId}.`);
+      return;
     }
 
     console.log(`[AI Autopilot] Respuesta final: "${aiReply}"`);
@@ -616,19 +722,27 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         externalId: `ai.${crypto.randomBytes(8).toString('hex')}`
       });
 
-      transaction.update(conversationRef, {
+      const convUpdate: Record<string, any> = {
         lastMessage: aiReply,
         lastMessageDate: admin.firestore.FieldValue.serverTimestamp(),
         lastMessageSender: 'advisor',
+        lastAiReplyHash: replyHash,
+        lastAiReplyAt: Date.now(),
         unreadCount: 0,
-        updatedAt: admin.firestore.FieldValue.serverTimestamp()
-      });
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      };
+      if (isPrequalified) {
+        convUpdate.qualificationStatus = 'qualified';
+      } else if (crmAction === 'perdido') {
+        convUpdate.qualificationStatus = 'disqualified';
+      }
+      transaction.update(conversationRef, convUpdate);
     });
 
     console.log('[AI Autopilot] Guardado con éxito.');
 
     // CRM + AGENDA AUTOMATION
-    if (crmAction && convData?.leadId) {
+    if ((crmAction || isPrequalified) && convData?.leadId) {
       // Resolver la etiqueta REAL de la etapa desde el pipeline del negocio (el tenant
       // puede haber renombrado las columnas, p.ej. "Agendo" en vez de "Agendado").
       // Se mapea por ID de etapa (estable); si no, por palabra clave; y por último al default.
@@ -660,8 +774,10 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         if (byKw?.label) return byKw.label;
         return fallbackLabel[action];
       };
-      const newStage = (crmAction === 'venta' || crmAction === 'perdido') ? undefined : resolveStageLabel(crmAction);
-      if (newStage) {
+      const newStage = (crmAction && crmAction !== 'venta' && crmAction !== 'perdido')
+        ? resolveStageLabel(crmAction)
+        : undefined;
+      if (newStage || isPrequalified) {
         // El leadId guardado en la conversación puede haber quedado huérfano
         // (documento borrado/movido). Si el update falla por "not-found",
         // se busca el lead real por tenantId+telefono (mismo criterio que al
@@ -681,13 +797,75 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
           }
         }
         if (leadSnap.exists) {
-          await leadRef.update({
-            stage: newStage,
-            lastActivity: new Date().toISOString(),
-          }).then(() => console.log(`[AI Autopilot] CRM: Lead ${leadRef.id} → ${newStage}`))
+          const existingLead = leadSnap.data() || {};
+          const nowIso = new Date().toISOString();
+          const updatePayload: Record<string, any> = {
+            lastActivity: nowIso,
+          };
+          if (newStage) updatePayload.stage = newStage;
+          const newlyPrequalified = isPrequalified && existingLead.prequalified !== true;
+          if (isPrequalified) {
+            updatePayload.prequalified = true;
+            updatePayload.qualificationStatus = 'qualified';
+            if (!existingLead.prequalifiedAt) updatePayload.prequalifiedAt = nowIso;
+          }
+          await leadRef.update(updatePayload)
+            .then(() => console.log(`[AI Autopilot] CRM: Lead ${leadRef.id} actualizado`, updatePayload))
             .catch((e: any) => console.error('[AI Autopilot] CRM update error:', e.message));
+
+          if (newlyPrequalified) {
+            await db.collection('notifications').add({
+              tenantId,
+              type: 'nuevo_lead',
+              title: 'Prospecto precalificado ✅',
+              body: `${convData.contactName || 'Cliente'} cumplió los requisitos por WhatsApp y entró al CRM.`,
+              link: '/crm',
+              leadId: leadRef.id,
+              conversationId,
+              read: false,
+              createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            }).catch((e: any) => console.warn('[AI Autopilot] Notif precalificado error:', e.message));
+
+            // META CONVERSIONS API (CAPI) — retroalimentación automática a Meta Ads cuando el prospecto califica
+            const secretSnap = await db.collection('tenant_secrets').doc(tenantId).get().catch(() => null);
+            const capiConfig: MetaCapiConfig | undefined = resolveMetaCapiConfig(
+              settingsData.metaCapi,
+              secretSnap?.exists ? secretSnap.data()?.metaCapiAccessToken : null
+            );
+            if (capiConfig?.enabled && capiConfig.datasetId && capiConfig.accessToken && !existingLead.capiLeadSentAt) {
+              const attr = existingLead.adAttribution || convData.adAttribution || {};
+              const capiRes = await sendMetaCapiEvent(capiConfig, {
+                eventName: 'LeadSubmitted',
+                leadId: leadRef.id,
+                phone: existingLead.phone || convData.phoneRaw || convData.phoneE164,
+                ctwaClid: attr.ctwaClid || null,
+                adId: attr.sourceId || null,
+                adHeadline: attr.headline || null,
+              });
+              await db.collection('meta_capi_events').add({
+                tenantId,
+                leadId: leadRef.id,
+                conversationId,
+                eventName: 'LeadSubmitted',
+                eventId: capiRes.eventId,
+                ok: capiRes.ok,
+                fbtraceId: capiRes.fbtraceId || null,
+                error: capiRes.error || null,
+                adId: attr.sourceId || null,
+                adHeadline: attr.headline || null,
+                hasCtwaClid: Boolean(attr.ctwaClid),
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              }).catch(() => {});
+              if (capiRes.ok) {
+                await leadRef.update({ capiLeadSentAt: new Date().toISOString() }).catch(() => {});
+                console.log(`[Meta CAPI] LeadSubmitted enviado para lead ${leadRef.id} (fbtrace: ${capiRes.fbtraceId})`);
+              } else {
+                console.warn(`[Meta CAPI] Fallo enviando LeadSubmitted para ${leadRef.id}:`, capiRes.error);
+              }
+            }
+          }
         } else {
-          console.error(`[AI Autopilot] CRM: no se encontró ningún lead (ni por id ni por teléfono) para mover a "${newStage}"`);
+          console.error(`[AI Autopilot] CRM: no se encontró ningún lead (ni por id ni por teléfono) para actualizar`);
         }
       }
 
@@ -712,6 +890,14 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
 
       if (crmAction === 'perdido') {
         console.log('AI_LOST_SUGGESTED', { tenantId, conversationId, leadId: convData.leadId });
+        // Marcar el lead como no calificado para que se vea gris en WhatsApp y no suba al CRM
+        if (!isPrequalified && convData.leadId) {
+          await db.collection('leads').doc(convData.leadId).update({
+            qualificationStatus: 'disqualified',
+            prequalified: false,
+            lastActivity: new Date().toISOString(),
+          }).catch((e: any) => console.warn('[AI Autopilot] Error marcando lead disqualified:', e.message));
+        }
         await db.collection('notifications').add({
           tenantId,
           type: 'perdido_sugerido',
@@ -792,6 +978,10 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
 
   } catch (err: any) {
     console.error('[AI Autopilot] Error:', err.message || err);
+  } finally {
+    if (lockAcquired) {
+      await convDocRef.update({ aiLockUntil: 0 }).catch(() => {});
+    }
   }
 }
 
@@ -842,96 +1032,110 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
   // 2. Recepción de Mensajes (POST)
   if (req.method === 'POST') {
     const body = req.body;
-    if (body.object === 'whatsapp_business_account') {
-      try {
-        const entry = body.entry?.[0];
-        const changes = entry?.changes?.[0];
-        const value = changes?.value;
+    const signature = req.headers['x-hub-signature-256'] as string;
+    const rawBody = (req as any).rawBody;
+    const globalAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
 
-        // B. RESOLUCIÓN DE TENANT E INTEGRACION ANTES DE FIRMA (BYOA Schema)
-        const phoneNumberId = value?.metadata?.phone_number_id;
-        
-        if (!phoneNumberId) {
-          res.sendStatus(200);
-          return;
-        }
+    if (!signature) {
+      res.status(403).send('Missing signature');
+      return;
+    }
 
-        let integrationsSnapshot = await db.collection('integrations')
-          .where('phoneNumberId', '==', phoneNumberId)
-          .where('isActive', '==', true)
-          .limit(1)
-          .get();
+    if (body?.object !== 'whatsapp_business_account') {
+      // C6: validar firma incluso para objetos/eventos desconocidos antes de responder 200.
+      if (!validateSignature(rawBody, signature, globalAppSecret)) {
+        res.status(403).send('Signature check failed');
+        return;
+      }
+      res.sendStatus(200);
+      return;
+    }
 
-        if (integrationsSnapshot.empty) {
-          console.error('Tenant no encontrado para phoneNumberId:', phoneNumberId);
-          await db.collection('integration_logs').add({
-            type: 'ERROR',
-            message: `No se encontró integración activa para el número ID: ${phoneNumberId}`,
-            timestamp: admin.firestore.FieldValue.serverTimestamp(),
-            metadata: { phoneNumberId }
-          });
-          res.sendStatus(200); 
-          return;
-        }
+    try {
+      const entries = Array.isArray(body.entry) ? body.entry : [];
+      let validatedAnyTenantSignature = false;
 
-        const integrationData = integrationsSnapshot.docs[0].data();
-        const tenantId = integrationData.tenantId;
+      for (const entry of entries) {
+        const changesList = Array.isArray(entry?.changes) ? entry.changes : [];
+        for (const changes of changesList) {
+          const value = changes?.value;
 
-        // Cachear el número legible (display_phone_number) que envía Meta en cada
-        // webhook, para mostrarlo en el panel de SuperAdmin sin llamar a Graph.
-        const incomingDisplayPhone = value?.metadata?.display_phone_number;
-        if (incomingDisplayPhone && incomingDisplayPhone !== integrationData.displayPhoneNumber) {
-          integrationsSnapshot.docs[0].ref
-            .update({ displayPhoneNumber: incomingDisplayPhone })
-            .catch((e: any) => console.warn('[Webhook WA] No se pudo cachear displayPhoneNumber:', e.message));
-        }
+          // B. RESOLUCIÓN DE TENANT E INTEGRACION ANTES DE FIRMA (BYOA Schema)
+          const phoneNumberId = value?.metadata?.phone_number_id;
+          if (!phoneNumberId) {
+            continue;
+          }
 
-        // 2.1 Validación de firma HMAC de Meta usando el appSecret del tenant
-        const signature = req.headers['x-hub-signature-256'] as string;
-        const tenantAppSecret = integrationData.appSecret || (process.env.WHATSAPP_APP_SECRET || '').trim();
+          const integrationsSnapshot = await db.collection('integrations')
+            .where('phoneNumberId', '==', phoneNumberId)
+            .where('isActive', '==', true)
+            .limit(1)
+            .get();
 
-        if (signature) {
-          const rawBody = (req as any).rawBody;
+          if (integrationsSnapshot.empty) {
+            // C6: validar firma global antes de aceptar/registrar eventos de números desconocidos.
+            if (!validatedAnyTenantSignature && !validateSignature(rawBody, signature, globalAppSecret)) {
+              res.status(403).send('Signature check failed');
+              return;
+            }
+            validatedAnyTenantSignature = true;
+            console.error('Tenant no encontrado para phoneNumberId:', phoneNumberId);
+            await db.collection('integration_logs').add({
+              type: 'ERROR',
+              message: `No se encontró integración activa para el número ID: ${phoneNumberId}`,
+              timestamp: admin.firestore.FieldValue.serverTimestamp(),
+              metadata: { phoneNumberId }
+            });
+            continue;
+          }
+
+          const integrationData = integrationsSnapshot.docs[0].data();
+          const tenantId = integrationData.tenantId;
+
+          // 2.1 Validación de firma HMAC de Meta usando el appSecret del tenant (o global)
+          const tenantAppSecret = integrationData.appSecret || globalAppSecret;
           if (!rawBody) console.error('rawBody is undefined!');
-          
           const isValid = validateSignature(rawBody, signature, tenantAppSecret);
           if (!isValid) {
             console.error('Signature check failed para tenant:', tenantId);
             res.status(403).send('Signature check failed');
             return;
           }
-        } else {
-          res.status(403).send('Missing signature');
-          return;
-        }
+          validatedAnyTenantSignature = true;
 
-        // Validar que sea un evento de mensaje
-        if (value && value.messages?.[0]) {
-          const message = value.messages[0];
-          const contact = value.contacts[0];
-          const wamid = message.id;
-
-          // A. DEDUPLICACIÓN ROBUSTA
-          const dedupRef = db.collection('whatsapp_message_dedup').doc(wamid);
-          const dedupDoc = await dedupRef.get();
-          if (dedupDoc.exists) {
-            console.log('Documento duplicado omitido:', wamid);
-            res.sendStatus(200);
-            return;
+          // Cachear el número legible (display_phone_number) que envía Meta en cada
+          // webhook, para mostrarlo en el panel de SuperAdmin sin llamar a Graph.
+          const incomingDisplayPhone = value?.metadata?.display_phone_number;
+          if (incomingDisplayPhone && incomingDisplayPhone !== integrationData.displayPhoneNumber) {
+            integrationsSnapshot.docs[0].ref
+              .update({ displayPhoneNumber: incomingDisplayPhone })
+              .catch((e: any) => console.warn('[Webhook WA] No se pudo cachear displayPhoneNumber:', e.message));
           }
 
-          // Bloque C: Preparacion y Upsert Leads - El tenant resolve ya se hizo arriba
+          // S7: Iterar TODOS los mensajes del lote (no solo messages[0])
+          const incomingMessages = Array.isArray(value?.messages) ? value.messages : [];
+          for (const message of incomingMessages) {
+            const contact = (Array.isArray(value?.contacts) ? value.contacts.find((c: any) => c?.wa_id === message.from) : null) || value?.contacts?.[0] || {};
+            const wamid = message.id;
 
+            // A. DEDUPLICACIÓN ROBUSTA
+            const dedupRef = db.collection('whatsapp_message_dedup').doc(wamid);
+            const dedupDoc = await dedupRef.get();
+            if (dedupDoc.exists) {
+              console.log('Documento duplicado omitido:', wamid);
+              continue;
+            }
 
-          // C. PREPARACIÓN DE DATOS
-          const waId = message.from; // Número del cliente
+            // Bloque C: Preparacion y Upsert Leads - El tenant resolve ya se hizo arriba
 
-          // Rate limiting por número de teléfono (max 20 msgs/min)
-          if (isRateLimited(waId)) {
-            console.warn(`[RateLimit] Flood detectado desde ${waId}, mensaje descartado`);
-            res.sendStatus(200);
-            return;
-          }
+            // C. PREPARACIÓN DE DATOS
+            const waId = message.from; // Número del cliente
+
+            // Rate limiting por número de teléfono (max 20 msgs/min)
+            if (isRateLimited(waId)) {
+              console.warn(`[RateLimit] Flood detectado desde ${waId}, mensaje descartado`);
+              continue;
+            }
 
           const phoneE164 = `+${waId}`;
           const contactName = contact.profile?.name || phoneE164;
@@ -1023,9 +1227,12 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
           // y el tenant personalizó su pipeline sin esa etiqueta, el lead queda huérfano
           // (se crea en Firestore pero no aparece en ninguna columna del CRM).
           let defaultStage = 'Nuevo';
+          let crmOnlyPrequalified = false;
           try {
             const settingsSnap = await db.collection('settings').doc(tenantId).get();
-            const pipelineStages = settingsSnap.data()?.pipeline?.stages;
+            const sData = settingsSnap.data() || {};
+            crmOnlyPrequalified = sData.aiAgentConfig?.crmOnlyPrequalified === true;
+            const pipelineStages = sData.pipeline?.stages;
             if (Array.isArray(pipelineStages) && pipelineStages.length > 0) {
               const def = pipelineStages.find((s: any) => s.isDefault)
                 || pipelineStages.slice().sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))[0];
@@ -1056,6 +1263,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
               utmSource,
               productInterest: productInterest || '',
               ...(adAttribution ? { adAttribution } : {}),
+              ...(crmOnlyPrequalified ? { prequalified: false } : {}),
               stage: defaultStage,
               lastActivity: new Date().toISOString(),
               createdAt: new Date().toISOString(),
@@ -1063,16 +1271,18 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
             });
             leadId = newLeadRef.id;
             console.log(`[Webhook WA] Nuevo lead creado: ${leadId} | Origen: ${sourceLabel}`);
-            db.collection('notifications').add({
-              tenantId,
-              type: 'nuevo_lead',
-              title: 'Nuevo lead 🚀',
-              body: `${contactName || 'Cliente'} escribió por WhatsApp`,
-              link: '/crm',
-              leadId,
-              read: false,
-              createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            }).catch((e: any) => console.warn('[Webhook WA] Notif lead error:', e.message));
+            if (!crmOnlyPrequalified) {
+              db.collection('notifications').add({
+                tenantId,
+                type: 'nuevo_lead',
+                title: 'Nuevo lead 🚀',
+                body: `${contactName || 'Cliente'} escribió por WhatsApp`,
+                link: '/crm',
+                leadId,
+                read: false,
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              }).catch((e: any) => console.warn('[Webhook WA] Notif lead error:', e.message));
+            }
           } else {
             leadId = leadsSnapshot.docs[0].id;
           }
@@ -1086,7 +1296,10 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
             .get();
 
           if (convSnapshot.empty) {
-            const assignment = await assignConversationAdvisor(tenantId);
+            const [assignment, defaultBotEnabled] = await Promise.all([
+              assignConversationAdvisor(tenantId),
+              getTenantDefaultBotEnabled(tenantId),
+            ]);
             const newConvRef = await db.collection('conversations').add({
               tenantId,
               leadId,
@@ -1100,9 +1313,9 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
               lastMessageSender: 'lead',
               unreadCount: 1,
               status: 'active',
-              // El bot SIEMPRE arranca apagado — el asesor lo activa a mano por
-              // chat con el toggle "Bot ON/OFF". Pedido explícito: nunca auto-ON.
-              botEnabled: false,
+              // Por defecto arranca apagado (opt-in), salvo que el negocio tenga
+              // settings/{tenantId}.aiAgentConfig.defaultBotEnabled === true.
+              botEnabled: defaultBotEnabled,
               updatedAt: admin.firestore.FieldValue.serverTimestamp(),
               advisorId: assignment.advisorId || '',
               assignmentSource: assignment.assignmentSource,
@@ -1233,8 +1446,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
 
           if (wasDuplicateInTransaction) {
             console.log('Documento duplicado omitido (detectado dentro de la transacción):', wamid);
-            res.sendStatus(200);
-            return;
+            continue;
           }
 
           console.log(`Mensaje procesado para tenant ${tenantId}. Conv: ${conversationId}`);
@@ -1246,58 +1458,58 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
               accessToken: integrationData.accessToken
             }).catch(e => console.error('Error running AI Autopilot WhatsApp:', e));
           }
-        }
+          }
 
-        // G. GESTIÓN DE STATUSES (Delivery/Read Receipts) — LOOP nocturno
-        // USADITOS, Fase 6. Antes esto solo logueaba; el mensaje se quedaba
-        // en status:'sent' para siempre aunque Meta confirmara delivered/read
-        // — afecta a TODOS los tenants, no solo a USADITOS. wamid es único
-        // globalmente en la plataforma de Meta, así que buscar por
-        // externalId con un collection-group query no tiene riesgo de
-        // ambigüedad entre tenants; igual se verifica abajo que la
-        // conversación dueña del mensaje sea la de ESTE tenant (defensa en
-        // profundidad, no debería poder fallar en la práctica).
-        if (value && value.statuses?.[0]) {
-          const statusUpdate = value.statuses[0];
-          const wamid = statusUpdate.id as string;
-          const newStatus = statusUpdate.status as string;
-          console.log(`Webhook Status Update: ${newStatus} for wamid: ${wamid}`);
+          // G. GESTIÓN DE STATUSES (Delivery/Read Receipts) — S7: iterar todos los statuses del lote
+          const incomingStatuses = Array.isArray(value?.statuses) ? value.statuses : [];
+          for (const statusUpdate of incomingStatuses) {
+            const wamid = statusUpdate.id as string;
+            const newStatus = statusUpdate.status as string;
+            console.log(`Webhook Status Update: ${newStatus} for wamid: ${wamid}`);
 
-          try {
-            const msgQuery = await db.collectionGroup('messages')
-              .where('externalId', '==', wamid)
-              .limit(1)
-              .get();
+            try {
+              const msgQuery = await db.collectionGroup('messages')
+                .where('externalId', '==', wamid)
+                .limit(1)
+                .get();
 
-            if (msgQuery.empty) {
-              console.warn(`[Webhook Status] wamid desconocido (sin mensaje asociado): ${wamid}`);
-            } else {
-              const msgDoc = msgQuery.docs[0];
-              const msgConversationRef = msgDoc.ref.parent.parent;
-              const msgConvSnap = msgConversationRef ? await msgConversationRef.get() : null;
+              if (msgQuery.empty) {
+                console.warn(`[Webhook Status] wamid desconocido (sin mensaje asociado): ${wamid}`);
+              } else {
+                const msgDoc = msgQuery.docs[0];
+                const msgConversationRef = msgDoc.ref.parent.parent;
+                const msgConvSnap = msgConversationRef ? await msgConversationRef.get() : null;
 
-              if (!msgConvSnap?.exists || msgConvSnap.data()?.tenantId !== tenantId) {
-                console.error(`[Webhook Status] wamid ${wamid} resolvió a una conversación de otro tenant — se ignora el update.`);
-              } else if (shouldApplyStatusUpdate(msgDoc.data()?.status, newStatus)) {
-                const updatePayload: any = { status: newStatus };
-                if (newStatus === 'failed' && statusUpdate.errors?.[0]) {
-                  updatePayload.errorMessage = statusUpdate.errors[0].title || statusUpdate.errors[0].message || 'Meta reportó un fallo de entrega';
-                  // Solo diagnóstico: no altera status ni errorMessage.
-                  updatePayload.metaError = buildWebhookMetaError(statusUpdate.errors[0], wamid, new Date().toISOString());
-                  console.error('[Webhook Status] failed', JSON.stringify({ tenantId, previousStatus: msgDoc.data()?.status ?? null, ...updatePayload.metaError }));
+                if (!msgConvSnap?.exists || msgConvSnap.data()?.tenantId !== tenantId) {
+                  console.error(`[Webhook Status] wamid ${wamid} resolvió a una conversación de otro tenant — se ignora el update.`);
+                } else if (shouldApplyStatusUpdate(msgDoc.data()?.status, newStatus)) {
+                  const updatePayload: any = { status: newStatus };
+                  if (newStatus === 'failed' && statusUpdate.errors?.[0]) {
+                    updatePayload.errorMessage = statusUpdate.errors[0].title || statusUpdate.errors[0].message || 'Meta reportó un fallo de entrega';
+                    // Solo diagnóstico: no altera status ni errorMessage.
+                    updatePayload.metaError = buildWebhookMetaError(statusUpdate.errors[0], wamid, new Date().toISOString());
+                    console.error('[Webhook Status] failed', JSON.stringify({ tenantId, previousStatus: msgDoc.data()?.status ?? null, ...updatePayload.metaError }));
+                  }
+                  await msgDoc.ref.update(updatePayload);
                 }
-                await msgDoc.ref.update(updatePayload);
               }
+            } catch (statusErr: any) {
+              console.error('[Webhook Status] Error procesando status update:', statusErr.message);
             }
-          } catch (statusErr: any) {
-            console.error('[Webhook Status] Error procesando status update:', statusErr.message);
           }
         }
-      } catch (error: any) {
-        console.error('Error procesando webhook:', error);
-        res.status(500).send('Error');
+      }
+
+      // C6: si ningún cambio tenía phoneNumberId (evento administrativo/desconocido),
+      // validar firma contra el secreto global antes de devolver 200.
+      if (!validatedAnyTenantSignature && !validateSignature(rawBody, signature, globalAppSecret)) {
+        res.status(403).send('Signature check failed');
         return;
       }
+    } catch (error: any) {
+      console.error('Error procesando webhook:', error);
+      res.status(500).send('Error');
+      return;
     }
 
     res.sendStatus(200);
@@ -1339,18 +1551,33 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
   // 2. Recepción de Eventos (POST)
   if (req.method === 'POST') {
     const body = req.body;
-    const object = body.object; // 'instagram' o 'page'
+    const object = body?.object; // 'instagram' o 'page'
+    const metaSignature = req.headers['x-hub-signature-256'] as string;
+    const rawBody = (req as any).rawBody;
+    const globalAppSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
 
-    if (object === 'instagram' || object === 'page') {
-      try {
-        const entry = body.entry?.[0];
+    if (!metaSignature) {
+      res.status(403).send('Missing signature');
+      return;
+    }
+
+    if (object !== 'instagram' && object !== 'page') {
+      if (!validateSignature(rawBody, metaSignature, globalAppSecret)) {
+        res.status(403).send('Signature check failed');
+        return;
+      }
+      res.sendStatus(200);
+      return;
+    }
+
+    try {
+      const entries = Array.isArray(body.entry) ? body.entry : [];
+      let validatedMetaSignature = false;
+
+      for (const entry of entries) {
         const platformId = entry?.id; // Page ID o IG ID
-        const messaging = entry?.messaging?.[0];
-
-        if (!messaging || !platformId) {
-          res.sendStatus(200);
-          return;
-        }
+        const messagingList = Array.isArray(entry?.messaging) ? entry.messaging : [];
+        if (!platformId || messagingList.length === 0) continue;
 
         // A. RESOLUCIÓN DE TENANT
         const integrationSnapshot = await db.collection('integrations')
@@ -1360,9 +1587,13 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
           .get();
 
         if (integrationSnapshot.empty) {
+          if (!validatedMetaSignature && !validateSignature(rawBody, metaSignature, globalAppSecret)) {
+            res.status(403).send('Signature check failed');
+            return;
+          }
+          validatedMetaSignature = true;
           console.warn('Integración Meta no encontrada para platformId:', platformId);
-          res.sendStatus(200);
-          return;
+          continue;
         }
 
         const integrationData = integrationSnapshot.docs[0].data();
@@ -1370,20 +1601,16 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
         const source = object === 'instagram' ? 'instagram' : 'facebook';
 
         // B. VALIDACIÓN DE FIRMA HMAC (obligatoria)
-        const metaSignature = req.headers['x-hub-signature-256'] as string;
-        const metaAppSecret = integrationData.appSecret || (process.env.WHATSAPP_APP_SECRET || '').trim();
-        if (!metaSignature) {
-          res.status(403).send('Missing signature');
-          return;
-        }
-        const rawBody = (req as any).rawBody;
+        const metaAppSecret = integrationData.appSecret || globalAppSecret;
         if (!validateSignature(rawBody, metaSignature, metaAppSecret)) {
           console.error('Meta webhook signature check failed para platformId:', platformId);
           res.status(403).send('Signature check failed');
           return;
         }
+        validatedMetaSignature = true;
 
-        // C. PROCESAR MENSAJE
+        // C. PROCESAR TODOS LOS MENSAJES DEL LOTE (S7)
+        for (const messaging of messagingList) {
         if (messaging.message) {
           const senderId = messaging.sender.id; // PSID del cliente
           const text = messaging.message.text || '[Contenido multimedia]';
@@ -1393,8 +1620,7 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
           const dedupRef = db.collection('meta_message_dedup').doc(mid);
           const dedupDoc = await dedupRef.get();
           if (dedupDoc.exists) {
-            res.sendStatus(200);
-            return;
+            continue;
           }
 
           // D. DETECCIÓN DE ORIGEN DEL LEAD (referral de anuncio o keyword)
@@ -1453,7 +1679,10 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
               lastActivity: new Date().toISOString()
             });
 
-            const assignment = await assignConversationAdvisor(tenantId);
+            const [assignment, defaultBotEnabled] = await Promise.all([
+              assignConversationAdvisor(tenantId),
+              getTenantDefaultBotEnabled(tenantId),
+            ]);
             const newConvRef = await db.collection('conversations').add({
               tenantId,
               contactName,
@@ -1465,8 +1694,9 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
               lastMessageSender: 'lead',
               unreadCount: 1,
               status: 'active',
-              // El bot SIEMPRE arranca apagado — el asesor lo activa a mano.
-              botEnabled: false,
+              // Por defecto arranca apagado (opt-in), salvo que el negocio tenga
+              // settings/{tenantId}.aiAgentConfig.defaultBotEnabled === true.
+              botEnabled: defaultBotEnabled,
               updatedAt: admin.firestore.FieldValue.serverTimestamp(),
               advisorId: assignment.advisorId || '',
               assignmentSource: assignment.assignmentSource,
@@ -1531,9 +1761,15 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
             }).catch(e => console.error('Error running AI Autopilot Meta:', e));
           }
         }
-      } catch (error) {
-        console.error('Error en metaWebhook:', error);
+        }
       }
+
+      if (!validatedMetaSignature && !validateSignature(rawBody, metaSignature, globalAppSecret)) {
+        res.status(403).send('Signature check failed');
+        return;
+      }
+    } catch (error) {
+      console.error('Error en metaWebhook:', error);
     }
     res.sendStatus(200);
     return;
@@ -1548,7 +1784,7 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
 export const chatWithAgent = onCall({
   maxInstances: 10,
   timeoutSeconds: 60,
-  secrets: ['OPENAI_API_KEY'],
+  secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'],
 }, async (request) => {
   console.log('[chatWithAgent] HANDLER INVOCADO — auth uid:', request.auth?.uid ?? 'NONE');
   try {
@@ -1576,15 +1812,21 @@ export const chatWithAgent = onCall({
     throw new HttpsError('permission-denied', 'No tenés acceso activo a este negocio.');
   }
 
-  const apiKey = process.env.OPENAI_API_KEY;
-  console.log('[chatWithAgent] apiKey present:', !!apiKey, '| length:', apiKey?.length ?? 0);
-  if (!apiKey) throw new HttpsError('failed-precondition', 'OPENAI_API_KEY no configurada');
+  const openaiKey = (process.env.OPENAI_API_KEY || '').trim();
+  const anthropicKey = (process.env.ANTHROPIC_API_KEY || '').trim();
+  console.log('[chatWithAgent] providers present:', { anthropic: Boolean(anthropicKey), openai: Boolean(openaiKey) });
+  if (!openaiKey && !anthropicKey) throw new HttpsError('failed-precondition', 'Falta configurar ANTHROPIC_API_KEY u OPENAI_API_KEY');
 
-  // Leer config del agente y features del tenant desde Firestore
-  const settingsDoc = await db.collection('settings').doc(tenantId).get();
+  // Leer config del agente y entitlements (S1: doble lectura priorizando tenant_entitlements)
+  const [settingsDoc, entitlementsDoc] = await Promise.all([
+    db.collection('settings').doc(tenantId).get(),
+    db.collection('tenant_entitlements').doc(tenantId).get().catch(() => null),
+  ]);
   const raw = settingsDoc.data() || {};
   const agentConfig = raw.aiAgentConfig || { knowledgeFiles: [], productFiles: [] };
-  const features = raw.features || {};
+  const features = (entitlementsDoc?.exists && entitlementsDoc.data()?.features)
+    ? entitlementsDoc.data()!.features
+    : (raw.features || {});
   const businessName = raw.tradeName || raw.companyName || 'el negocio';
 
   // Límite mensual de consultas según plan
@@ -1650,8 +1892,42 @@ MÓDULOS:
 - Agenda Inteligente: $20/mes — citas con recordatorios automáticos
 - Pack completo: máximo $197/mes`;
 
-  const systemPrompt = knowledgeContext
-    ? `Eres el asistente virtual oficial de ${businessName}.
+  const customSystemPrompt: string = typeof agentConfig.customSystemPrompt === 'string'
+    ? agentConfig.customSystemPrompt.trim()
+    : '';
+  const promptOverridesChat: string = typeof agentConfig.promptOverrides === 'string'
+    ? agentConfig.promptOverrides.trim()
+    : '';
+  const isStrictMode = agentConfig.strictMode === true;
+  const learnedGuidelines: string[] = Array.isArray(agentConfig.learnedGuidelines)
+    ? filterSafeLearnings(agentConfig.learnedGuidelines)
+    : [];
+
+  const transcriptHistory = messages
+    .slice(0, -1)
+    .map((m) => `${m.role === 'user' ? 'Cliente' : 'Asistente'}: ${m.content}`)
+    .join('\n');
+  const lastUserMessage = messages[messages.length - 1]?.content || '';
+  const todayStr = new Date().toISOString().slice(0, 10);
+
+  let systemPrompt: string;
+  let expectsJson = false;
+
+  if (customSystemPrompt) {
+    systemPrompt = `${promptOverridesChat ? `${promptOverridesChat}\n\n---\n\n` : ''}${customSystemPrompt}${promptOverridesChat ? `\n\n---\nRECORDATORIO DE REGLAS PRIORITARIAS:\n${promptOverridesChat}` : ''}`;
+  } else if (isStrictMode && knowledgeContext) {
+    // Fase 1: Simulador alineado con producción (usa el mismo buildStrictAgentPrompt + learnedGuidelines)
+    expectsJson = true;
+    systemPrompt = buildStrictAgentPrompt({
+      businessName,
+      clientNameContext: 'Cliente de prueba',
+      knowledgeContext,
+      history: transcriptHistory || '(inicio de conversación)',
+      today: todayStr,
+      learnedGuidelines,
+    });
+  } else if (knowledgeContext) {
+    systemPrompt = `Eres el asistente virtual oficial de ${businessName}.
 IDENTIDAD: Los documentos de entrenamiento definen quién eres, cómo te llamas y qué vendes. Síguelos al pie de la letra.
 NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
 
@@ -1676,8 +1952,9 @@ Cuando el cliente muestra interés real (pregunta precio de algo puntual, cómo 
 - Si no responde a la invitación, seguí la conversación con naturalidad y esperá otra señal antes de volver a proponerla.
 ${mediaContext}
 DOCUMENTOS DE ENTRENAMIENTO (máxima prioridad — definen tu identidad y conocimiento):
-${knowledgeContext}`
-    : `Eres Sofía, asesora de SmartFlow Hub OS. Eres consultora, no vendedora.
+${knowledgeContext}`;
+  } else {
+    systemPrompt = `Eres Sofía, asesora de SmartFlow Hub OS. Eres consultora, no vendedora.
 
 FILOSOFÍA: El cliente compra cuando entiende el valor. Tu trabajo es guiar con claridad, nunca empujar.
 
@@ -1695,36 +1972,33 @@ REGLAS:
 LINK DE PAGO: Solo cuando el cliente pide pagar: [PAGO:módulo:precio:USD]
 
 ${platformKnowledgeCRM}`;
-
-  let response: any;
-  try {
-    response = await axios.post(
-      'https://api.openai.com/v1/chat/completions',
-      {
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          ...messages,
-        ],
-        max_tokens: 500,
-        temperature: 0.7,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-      }
-    );
-  } catch (axiosErr: any) {
-    const status = axiosErr?.response?.status;
-    const errData = axiosErr?.response?.data;
-    console.error('[chatWithAgent] OpenAI error:', status, JSON.stringify(errData));
-    throw new HttpsError('failed-precondition', `OpenAI error ${status}: ${errData?.error?.message || axiosErr.message}`);
   }
 
-  const reply = response.data.choices?.[0]?.message?.content;
-  if (!reply) throw new HttpsError('failed-precondition', 'El modelo no retornó respuesta');
+  // Usar el MISMO motor global que producción (Claude Sonnet 5.5 con respaldo OpenAI)
+  const combinedUserTurn = expectsJson
+    ? lastUserMessage
+    : (transcriptHistory ? `HISTORIAL:\n${transcriptHistory}\n\nMENSAJE ACTUAL DEL CLIENTE:\n${lastUserMessage}` : lastUserMessage);
+
+  const effectiveSystemPrompt = expectsJson
+    ? systemPrompt
+    : `${systemPrompt}\n\nRESPONDE ÚNICAMENTE EN FORMATO JSON VÁLIDO: { "reply": "tu respuesta al cliente" }`;
+
+  const modelRes = await callAgentModel(
+    effectiveSystemPrompt,
+    combinedUserTurn,
+    {
+      ANTHROPIC_API_KEY: anthropicKey || undefined,
+      OPENAI_API_KEY: openaiKey || undefined,
+    }
+  );
+
+  if (!modelRes?.text) {
+    throw new HttpsError('failed-precondition', 'El modelo no retornó respuesta');
+  }
+
+  const parsedChat = parseAgentJsonReply(modelRes.text);
+  const reply = parsedChat.reply || modelRes.text.trim();
+  console.log(`[chatWithAgent] Modelo usado: ${modelRes.provider} | strictMode=${isStrictMode}`);
 
   // Incrementar contador de uso
   await usageRef.set(
@@ -2019,7 +2293,13 @@ export const sendWhatsappMessage = onCall({
       messagePayload.text = { body: text };
     }
 
-    console.log('[Diagnostic] Meta API Payload:', JSON.stringify(messagePayload));
+    console.log('[Diagnostic] Meta API Send:', JSON.stringify({
+      tenantId,
+      conversationId,
+      type: messagePayload.type,
+      hasMedia: Boolean(mediaUrl),
+      isTemplate: Boolean(templateName),
+    }));
 
     // Llamada POST nativa a facebook graph API v17.0+
     const metaResponse = await fetch(`https://graph.facebook.com/v17.0/${phoneNumberId}/messages`, {
@@ -2042,7 +2322,7 @@ export const sendWhatsappMessage = onCall({
       // Ver buildMetaErrorDetail (sendMessageAuth.ts) — P0 USADITOS
       // 2026-09-14: un campo undefined acá tiraba abajo toda la transacción.
       metaErrorDetail = buildMetaErrorDetail(metaResponse.status, bodyData.error);
-      console.error('[Diagnostic] Meta API Error:', JSON.stringify({ tenantId, phoneNumberId, to: messagePayload.to, ...metaErrorDetail, message: bodyData.error?.message }));
+      console.error('[Diagnostic] Meta API Error:', JSON.stringify({ tenantId, phoneNumberId, toLast4: String(messagePayload.to || '').slice(-4), ...metaErrorDetail, message: bodyData.error?.message }));
       throw new Error(bodyData.error?.message || 'Error en respuesta de Meta Graph API');
     }
 
@@ -2252,11 +2532,33 @@ export const completeWhatsappEmbeddedSignup = onCall({
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   };
 
-  if (existingSnapshot.empty) {
-    await db.collection('integrations').add(integrationData);
-  } else {
-    await existingSnapshot.docs[0].ref.set(integrationData, { merge: true });
-  }
+  // C11: Lock transaccional determinista por phoneNumberId para impedir altas
+  // concurrentes del mismo número en dos negocios distintos.
+  const phoneLockRef = db.collection('whatsapp_phone_locks').doc(String(phoneNumberId));
+  await db.runTransaction(async (tx) => {
+    const lockSnap = await tx.get(phoneLockRef);
+    if (lockSnap.exists) {
+      const lockData = lockSnap.data()!;
+      if (lockData.isActive === true && lockData.tenantId !== tenantId) {
+        throw new HttpsError(
+          'already-exists',
+          'Este número de WhatsApp ya está conectado a otro negocio en SmartFlow. Contactá a soporte antes de continuar.'
+        );
+      }
+    }
+    tx.set(phoneLockRef, {
+      phoneNumberId: String(phoneNumberId),
+      tenantId,
+      isActive: true,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+    if (existingSnapshot.empty) {
+      const newRef = db.collection('integrations').doc();
+      tx.set(newRef, integrationData);
+    } else {
+      tx.set(existingSnapshot.docs[0].ref, integrationData, { merge: true });
+    }
+  });
 
   return { success: true, displayPhoneNumber, verifiedName };
 });
@@ -2398,11 +2700,34 @@ export const saveManualWhatsAppConfig = onCall({
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   };
 
-  if (existingSnapshot.empty) {
-    await db.collection('integrations').add(integrationData);
-  } else {
-    await existingSnapshot.docs[0].ref.set(integrationData, { merge: true });
-  }
+  // C11: Lock transaccional determinista por phoneNumberId contra altas concurrentes.
+  const phoneLockRef = db.collection('whatsapp_phone_locks').doc(String(phoneNumberId));
+  await db.runTransaction(async (tx) => {
+    const lockSnap = await tx.get(phoneLockRef);
+    if (wantsActive && lockSnap.exists) {
+      const lockData = lockSnap.data()!;
+      if (lockData.isActive === true && lockData.tenantId !== tenantId) {
+        throw new HttpsError(
+          'already-exists',
+          'Este número de WhatsApp ya está conectado a otro negocio en SmartFlow. Contactá a soporte antes de continuar.'
+        );
+      }
+    }
+    if (wantsActive || (lockSnap.exists && lockSnap.data()?.tenantId === tenantId)) {
+      tx.set(phoneLockRef, {
+        phoneNumberId: String(phoneNumberId),
+        tenantId,
+        isActive: wantsActive,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    if (existingSnapshot.empty) {
+      const newRef = db.collection('integrations').doc();
+      tx.set(newRef, integrationData);
+    } else {
+      tx.set(existingSnapshot.docs[0].ref, integrationData, { merge: true });
+    }
+  });
 
   return { success: true, displayPhoneNumber, verifiedName };
 });
@@ -2422,6 +2747,17 @@ export const acceptTenantInvite = onCall({ maxInstances: 10 }, async (request) =
 
   if (!email) {
     throw new HttpsError('failed-precondition', 'El usuario no tiene un correo electrónico verificado');
+  }
+
+  // H4: Exigir correo verificado para aceptar invitaciones por email.
+  // Excepción controlada: cuentas técnicas internas de vendedores por PIN
+  // (`vendedor.*@{tenant}.usuarios.smartflow.internal`), creadas por Admin SDK.
+  const isVerifiedEmail = request.auth.token.email_verified === true;
+  if (!isVerifiedEmail && !isTechnicalVendorEmail(email)) {
+    throw new HttpsError(
+      'failed-precondition',
+      'Debés verificar tu correo electrónico antes de aceptar la invitación.'
+    );
   }
 
   console.log(`[Invites] Intentando vincular invitaciones para: ${email} (uid: ${uid})`);
@@ -2841,6 +3177,40 @@ export const setVendorPin = onCall({ maxInstances: 10 }, async (request) => {
     throw new HttpsError('permission-denied', 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
   }
 
+  // H10 — GUARD CRÍTICO DE OBJETIVO:
+  // Impide enganchar un PIN a cuentas SuperAdmin, a cuentas humanas reales
+  // (Google/correo) o a cuentas técnicas de otro negocio; y bloquea a un Admin
+  // intentando operar sobre un Owner.
+  let isTargetSuperAdmin = false;
+  let targetAuthEmail: string | null = null;
+  if (membership.userId) {
+    const [targetUserSnap, targetAuthUser] = await Promise.all([
+      db.collection('users').doc(membership.userId).get(),
+      admin.auth().getUser(membership.userId).catch(() => null),
+    ]);
+    isTargetSuperAdmin = targetUserSnap.exists && targetUserSnap.data()?.isSuperAdmin === true;
+    targetAuthEmail = targetAuthUser?.email ?? membership.email ?? null;
+  }
+  const targetSafety = checkVendorPinTargetSafety({
+    isSuperAdminCaller,
+    callerRole: callerMembershipData?.role ?? null,
+    targetRole: membership.role ?? null,
+    isTargetSuperAdmin,
+    targetUserId: membership.userId ?? null,
+    targetAuthEmail,
+    tenantId,
+    breakGlass: breakGlass === true,
+  });
+  if (!targetSafety.allowed) {
+    const safetyMsg =
+      targetSafety.reason === 'target-is-superadmin'
+        ? 'No está permitido generar un PIN sobre una cuenta SuperAdmin.'
+        : targetSafety.reason === 'admin-cannot-target-owner'
+          ? 'Un Admin no puede generar ni regenerar el PIN de un Owner.'
+          : 'Solo se puede generar PIN sobre cuentas de vendedor del mismo negocio (no sobre cuentas personales con correo/Google).';
+    throw new HttpsError('permission-denied', safetyMsg);
+  }
+
   // FIX URGENTE — estado muerto real: una membership 'active' SIN credencial
   // resoluble no podía generar PIN (el guard viejo exigía prepared/draft), y
   // la UI ya sabía que no tenía PIN. Ahora la transición la decide la máquina
@@ -3051,9 +3421,15 @@ export const getVendorAccessInfo = onCall({ maxInstances: 10 }, async (request) 
     callerMembership: callerMembershipSnap.exists && callerMembershipData
       ? { status: callerMembershipData.status, role: callerMembershipData.role }
       : null,
+    targetRole: membership.role ?? null,
   });
   if (!auth.allowed) {
-    throw new HttpsError('permission-denied', 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
+    throw new HttpsError(
+      'permission-denied',
+      auth.reason === 'admin-cannot-target-owner'
+        ? 'Un Admin no puede suspender ni reactivar a un Owner.'
+        : 'Solo un Owner/Admin activo de este negocio puede hacer esto.'
+    );
   }
 
   // Resuelve también las credenciales guardadas bajo un ID de membership
@@ -3613,9 +3989,15 @@ export const setMembershipActive = onCall({ maxInstances: 10 }, async (request) 
     callerMembership: callerMembershipSnap.exists && callerMembershipData
       ? { status: callerMembershipData.status, role: callerMembershipData.role }
       : null,
+    targetRole: membership.role ?? null,
   });
   if (!auth.allowed) {
-    throw new HttpsError('permission-denied', 'Solo un Owner/Admin activo de este negocio puede hacer esto.');
+    throw new HttpsError(
+      'permission-denied',
+      auth.reason === 'admin-cannot-target-owner'
+        ? 'Un Admin no puede suspender ni reactivar a un Owner.'
+        : 'Solo un Owner/Admin activo de este negocio puede hacer esto.'
+    );
   }
 
   // Evita quedarse sin forma de revertirlo: nadie puede desactivar su
@@ -5566,6 +5948,277 @@ export const checkSilentLeads = onSchedule({
   }
 
   console.log('[SilentLeads] Ejecución completada.');
+});
+
+/**
+ * CLOUD FUNCTION: nightlyAutoImproveBot
+ * Corre cada madrugada (03:00 hora Costa Rica) para los negocios con
+ * settings/{tenantId}.aiAgentConfig.autoImproveEnabled === true.
+ * Analiza las conversaciones reales de las últimas 24h y genera:
+ *  - learnedGuidelines seguras (solo tono/flujo/objeciones, nunca precios ni requisitos)
+ *  - reporte de preguntas sin respuesta en el documento + notificación al negocio
+ */
+export const nightlyAutoImproveBot = onSchedule({
+  schedule: 'every day 03:00',
+  timeZone: 'America/Costa_Rica',
+  secrets: ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY'],
+  memory: '512MiB',
+  timeoutSeconds: 300,
+}, async () => {
+  const sinceMs = Date.now() - 24 * 60 * 60 * 1000;
+  const dateKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' });
+
+  const settingsSnap = await db.collection('settings').get();
+  const enabledDocs = settingsSnap.docs.filter((d) => d.data()?.aiAgentConfig?.autoImproveEnabled === true);
+  console.log(`[AutoImprove] Tenants habilitados: ${enabledDocs.length}`);
+
+  for (const sDoc of enabledDocs) {
+    const tenantId = sDoc.id;
+    const settingsData = sDoc.data() || {};
+    const agentConfig = settingsData.aiAgentConfig || {};
+    const businessName = settingsData.tradeName || settingsData.companyName || tenantId;
+    const strictMode = agentConfig.strictMode === true;
+
+    try {
+      // Traemos conversaciones del tenant y filtramos últimas 24h en memoria
+      // (evita requerir índice compuesto nuevo en Firestore).
+      const convsSnap = await db.collection('conversations')
+        .where('tenantId', '==', tenantId)
+        .limit(120)
+        .get();
+
+      const recentConvs = convsSnap.docs
+        .map((d) => ({ id: d.id, data: d.data() }))
+        .filter(({ data }) => {
+          if (data.status === 'archived') return false;
+          const lm = data.lastMessageDate;
+          const tsMs = lm?.toMillis ? lm.toMillis() : (lm ? new Date(lm).getTime() : 0);
+          return tsMs >= sinceMs;
+        })
+        .sort((a, b) => {
+          const aMs = a.data.lastMessageDate?.toMillis ? a.data.lastMessageDate.toMillis() : 0;
+          const bMs = b.data.lastMessageDate?.toMillis ? b.data.lastMessageDate.toMillis() : 0;
+          return bMs - aMs;
+        })
+        .slice(0, 20);
+
+      if (recentConvs.length === 0) {
+        console.log(`[AutoImprove] ${tenantId}: sin conversaciones en las últimas 24h.`);
+        continue;
+      }
+
+      const transcripts: ConversationTranscript[] = [];
+      for (const conv of recentConvs) {
+        const msgsSnap = await db.collection('conversations').doc(conv.id)
+          .collection('messages')
+          .orderBy('timestamp', 'desc')
+          .limit(14)
+          .get();
+        const messages = msgsSnap.docs
+          .reverse()
+          .map((m) => {
+            const md = m.data();
+            return {
+              sender: (md.sender === 'advisor' ? 'advisor' : 'lead') as 'lead' | 'advisor',
+              text: String(md.text || '').trim().slice(0, 400),
+            };
+          })
+          .filter((m) => m.text.length > 0);
+        if (messages.length >= 2) {
+          transcripts.push({
+            conversationId: conv.id,
+            contactName: String(conv.data.contactName || 'Cliente'),
+            messages,
+          });
+        }
+      }
+
+      if (transcripts.length === 0) {
+        console.log(`[AutoImprove] ${tenantId}: sin chats con >= 2 mensajes en 24h.`);
+        continue;
+      }
+
+      const allFiles = [...(agentConfig.knowledgeFiles || []), ...(agentConfig.productFiles || [])];
+      const customPromptForAnalyzer = typeof agentConfig.customSystemPrompt === 'string'
+        ? agentConfig.customSystemPrompt.trim()
+        : '';
+      const knowledgeExcerpt = customPromptForAnalyzer
+        || allFiles
+          .filter((f: any) => f?.content)
+          .map((f: any) => `=== ${f.name} ===\n${f.content}`)
+          .join('\n\n');
+
+      const currentLearnings = filterSafeLearnings(
+        Array.isArray(agentConfig.learnedGuidelines) ? agentConfig.learnedGuidelines : []
+      );
+
+      const prompt = buildAutoImproveAnalyzerPrompt({
+        businessName,
+        strictMode,
+        knowledgeExcerpt,
+        currentLearnings,
+        transcripts,
+      });
+
+      const modelRes = await callAgentModel(
+        prompt,
+        'Analiza las conversaciones y devuelve el JSON solicitado.'
+      );
+      if (!modelRes) {
+        console.warn(`[AutoImprove] ${tenantId}: sin respuesta del modelo.`);
+        continue;
+      }
+
+      const result = parseAutoImproveResult(modelRes.text);
+      const mergedLearnings = mergeSafeLearnings(currentLearnings, result.learnings);
+      const nowIso = new Date().toISOString();
+
+      await db.collection('settings').doc(tenantId).update({
+        'aiAgentConfig.learnedGuidelines': mergedLearnings,
+        'aiAgentConfig.lastAutoImproveAt': nowIso,
+      });
+
+      await db.collection('settings').doc(tenantId)
+        .collection('auto_improve_runs').doc(dateKey)
+        .set({
+          dateKey,
+          conversationsAnalyzed: transcripts.length,
+          newLearnings: result.learnings,
+          activeLearningsCount: mergedLearnings.length,
+          unansweredQuestions: result.unansweredQuestions,
+          summary: result.summary,
+          provider: modelRes.provider,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+
+      if (result.unansweredQuestions.length > 0 || result.learnings.length > 0) {
+        const parts: string[] = [];
+        if (result.learnings.length > 0) {
+          parts.push(`Aprendió ${result.learnings.length} ajuste(s) de tono/flujo.`);
+        }
+        if (result.unansweredQuestions.length > 0) {
+          parts.push(`Preguntas sin respuesta en tu documento: ${result.unansweredQuestions.slice(0, 4).join(' | ')}`);
+        }
+        await db.collection('notifications').add({
+          tenantId,
+          type: 'ai_auto_improve',
+          title: 'Automejora nocturna del Agente IA',
+          body: parts.join(' '),
+          link: '/ai-agent',
+          read: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        }).catch((e: any) => console.warn('[AutoImprove] Error creando notificación:', e.message));
+      }
+
+      console.log(`[AutoImprove] ${tenantId}: ${transcripts.length} chats analizados, +${result.learnings.length} aprendizajes, ${result.unansweredQuestions.length} preguntas sin respuesta.`);
+    } catch (err: any) {
+      console.error(`[AutoImprove] Error en tenant ${tenantId}:`, err?.message || err);
+    }
+  }
+
+  console.log('[AutoImprove] Ejecución nocturna completada.');
+});
+
+/**
+ * CLOUD FUNCTION: onLeadStageUpdatedMetaCapi
+ * Cuando un asesor/admin mueve un lead a "Venta Realizada" en el CRM, envía
+ * automáticamente el evento `Purchase` a Meta Conversions API (si el negocio
+ * tiene settings/{tenantId}.metaCapi.enabled === true) para retroalimentar el
+ * algoritmo de Meta Ads y registrar trazabilidad completa.
+ */
+export const onLeadStageUpdatedMetaCapi = onDocumentUpdated('leads/{leadId}', async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after) return;
+
+  const prevStage = String(before.stage || '').toLowerCase();
+  const nextStage = String(after.stage || '').toLowerCase();
+  if (prevStage === nextStage) return;
+  if (!/venta\s*realizada|vendido|ganado/i.test(nextStage)) return;
+  if (after.capiPurchaseSentAt) return;
+
+  const tenantId = after.tenantId;
+  if (!tenantId) return;
+
+  const [settingsSnap, secretSnap] = await Promise.all([
+    db.collection('settings').doc(tenantId).get(),
+    db.collection('tenant_secrets').doc(tenantId).get().catch(() => null),
+  ]);
+  const settingsData = settingsSnap.data() || {};
+  const capiConfig: MetaCapiConfig | undefined = resolveMetaCapiConfig(
+    settingsData.metaCapi,
+    secretSnap?.exists ? secretSnap.data()?.metaCapiAccessToken : null
+  );
+  if (!capiConfig?.enabled || !capiConfig.datasetId || !capiConfig.accessToken) return;
+
+  const attr = after.adAttribution || {};
+  const currency = settingsData.commercial?.currency || 'CRC';
+  const capiRes = await sendMetaCapiEvent(capiConfig, {
+    eventName: 'Purchase',
+    leadId: event.params.leadId,
+    phone: after.phone,
+    ctwaClid: attr.ctwaClid || null,
+    adId: attr.sourceId || null,
+    adHeadline: attr.headline || null,
+    currency,
+    value: 1,
+  });
+
+  await db.collection('meta_capi_events').add({
+    tenantId,
+    leadId: event.params.leadId,
+    eventName: 'Purchase',
+    eventId: capiRes.eventId,
+    ok: capiRes.ok,
+    fbtraceId: capiRes.fbtraceId || null,
+    error: capiRes.error || null,
+    adId: attr.sourceId || null,
+    adHeadline: attr.headline || null,
+    hasCtwaClid: Boolean(attr.ctwaClid),
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  }).catch(() => {});
+
+  if (capiRes.ok) {
+    await event.data!.after.ref.update({ capiPurchaseSentAt: new Date().toISOString() }).catch(() => {});
+    console.log(`[Meta CAPI] Purchase enviado para lead ${event.params.leadId}`);
+  } else {
+    console.warn(`[Meta CAPI] Error enviando Purchase para ${event.params.leadId}:`, capiRes.error);
+  }
+});
+
+// S6: Entrada auditada de SuperAdmin a un negocio (impersonación con bitácora).
+export const enterTenant = onCall({ maxInstances: 10 }, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Usuario no autenticado');
+  }
+  const { tenantId } = (request.data || {}) as { tenantId?: string };
+  if (!tenantId || typeof tenantId !== 'string') {
+    throw new HttpsError('invalid-argument', 'Falta tenantId');
+  }
+
+  const callerUid = request.auth.uid;
+  const callerUserSnap = await db.collection('users').doc(callerUid).get();
+  const isSuperAdmin = callerUserSnap.exists && callerUserSnap.data()?.isSuperAdmin === true;
+  if (!isSuperAdmin) {
+    throw new HttpsError('permission-denied', 'Solo SuperAdmin puede ingresar a otro negocio.');
+  }
+
+  const tenantSnap = await db.collection('tenants').doc(tenantId).get();
+  if (!tenantSnap.exists) {
+    throw new HttpsError('not-found', 'El negocio no existe.');
+  }
+  const tenantName = String(tenantSnap.data()?.name || tenantId);
+
+  await db.collection('security_audit').add({
+    type: 'SUPERADMIN_ENTER_TENANT',
+    tenantId,
+    tenantName,
+    performedByUid: callerUid,
+    performedByEmail: request.auth.token.email ?? null,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+
+  return { ok: true, tenantId, tenantName };
 });
 
 // Prototipo QA "Live Video" (solo SuperAdmin; no toca tenants ni WhatsApp).
