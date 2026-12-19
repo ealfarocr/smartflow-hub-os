@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run --exclude '**/.claude/**' --exclude '**/functions/**' --exclude '**/firestore.rules.test.ts' --exclude '**/storage.rules.test.ts'",
+    "check:secrets": "node scripts/check_dist_secrets.mjs",
     "test:rules": "vitest run firestore.rules.test.ts",
     "test:storage-rules": "firebase emulators:exec --only firestore,storage --project smartflow-storage-rules-test \"npx vitest run storage.rules.test.ts\""
   },

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-18 — Fase 3 completa: Checklist de Activación, Observabilidad (`correlationId`), Limpieza Storage Live Video y Escáner de Secretos CI
+- **Dashboard:** `activationChecklist.ts` (+2 tests) y tarjeta progresiva en `DashboardPageView.tsx` (se oculta automáticamente al 100 %).
+- **Observabilidad Backend:** `functions/src/observability.ts` (+2 tests) con `createCorrelationId`, `redactLogPayload` y `logStructured` conectados a `whatsappWebhook` y `metaWebhook`.
+- **Limpieza automática Storage:** `functions/src/domains/storageCleanup.ts` (`cleanupOrphanLiveVideos`, diario 04:00 CR) elimina archivos >24 h en `chat-live-video/`.
+- **CI / Seguridad Build:** `scripts/check_dist_secrets.mjs` + `npm run check:secrets` integrados en `.github/workflows/ci.yml`.
+- **Validación y despliegue:** 383/383 front + 259/259 functions + `check:secrets` PASS; desplegados `hosting:app`, `cleanupOrphanLiveVideos`, `whatsappWebhook` y `metaWebhook`.
+
 ## 2026-12-18 — Fase 2 completa: Agente IA Versionado, UX de 5 Pilares, Plantillas de Industria y Modularización Backend
 - **Agente IA 2.0:** `agentVersioning.ts` (+3 tests) + pestaña `VERSIONES` en `AIAgentView.tsx` (hasta 10 snapshots inmutables, rollback en 1 clic y revisión/retiro de `learnedGuidelines`).
 - **UX de 5 Pilares:** `groupNavigationByPillar` en `navigationAccess.ts` y sidebar compacto en `MainLayout.tsx` (Inicio, Atender, Vender, Mi Agente IA, Resultados, Ajustes); 4 chips de estado separados en `DashboardPageView.tsx`.

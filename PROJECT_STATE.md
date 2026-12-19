@@ -1,5 +1,17 @@
 # Estado del proyecto — SmartFlow Hub OS
 
+## ✅ Fase 3 completada y desplegada: Checklist de Activación, Observabilidad Estructurada, Limpieza Storage Live Video y Escáner de Secretos CI (2026-12-18)
+
+- **Checklist de Activación Progresivo (`activationChecklist.ts` + `DashboardPageView.tsx`):**
+  - Mide el progreso real del negocio en 5 pasos (Datos, WhatsApp, Agente IA, Equipo, Primer prospecto) y desaparece automáticamente al llegar al 100 %.
+- **Observabilidad y `correlationId` (`functions/src/observability.ts`):**
+  - Logger JSON estructurado compatible con Cloud Logging con redacción automática de PII/secretos (`redactLogPayload`) y `correlationId` en `whatsappWebhook` y `metaWebhook`.
+- **Higiene de Storage (`functions/src/domains/storageCleanup.ts`):**
+  - Nueva función programada diaria `cleanupOrphanLiveVideos` (04:00 CR) que elimina chunks/archivos huérfanos en `chat-live-video/` con más de 24 h.
+- **Seguridad en Build/CI (`scripts/check_dist_secrets.mjs` + `.github/workflows/ci.yml`):**
+  - Escáner `npm run check:secrets` que valida 0 claves/tokens privados en `dist/` antes de desplegar.
+- **Validación y despliegue:** Frontend **383/383**, Functions **259/259**, `check:secrets` OK (0 hallazgos), builds OK. Desplegados `hosting:app`, `cleanupOrphanLiveVideos`, `whatsappWebhook` y `metaWebhook`.
+
 ## ✅ Fase 2 completada y desplegada: Agente IA Versionado, UX de 5 Pilares, Plantillas de Industria y Modularización Backend (2026-12-18)
 
 - **Agente IA 2.0 (`AIAgentView.tsx` + `agentVersioning.ts`):**

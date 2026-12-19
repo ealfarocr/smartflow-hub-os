@@ -36,7 +36,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.chatLiveVideo = exports.liveVideoQa = exports.enterTenant = exports.onLeadStageUpdatedMetaCapi = exports.nightlyAutoImproveBot = exports.checkSilentLeads = exports.checkWindowExpiry = exports.capturePaymentRequestPaypalOrder = exports.createPaymentRequestPaypalOrder = exports.verifyPaypalOrder = exports.generateSocialMediaContent = exports.checkSubscriptionRenewals = exports.sendOnboardingFollowups = exports.onTenantCreatedAutomation = exports.processOutboundEmail = exports.inboundEmailV2 = exports.getWhatsappNumbers = exports.sendMetaMessage = exports.claimConversation = exports.tickPresence = exports.setOperationalStatus = exports.setMembershipActive = exports.revokeDevice = exports.renameDevice = exports.registerDevice = exports.verifyDeviceSession = exports.loginWithDevice = exports.loginWithPin = exports.getTenantAccessOverview = exports.getVendorAccessInfo = exports.setVendorPin = exports.acceptTenantInvite = exports.saveManualWhatsAppConfig = exports.completeWhatsappEmbeddedSignup = exports.sendWhatsappMessage = exports.generateMarketingImage = exports.chatWithAgent = exports.metaWebhook = exports.whatsappWebhook = void 0;
+exports.chatLiveVideo = exports.liveVideoQa = exports.cleanupOrphanLiveVideos = exports.enterTenant = exports.onLeadStageUpdatedMetaCapi = exports.nightlyAutoImproveBot = exports.checkSilentLeads = exports.checkWindowExpiry = exports.capturePaymentRequestPaypalOrder = exports.createPaymentRequestPaypalOrder = exports.verifyPaypalOrder = exports.generateSocialMediaContent = exports.checkSubscriptionRenewals = exports.sendOnboardingFollowups = exports.onTenantCreatedAutomation = exports.processOutboundEmail = exports.inboundEmailV2 = exports.getWhatsappNumbers = exports.sendMetaMessage = exports.claimConversation = exports.tickPresence = exports.setOperationalStatus = exports.setMembershipActive = exports.revokeDevice = exports.renameDevice = exports.registerDevice = exports.verifyDeviceSession = exports.loginWithDevice = exports.loginWithPin = exports.getTenantAccessOverview = exports.getVendorAccessInfo = exports.setVendorPin = exports.acceptTenantInvite = exports.saveManualWhatsAppConfig = exports.completeWhatsappEmbeddedSignup = exports.sendWhatsappMessage = exports.generateMarketingImage = exports.chatWithAgent = exports.metaWebhook = exports.whatsappWebhook = void 0;
 const functions = __importStar(require("firebase-functions"));
 const admin = __importStar(require("firebase-admin"));
 const crypto = __importStar(require("crypto"));
@@ -63,6 +63,7 @@ const metaCapi_1 = require("./metaCapi");
 const aiAutoImprove_1 = require("./aiAutoImprove");
 const aiModel_1 = require("./aiModel");
 const vendorPinAuth_1 = require("./vendorPinAuth");
+const observability_1 = require("./observability");
 const messageStatusUpdate_1 = require("./messageStatusUpdate");
 const autoAssign_1 = require("./autoAssign");
 const tenantAdminAuth_1 = require("./tenantAdminAuth");
@@ -1009,6 +1010,7 @@ exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHR
     }
     // 2. Recepción de Mensajes (POST)
     if (req.method === 'POST') {
+        const correlationId = (0, observability_1.createCorrelationId)('wa');
         const body = req.body;
         const signature = req.headers['x-hub-signature-256'];
         const rawBody = req.rawBody;
@@ -1409,7 +1411,12 @@ exports.whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHR
                             console.log('Documento duplicado omitido (detectado dentro de la transacción):', wamid);
                             continue;
                         }
-                        console.log(`Mensaje procesado para tenant ${tenantId}. Conv: ${conversationId}`);
+                        (0, observability_1.logStructured)('INFO', 'wa_webhook_message_processed', {
+                            correlationId,
+                            tenantId,
+                            conversationId,
+                            wamid,
+                        });
                         // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
                         if (integrationData.isAiAutomated) {
                             await triggerAiAutopilot(tenantId, conversationId, text, 'whatsapp', {
@@ -1502,6 +1509,7 @@ exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC
     }
     // 2. Recepción de Eventos (POST)
     if (req.method === 'POST') {
+        const correlationId = (0, observability_1.createCorrelationId)('meta');
         const body = req.body;
         const object = body?.object; // 'instagram' o 'page'
         const metaSignature = req.headers['x-hub-signature-256'];
@@ -1704,7 +1712,10 @@ exports.metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTHROPIC
             }
         }
         catch (error) {
-            console.error('Error en metaWebhook:', error);
+            (0, observability_1.logStructured)('ERROR', 'meta_webhook_error', {
+                correlationId,
+                error: error?.message || String(error),
+            });
         }
         res.sendStatus(200);
         return;
@@ -5474,13 +5485,15 @@ exports.checkSilentLeads = (0, scheduler_1.onSchedule)({
     }
     console.log('[SilentLeads] Ejecución completada.');
 });
-// Dominios modularizados (Fase 2 — re-exports preservando nombres exactos en Firebase)
+// Dominios modularizados (Fase 2 & Fase 3 — re-exports preservando nombres exactos en Firebase)
 var autoImproveScheduler_1 = require("./domains/autoImproveScheduler");
 Object.defineProperty(exports, "nightlyAutoImproveBot", { enumerable: true, get: function () { return autoImproveScheduler_1.nightlyAutoImproveBot; } });
 var metaCapiTrigger_1 = require("./domains/metaCapiTrigger");
 Object.defineProperty(exports, "onLeadStageUpdatedMetaCapi", { enumerable: true, get: function () { return metaCapiTrigger_1.onLeadStageUpdatedMetaCapi; } });
 var superAdminAudit_1 = require("./domains/superAdminAudit");
 Object.defineProperty(exports, "enterTenant", { enumerable: true, get: function () { return superAdminAudit_1.enterTenant; } });
+var storageCleanup_1 = require("./domains/storageCleanup");
+Object.defineProperty(exports, "cleanupOrphanLiveVideos", { enumerable: true, get: function () { return storageCleanup_1.cleanupOrphanLiveVideos; } });
 // Prototipo QA "Live Video" (solo SuperAdmin; no toca tenants ni WhatsApp).
 var liveVideoQa_1 = require("./liveVideoQa");
 Object.defineProperty(exports, "liveVideoQa", { enumerable: true, get: function () { return liveVideoQa_1.liveVideoQa; } });

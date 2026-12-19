@@ -27,6 +27,7 @@ import { sendMetaCapiEvent, resolveMetaCapiConfig, MetaCapiConfig } from './meta
 import { filterSafeLearnings } from './aiAutoImprove';
 import { callAgentModel, parseAgentJsonReply } from './aiModel';
 import { checkVendorPinAuth, buildBreakGlassAuditEvent, checkPinLoginAllowed, checkVendorPinTargetSafety, isTechnicalVendorEmail } from './vendorPinAuth';
+import { createCorrelationId, logStructured } from './observability';
 import { shouldApplyStatusUpdate, buildWebhookMetaError } from './messageStatusUpdate';
 import { assignConversationAdvisor as assignConversationAdvisorImpl, ensureConversationAdvisor } from './autoAssign';
 import { checkTenantAdminAuth } from './tenantAdminAuth';
@@ -1025,6 +1026,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
 
   // 2. Recepción de Mensajes (POST)
   if (req.method === 'POST') {
+    const correlationId = createCorrelationId('wa');
     const body = req.body;
     const signature = req.headers['x-hub-signature-256'] as string;
     const rawBody = (req as any).rawBody;
@@ -1443,7 +1445,12 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
             continue;
           }
 
-          console.log(`Mensaje procesado para tenant ${tenantId}. Conv: ${conversationId}`);
+          logStructured('INFO', 'wa_webhook_message_processed', {
+            correlationId,
+            tenantId,
+            conversationId,
+            wamid,
+          });
 
           // G. TRIGGER AI AUTOPILOT SI ESTÁ HABILITADO
           if (integrationData.isAiAutomated) {
@@ -1544,6 +1551,7 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
 
   // 2. Recepción de Eventos (POST)
   if (req.method === 'POST') {
+    const correlationId = createCorrelationId('meta');
     const body = req.body;
     const object = body?.object; // 'instagram' o 'page'
     const metaSignature = req.headers['x-hub-signature-256'] as string;
@@ -1762,8 +1770,11 @@ export const metaWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', 'ANTH
         res.status(403).send('Signature check failed');
         return;
       }
-    } catch (error) {
-      console.error('Error en metaWebhook:', error);
+    } catch (error: any) {
+      logStructured('ERROR', 'meta_webhook_error', {
+        correlationId,
+        error: error?.message || String(error),
+      });
     }
     res.sendStatus(200);
     return;
@@ -5944,10 +5955,11 @@ export const checkSilentLeads = onSchedule({
   console.log('[SilentLeads] Ejecución completada.');
 });
 
-// Dominios modularizados (Fase 2 — re-exports preservando nombres exactos en Firebase)
+// Dominios modularizados (Fase 2 & Fase 3 — re-exports preservando nombres exactos en Firebase)
 export { nightlyAutoImproveBot } from './domains/autoImproveScheduler';
 export { onLeadStageUpdatedMetaCapi } from './domains/metaCapiTrigger';
 export { enterTenant } from './domains/superAdminAudit';
+export { cleanupOrphanLiveVideos } from './domains/storageCleanup';
 
 // Prototipo QA "Live Video" (solo SuperAdmin; no toca tenants ni WhatsApp).
 export { liveVideoQa } from './liveVideoQa';

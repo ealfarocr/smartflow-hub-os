@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { SmartFlowScoreService, ScoreBreakdown } from '@/services/SmartFlowScoreService';
+import { buildActivationChecklist } from './activationChecklist';
 
 const PERIODS: { key: PeriodKey; label: string }[] = [
   { key: 'today',      label: 'Hoy' },
@@ -35,7 +36,7 @@ export const DashboardPageView = () => {
   const { quotes, subscribe: subQuotes, isLoading: quotesLoading } = useQuoteStore();
   const { items: agendaItems, subscribe: subAgenda } = useAgendaStore();
   const { conversations, subscribeInbox } = useConversationStore();
-  const { features, subscribe: subSettings } = useSettingsStore();
+  const { features, company, aiAgentConfig, subscribe: subSettings } = useSettingsStore();
   const { teamMembers, subscribe: subUsers } = useUserStore();
 
   const [period, setPeriod] = useState<PeriodKey>('30d');
@@ -54,6 +55,14 @@ export const DashboardPageView = () => {
   }, [tenantId]);
 
   const m = useDashboardMetrics(leads, quotes, agendaItems, conversations, period, features || {}, teamMembers.length || 1);
+  const checklist = buildActivationChecklist({
+    company,
+    features,
+    aiAgentConfig,
+    teamCount: teamMembers.length,
+    conversationsCount: conversations.length,
+    leadsCount: leads.length,
+  });
 
   const [score, setScore] = useState<ScoreBreakdown>(() => SmartFlowScoreService.calculateScore([], []));
   useEffect(() => {
@@ -119,6 +128,44 @@ export const DashboardPageView = () => {
           </span>
         </div>
       </div>
+
+      {/* Checklist de activación progresivo (solo visible hasta completar el 100%) */}
+      {!checklist.isComplete && (
+        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm p-5 space-y-3 border border-blue-100 dark:border-slate-700">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-black text-slate-900 dark:text-white">
+                Checklist de Activación · {checklist.completedCount}/{checklist.totalCount} completados ({checklist.percent}%)
+              </p>
+              <p className="text-[11px] text-slate-400">Completa estos pasos para operar al 100% en SmartFlow.</p>
+            </div>
+            <div className="w-28 h-2 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden shrink-0">
+              <div className="h-full bg-[#1877F2] rounded-full transition-all duration-500" style={{ width: `${checklist.percent}%` }} />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            {checklist.steps.map((step) => (
+              <button
+                key={step.id}
+                onClick={() => navigate(step.href)}
+                className={`text-left p-3 rounded-xl border transition-all ${
+                  step.status === 'complete'
+                    ? 'bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-200/60 dark:border-emerald-800/40'
+                    : 'bg-slate-50 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-700 hover:border-[#1877F2]'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 mb-1">
+                  <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${step.status === 'complete' ? 'text-emerald-500' : 'text-slate-300'}`} />
+                  <span className={`text-[11px] font-bold truncate ${step.status === 'complete' ? 'text-emerald-700 dark:text-emerald-300 line-through' : 'text-slate-800 dark:text-slate-100'}`}>
+                    {step.title}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400 line-clamp-2">{step.description}</p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

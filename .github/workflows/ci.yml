@@ -39,3 +39,13 @@ jobs:
       - name: Unit tests (functions)
         working-directory: functions
         run: npm test
+
+      - name: Build functions
+        working-directory: functions
+        run: npm run build
+
+      - name: Build frontend & scan dist for secrets
+        if: env.VITE_FIREBASE_API_KEY != ''
+        run: |
+          npm run build
+          npm run check:secrets
