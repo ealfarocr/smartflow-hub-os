@@ -34,6 +34,13 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Unit tests (frontend)
+        env:
+          VITE_FIREBASE_API_KEY: dummy-ci-api-key
+          VITE_FIREBASE_AUTH_DOMAIN: smartflow-ci.firebaseapp.com
+          VITE_FIREBASE_PROJECT_ID: smartflow-ci
+          VITE_FIREBASE_STORAGE_BUCKET: smartflow-ci.appspot.com
+          VITE_FIREBASE_MESSAGING_SENDER_ID: "1234567890"
+          VITE_FIREBASE_APP_ID: "1:1234567890:web:abcdef123456"
         run: npm test
 
       - name: Unit tests (functions)

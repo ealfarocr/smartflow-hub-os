@@ -1,4 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// MainLayout importa módulos que referencian @/lib/firebase; en CI no existe .env,
+// así que mockeamos firebase para que estos tests puros de navegación nunca requieran API key.
+vi.mock('@/lib/firebase', () => ({
+  auth: {},
+  db: {},
+  storage: {},
+  functions: {},
+  app: {},
+}));
+vi.mock('firebase/functions', () => ({
+  getFunctions: () => ({}),
+  httpsCallable: () => vi.fn(),
+}));
+
 import { filterNavigation, type NavItemLike } from './navigationAccess';
 import { allNavItems } from './MainLayout';
 import { getEffectiveTools } from '@/utils/permissions';
