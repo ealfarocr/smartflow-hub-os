@@ -1,5 +1,116 @@
 # Estado del proyecto — SmartFlow Hub OS
 
+## ✅ Fase 1 completada y desplegada: Seguridad P0/P1 (E0, H10, H4, H11, H12, C6, C11, S1, S5–S7, SEC-02), Agente Unificado y Métricas Q1/Q2 (2026-12-18, commit `db2c503`)
+
+- **Seguridad P0/P1 cerrada en código y producción:**
+  - **H10 (`setVendorPin` + `vendorPinAuth.ts`):** cerrado en código — prohibido emitir/enganchar PIN sobre cuentas SuperAdmin (siempre), sobre cuentas humanas reales (solo cuentas técnicas `.usuarios.smartflow.internal` del mismo negocio o nuevas) y bloqueado que un `Admin` actúe sobre un `Owner`.
+  - **E0 + S1 + S5 + H11 + `Solo lectura` + `superadmin_marketing_history` (`firestore.rules` y `storage.rules`):** desplegados en producción tras pasar **138/138** (Firestore) y **40/40** (Storage) en emuladores. `tenant_entitlements` (solo Admin SDK), `tenants`/`settings` bloquean edición cliente de `plan/status/features/whatsappQuota`, `messages` append-only para asesores, `tenant_secrets` y `whatsapp_phone_locks` cerrados al cliente.
+  - **H4 (`acceptTenantInvite`):** exige `email_verified === true` (salvo cuentas técnicas internas de PIN).
+  - **H12 (`setMembershipActive`):** `Admin` ya no puede suspender ni reactivar a un `Owner`.
+  - **C6 y S7 (`whatsappWebhook` / `metaWebhook`):** firma HMAC obligatoria antes de responder `200` incluso en eventos desconocidos; iteración completa de lotes (`entry[]`/`changes[]`/`messages[]`/`statuses[]`/`messaging[]`).
+  - **C11 (`completeWhatsappEmbeddedSignup` / `saveManualWhatsAppConfig`):** lock transaccional determinista en `whatsapp_phone_locks/{phoneNumberId}`.
+  - **S6 (`enterTenant`):** callable auditada en `security_audit` integrada en `TenantEntryView`.
+  - **SEC-02 (`sendWhatsappMessage`):** teléfonos y textos redactados en Cloud Logging.
+  - **H11 (`metaCapi.ts`):** resolución de token priorizando `tenant_secrets/{tenantId}.metaCapiAccessToken` con fallback temporal legacy.
+- **Producto y calidad:**
+  - **`chatWithAgent` unificado** con el motor de producción (`callAgentModel` Claude Sonnet 5.5 + respaldo OpenAI, `strictMode`, `customSystemPrompt`, `promptOverrides`, `learnedGuidelines` y doble lectura de `tenant_entitlements`).
+  - **Q1 (`SmartFlowScoreService`) y Q2 (`QualityAuditorView`):** eliminado `paymentScore = 85` hardcodeado; estado honesto `SIN DATOS` cuando no hay leads/conversaciones.
+  - **Integrado y desplegado:** `nightlyAutoImproveBot`, `onLeadStageUpdatedMetaCapi`, `parseAgentJsonReply`, lock anti-duplicados del bot, badges CAPI en CRM y filtro de precalificados.
+  - **CI/Tests:** `vitest.config.ts` excluye `.claude/**`; `.github/workflows/ci.yml` creado. **810/810 pruebas en verde** (375 front + 257 functions + 138 Firestore rules + 40 Storage rules).
+- **Pendientes manuales externos (requieren acción del propietario en Meta):**
+  1. Presentar ticket crítico a soporte de Meta por USADITOS ORIGINAL (`141008` / WABA `ONBOARDING`).
+  2. Rotar `WHATSAPP_APP_SECRET` en Meta Developer Portal y migrar secretos de env vars a Secret Manager.
+- **Siguiente fase:** Fase 2 (UX 5 pilares, Onboarding Wizard A–F, versionado del Agente IA y modularización de `functions/src/index.ts`).
+
+## 🔴 P0 SEGURIDAD H10: generación de PIN bloqueada en producción (2026-12-01, Loop 08A)
+
+**Único cambio en producción:** se quitó `allUsers` de `roles/run.invoker` en el servicio Cloud Run `setvendorpin` (us-central1), 2026-12-01 17:15Z. Etag antes `BwZa8ktoX9s=`, después `BwZhla39hAg=`. Sin deploy, sin código, sin datos, sin otras funciones (las 35 funciones y las políticas de los otros 32 servicios quedaron idénticas).
+- **Efecto:** nadie puede generar ni regenerar PIN, tampoco SuperAdmin (rescate incluido). Siguen funcionando PIN ya emitidos, equipos reconocidos, invitaciones por correo y WhatsApp. 14 miembros `prepared` (7 USADITOS ORIGINAL, 7 CR) esperan PIN.
+- **No revertir ni recrear la función sin leer** `.claude/worktrees/e0/ops/h10/SMARTFLOW_H10_EMERGENCY_CONTAINMENT_REPORT.md` (reversión y riesgos). Crear o recrear `setVendorPin` la vuelve pública. Comprobar tras cualquier deploy de funciones: `gcloud run services get-iam-policy setvendorpin --region=us-central1` debe salir sin `allUsers`.
+- **Abierto:** H10 sin corrección de código (solo contenido); H1, H2, H3, H4, H11, H12 en producción; secreto global de Meta expuesto sin rotar. E0 (reglas) preparado y probado en local en `.claude/worktrees/e0` (rama `security/e0-containment`), sin commit ni deploy.
+- **Fuente:** Claude Code (Sonnet 5.5), Loops 06 a 08A del 2026-11-30 y 2026-12-01.
+
+## 🔴 P0 USADITOS ORIGINAL: outbound WhatsApp bloqueado, escalamiento a Meta pendiente (2026-11-30, checkpoint `SFH-USADITOS-WABA-RECOVERY-01`)
+
+**Fuente:** Claude Code (Sonnet 5.5), loops del 2026-11-30. Consultas de solo lectura (Graph API v25.0, Cloud Logging, Firestore) y evidencia visual del propietario. Última revalidación por API: 12:54 CR. Rama `main` en f22a871.
+
+### Estado operativo
+| Clave | Valor |
+|---|---|
+| DIAGNOSTIC_LOOP | COMPLETE |
+| RECOVERY_LOOP | OPEN |
+| ROOT_CAUSE_BLOCKER | META_WABA_NOT_ACTIVE |
+| UNDERLYING_CAUSE | UNKNOWN |
+| META_SUPPORT_REQUIRED | YES |
+| META_SUPPORT_TICKET | PENDING_SUBMISSION |
+| OWNER_ACTION_REQUIRED | YES |
+| OUTBOUND_STATUS | BLOCKED |
+| USADITOS_CR | DO_NOT_TOUCH |
+
+### Identificadores
+Tenant `t-1788554584458` · +506 7229 2718 · Phone Number ID `1354454937743475` · WABA / Messaging Account `1659672582339181` · Portafolio `484626874413322` · App `26569977219364152` · Partner SmartFlow Hub `227161466303794` · System user `Usaditosapi` (`122094695235478614`) · Integración `C1lnMixK9riUA7HlQzPT` (creada 2026-09-09).
+
+### Verificado por API, logs y Firestore (DATA FACT)
+- WABA `status: ONBOARDING`; `account_review_status: APPROVED`; `health_status: BLOCKED`.
+- **141008** ("The WABA status is not active.") presente; consta desde 2026-09-14. Negocio `LIMITED` 141010; app `AVAILABLE`.
+- **Inbound PASS** (11:17:48 CR). **Outbound FAIL**: 11 envíos fallidos y 0 exitosos registrados en el CRM para este tenant.
+- Hoy 11:18:35 y 11:18:48 CR: HTTP 500, `OAuthException` code 1, subcode null; fbtrace `ACKLK1-bilLINRRsOZEI1Mx` y `AisIosU5LWMcp3jJrQ2yty4`; mensajes `x3ydWgbx8TKSnh9rqvES` y `adbS1BsJnnUFE41gUcBN`. Sin intentos posteriores en logs hasta las 12:54.
+- **Token válido** (SYSTEM_USER, sin vencimiento, `whatsapp_business_management` y `whatsapp_business_messaging`). App suscrita a la WABA. `Usaditosapi` con `MANAGE` sobre la WABA.
+- Número `CONNECTED`, `CLOUD_API`, `LIVE`, `TIER_250`; `code_verification_status: EXPIRED` (CR igual; no distingue).
+- **Verificación empresarial pendiente** (`not_verified`). No está demostrado que sea requisito de activación.
+- **USADITOS ORIGINAL es `CLIENT_OWNED`; USADITOS CR (WABA `2093517247974916`) es `SELF`** (propia de SmartFlow). CR `ACTIVE`/`AVAILABLE` a las 11:48; su éxito no valida la ruta de acceso como socio del original.
+- Sin evidencia de error de pago 131042 en los envíos; 141006 no aparece en `health_status`.
+
+### Evidencia visual del propietario (no verificable por API)
+- **Messaging Account `1659672582339181` APPROVED**, propiedad de Usaditos, USD, una persona con acceso total, 1 WhatsApp account vinculada (el número, `CONNECTED`).
+- **Mastercard terminada en 3751 registrada** (vence 09/2027, predeterminada, saldo USD 0.00).
+- **SmartFlow Hub con acceso total a la Messaging Account** como socio.
+- **Inconsistencia bidireccional:** la WhatsApp account del mismo número muestra 0 Messaging accounts vinculadas y "Add a Messaging account". WhatsApp Manager mostró además "Falta un método de pago válido".
+
+### Reportado en el checkpoint, no verificado por Claude
+- Dominio `usaditoscr.com` no verificado. Sin relación causal demostrada.
+
+### Pendiente de confirmar
+- Acceso efectivo (socio y system user) sobre la **WhatsApp Account**: su ID no se expone por API en la fase actual del modelo de Meta.
+- **Validez operativa del método de pago** (`primary_funding_id` denegado, error 10; no consta cobro).
+- Causa de que la WABA siga sin activarse. Hipótesis sin confirmar: sincronización administrativa, transición incompleta del modelo de cuentas, asociación interna incompleta, restricción empresarial, representación en la interfaz. El 141008 es anterior al despliegue del nuevo modelo (desde 2026-09-23).
+
+### Backlog de seguridad (independiente; NO corregir durante este incidente)
+- **SEC-01 — asignación cruzada de activos entre tenants.** EXPECTED: el system user de cada tenant solo accede a su WABA. ACTUAL: `Usaditosapi` (original) figura con `MANAGE` sobre la WABA de USADITOS CR. IMPACT: probable capacidad de administrar la WABA de contingencia (no probado, para no mezclar tokens). RECOMMENDATION: loop propio de aislamiento de activos y permisos; retirar solo con autorización.
+- **SEC-02 — datos personales en Cloud Logging.** EXPECTED: logs sin teléfonos ni contenido. ACTUAL: `sendWhatsappMessage` registra el payload completo (teléfono y texto, `functions/src/index.ts:2229`) y el teléfono en el error (`:2252`). IMPACT: datos personales visibles a quien lea los logs. RECOMMENDATION: loop propio de redacción conservando capacidad de diagnóstico.
+
+### Decisiones vigentes
+Sin cambios en código, producción, tokens, permisos, tarjetas ni vínculos; no crear cuentas ni reemplazar asociaciones; no usar Link/Unlink; no registrar el número ni cambiar PIN; no enviar mensajes; no intervenir USADITOS CR; no repetir auditorías sin evidencia nueva.
+
+### Próximo paso exacto
+1. El propietario presenta (o actualiza, si ya existe) el ticket en https://business.facebook.com/direct-support/, portafolio SmartFlow Hub, tipo "New Account Model on WhatsApp Business Platform", severidad Critical. Alternativa: https://developers.facebook.com/support/. Incluir IDs, estado, ambos fbtrace_id, la inconsistencia (capturas sin datos de otros clientes) y pedir: motivo de ONBOARDING, reconciliar el vínculo sin reemplazar/eliminar/migrar, confirmar Messaging account y pago operativo, confirmar accesos de socio y system user, si la verificación empresarial es requisito, y activar la cuenta existente.
+2. Anotar aquí el número de caso.
+3. Con respuesta de Meta: revalidar en lectura (`ACTIVE`, `AVAILABLE`, sin 141008, número `CONNECTED`, token válido) y, solo con autorización, una prueba física desde un número propio.
+
+### Despliegue, pruebas y archivos
+Sin deploy, sin cambios de código y sin prueba física de envío. Modificados en este checkpoint: `PROJECT_STATE.md` y `CHANGELOG.md` (sin commit).
+
+## 🧭 Hub Next Fase 0: auditoría de solo lectura entregada (2026-11-21)
+- Informe: `docs/AUDITORIA_FASE0_HUB_NEXT.md` (sin commitear). Rama `main` en 91c2a4e; no se modificó código, reglas ni producción. Tests: front 603/603, functions 230/230 (árbol con cambios ajenos sin commitear); reglas/Storage con emulador NO ejecutados.
+- DATA FACT (código): S1 `plan/features/status/whatsappQuota` escribibles por Owner/Admin del negocio (`tenants` y `settings`) y confiados por el servidor; S2 `public_payment_links` con `read: true` (enumerable); S3 `generateMarketingImage`/`generateSocialMediaContent` sin cuota ni rol; S4 tokens de integración y `aiAgentConfig.apiKey` legibles desde el cliente; S5 mensajes editables por el asesor asignado; S6 impersonación sin bitácora; S7 webhooks procesan solo el primer evento del lote (verificar con documentación vigente de Meta). Q1/Q2: SmartFlow Score con pagos fijos en 85 y Auditor IA marcando "Bajo Desempeño" sin datos.
+- NO verificado: datos reales de Firestore, enforcement server-side de tenant `suspended`, tráfico real de Meta. `superadmin_marketing_history` se usa desde el cliente pero no tiene regla (INFERENCE: falla).
+- Paso 1 HECHO en rama `security/hub-next-step1` (commit 40ba91a, worktree `.claude/worktrees/step1`, NO mergeada, NO desplegada): S2 `list` cerrado en `public_payment_links`; S3 endpoints de marketing solo SuperAdmin; S4 parcial (input `apiKey` retirado). Reglas 62/62 en emulador, functions 208/208, front 581/581.
+- **DESPLEGADO (2026-11-21 ~15:05 UTC, autorizado por el usuario, desde worktree en 40ba91a):** `firestore:rules` (release updateTime 2026-11-21T15:04:36Z; la CLI informó "ya al día": el ruleset ya coincidía), `generateMarketingImage` → revisión `generatemarketingimage-00033-zor` y `generateSocialMediaContent` → `generatesocialmediacontent-00030-geq`, ambas al 100 %. Rollback: reglas = `docs/snapshots/firestore.prod-ruleset-e39cb3ef.rules`; Functions = revisiones previas `-00032-fig` / `-00029-mih` vía `gcloud run services update-traffic`. Hosting NO desplegado (no necesario).
+- Verificado: `list` anónimo de `public_payment_links` = 403, `get` de id inexistente = 404; ambas Functions sin sesión = 401; nombres de variables de entorno intactos (WHATSAPP_APP_SECRET, PAYPAL_*, etc.); 0 entradas severity>=ERROR tras el deploy.
+- NO verificado: prueba física (link `/pay/{id}` real; marketing como SuperAdmin; cuenta de negocio no SuperAdmin debe recibir permission-denied). `GEMINI_API_KEY` no existe en producción: el texto social sigue simulado. La rama `security/hub-next-step1` AÚN NO está mergeada a `main`.
+### Próximo paso exacto
+(a) Prueba física tuya: abrir un `/pay/{id}` real y generar texto/imagen en `/super-admin/marketing` como SuperAdmin; (b) [HECHO: cambios ajenos commiteados aparte en `main` como 636788c — ownership de `sendWhatsappMessage` + lib recompilado; functions 230/230, NO desplegados ni pusheados] [HECHO: `security/hub-next-step1` mergeada a `main` en f22a871, sin conflictos; functions 234/234, tsc OK; sin push. Nota: `functions/lib` no recompilado tras el merge (el predeploy lo compila); worktree `.claude/worktrees/step1` y la rama siguen existiendo] (c) decidir S1 (entitlements) como siguiente migración; (d) autorizar revisión de solo lectura de tokens/verify token y borrado de `aiAgentConfig.apiKey` existentes; (e) configurar `GEMINI_API_KEY` como secreto si se quiere texto real.
+
+## 🤖 Agente IA: Claude como modelo global — clave corregida, falta prueba real (2026-11-10, verificación solo lectura)
+- Rama `main` en 91c2a4e, 12 commits por delante de `origin/main` (sin push). Desplegado: `whatsappWebhook` y `metaWebhook` actualizados 2026-11-09 20:49 UTC (después del último commit, 20:42 UTC).
+- Commits del 2026-11-09 posteriores al handoff anterior: 18fee53 y 4b658c7 (estricto más humano, ubicación/convenio desde el documento), a555618 (Claude Sonnet 5.5 global con respaldo OpenAI), 4b58b4f (esperar al agente antes del 200, trim de keys, timeouts 25 s), 23258e3 (diagnóstico de fallo de Claude sin exponer la key), 3369b61 / f7bea70 / 91c2a4e (enlace SUGEF directo, lista de documentos en filas, "trámite" y correo para documentos).
+- DATA FACT (logs de `whatsappWebhook`): TODAS las respuestas reales del 2026-11-09 (20:04–20:37 UTC) salieron con `openai`; Claude devolvía `401 authentication_error invalid x-api-key` con una clave de 212 caracteres (secreto v1/v2).
+- DATA FACT: el secreto `ANTHROPIC_API_KEY` v3 (creado 20:48 UTC, 106 caracteres) responde 200 en `/v1/models` y en `/v1/messages` con `claude-sonnet-5-5`; ambas Functions están fijadas a la versión 3.
+- NO verificado: ninguna conversación real posterior al deploy de las 20:49 UTC; falta ver `[AI Autopilot] Modelo usado: claude` en producción y los últimos ajustes de texto (trámite, filas con emojis, enlace SUGEF).
+- Riesgos/pendientes: versiones 1 y 2 del secreto siguen `enabled` aunque son inválidas (deshabilitarlas requiere autorización); cambios ajenos sin commitear en `functions/src/index.ts` (ownership en `sendWhatsappMessage`) y `sendMessageAuth.test.ts`, NO desplegados como función; `functions/lib` desincronizado respecto a HEAD (aiModel.js/strictAgentPrompt.js sin seguir); PDF guía y `.claude/` sin seguir. `chatWithAgent` (chat de prueba del panel) no usa Claude ni el modo estricto.
+### Próximo paso exacto
+Con el bot activado, escribir al WhatsApp de Iguana Park como (1) CCSS en propiedad, (2) interino y (3) no CCSS; pedir la lista de requisitos y el enlace SUGEF. Luego leer los logs de `whatsappWebhook` (`resource.type="cloud_function"`): debe aparecer `Modelo usado: claude` y ningún `Claude falló`. Decidir después si se deshabilitan las versiones 1 y 2 del secreto y qué hacer con el cambio de ownership sin commitear.
+
 ## 🦎 Iguana Park: agente en modo estricto CCSS (2026-11-09, DESPLEGADO)
 - Venta exclusiva a funcionarios de la CCSS nombrados en propiedad (interinos NO), con convenio de refundición de deudas; terreno ronda 24-30M sin convenio y 12M con convenio (cifras dadas por el usuario). Commit f6dfdb4. `aiAgentConfig.strictMode=true` en tenant t-1779680745567; conocimiento anterior de lotes/quintas eliminado (backup local fuera del repo). Desplegado `whatsappWebhook` y `metaWebhook`.
 - Pendiente: probar con mensajes reales (CCSS propiedad / interino / no CCSS); campaña CTWA aún requiere pago y publicación (usuario). `chatWithAgent` (chat de prueba del panel) no usa el modo estricto. Cambios ajenos sin commitear en functions/src/index.ts (sendWhatsappMessage ownership) y sendMessageAuth.test.ts; PDF guía sin commitear: Guia_Agente_IA_Iguana_Park_CCSS.pdf.

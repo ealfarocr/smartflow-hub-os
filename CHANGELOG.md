@@ -1,5 +1,53 @@
 # Changelog
 
+## 2026-12-18 — Fase 1 completa: Seguridad P0/P1 (E0, H10, H4, H11, H12, C6, C11, S1, S5–S7, SEC-02), Agente Unificado, CAPI, Auto-Mejora, Métricas Q1/Q2 y CI (`db2c503`)
+- **Seguridad Backend (Cloud Functions):** cierre en código de H10 (`checkVendorPinTargetSafety` en `setVendorPin`), H4 (`email_verified` en `acceptTenantInvite`), H12 (Admin no suspende Owner en `setMembershipActive`), C6 (HMAC obligatorio antes de 200 en webhooks), C11 (lock transaccional `whatsapp_phone_locks`), S6 (`enterTenant` auditado en `security_audit`), S7 (iteración completa de lotes en `whatsappWebhook`/`metaWebhook`), H11 (`tenant_secrets` para Meta CAPI) y SEC-02 (redacción de PII en logs de `sendWhatsappMessage`).
+- **Reglas Firestore y Storage:** integrado E0 + S1 (`tenant_entitlements`, bloqueo cliente de `plan/status/features/whatsappQuota`), S5 (`messages` append-only), H11 (`tenant_secrets`/`whatsapp_phone_locks`), `superadmin_marketing_history` y bloqueo de escritura a rol `Solo lectura`.
+- **Agente IA y Producto:** `chatWithAgent` unificado con Claude Sonnet 5.5 + OpenAI + `strictMode`/`customSystemPrompt`/`learnedGuidelines`; integrados `nightlyAutoImproveBot`, `onLeadStageUpdatedMetaCapi` y `parseAgentJsonReply`; Q1/Q2 corregidos con estado `SIN DATOS`.
+- **CI y pruebas:** `vitest.config.ts` (excluye `.claude/**`), `.github/workflows/ci.yml`. Validación: **810/810 tests PASS** (375 front, 257 functions, 138 Firestore rules, 40 Storage rules) + builds front/functions OK.
+- **Despliegue:** Hosting `app`, `firestore:rules`, `storage`, y 12 Cloud Functions actualizadas.
+
+## 2026-12-01 — P0 H10: bloqueo de `setVendorPin` en producción (Loop 08A)
+- Agente: Claude Code (Sonnet 5.5), autorizado solo para esta contención. Cambio: `gcloud run services remove-iam-policy-binding setvendorpin --member=allUsers --role=roles/run.invoker` (us-central1), 17:15Z. Es el único cambio de producción.
+- Validación: pruebas locales en emuladores (13/13 con las reglas actuales y 13/13 con E0; el bloqueo se simuló); en producción, `setVendorPin` responde 403 en sus 3 URLs y las demás 34 funciones responden igual que antes; sin errores nuevos; WhatsApp siguió recibiendo (40 respuestas 200 en 24 h, la última posterior al cambio). No verificado: `metaWebhook` (sin tráfico), interfaz, sesiones reales de vendedores.
+- Efecto: no se generan ni regeneran PIN (incluido el rescate de SuperAdmin). Reversión y riesgos en `.claude/worktrees/e0/ops/h10/`. H10 NO está cerrado: falta la corrección de código.
+- Sin commit.
+
+## 2026-11-30 — P0 USADITOS ORIGINAL: diagnóstico consolidado y checkpoint de escalamiento a Meta (`SFH-USADITOS-WABA-RECOVERY-01`)
+- Agente: Claude Code (Sonnet 5.5), autorizado a registrar solo documentación. Investigación en solo lectura (Cloud Logging, Firestore, Graph API v25.0, documentación oficial de Meta) más evidencia visual del propietario.
+- Hallazgos: WABA `1659672582339181` `ONBOARDING`, `health_status` `BLOCKED`, 141008 confirmado (desde 2026-09-14); inbound PASS, outbound FAIL (11 fallidos, 0 exitosos); hoy HTTP 500 `OAuthException` code 1 (fbtrace `ACKLK1-bilLINRRsOZEI1Mx`, `AisIosU5LWMcp3jJrQ2yty4`); token válido; verificación empresarial pendiente; original `CLIENT_OWNED` vs CR `SELF`.
+- Evidencia del propietario: Messaging Account `APPROVED`, Mastercard 3751 registrada, SmartFlow Hub con acceso total a esa cuenta, y vínculo contradictorio (Messaging Account: 1 WhatsApp account; WhatsApp account: 0 Messaging accounts). Dominio `usaditoscr.com` no verificado (reportado, no comprobado; sin relación causal demostrada).
+- Abierto: causa subyacente desconocida; acceso efectivo sobre la WhatsApp Account y validez operativa del pago sin confirmar. Estado: DIAGNOSTIC_LOOP COMPLETE, RECOVERY_LOOP OPEN, ticket a Meta PENDING_SUBMISSION, USADITOS CR no tocar.
+- Backlog de seguridad registrado sin corregir: SEC-01 (asignación cruzada de activos entre tenants), SEC-02 (datos personales en Cloud Logging).
+- Validación: estado revalidado por API a las 12:54 CR. No ejecutado: prueba física, tests (no hubo cambios de código). Sin cambios en código, Meta, Firestore ni producción; sin deploy ni mensajes enviados.
+- Resultado: documentación actualizada (`PROJECT_STATE.md`, `CHANGELOG.md`), sin commit.
+
+## 2026-11-21 (5) — Merge de `security/hub-next-step1` a `main` (f22a871, local, sin push)
+- Agente: Claude Code (Sonnet 5.5), autorizado por el usuario. Merge `--no-ff` sin conflictos (index.ts auto-merge). Valida la regla "todo deploy sale de un commit mergeado a main": lo desplegado (40ba91a) ya está en `main`.
+- Validación: functions vitest 234/234, tsc sin errores en functions. Front no re-ejecutado tras el merge (los cambios de front ya pasaron 581/581 en la rama). `lib/` no recompilado.
+
+## 2026-11-21 (4) — Cambios ajenos de `main` commiteados aparte (636788c, local, sin push ni deploy)
+- Agente: Claude Code (Sonnet 5.5), a pedido del usuario. `sendWhatsappMessage` valida ownership (`checkConversationSendAccess`: Asesor/Técnico solo su conversación; sin asignar requiere tomarla) + 474 líneas de tests + `functions/lib` recompilado (index, aiModel, strictAgentPrompt). Excluidos a propósito: `lib/vendorPinAuth.js` (solo fin de línea), docs, PDF, `.claude/`.
+- Validación: tsc sin errores, functions vitest 230/230. NO desplegado como Function: el ownership aún no rige en producción.
+
+## 2026-11-21 (3) — DEPLOY Hub Next paso 1 (commit 40ba91a, rama `security/hub-next-step1`, aún sin merge)
+- Agente: Claude Code (Sonnet 5.5), tras corte de luz y con autorización explícita del usuario. Desplegado desde el worktree: `firestore:rules`, `functions:generateMarketingImage` (rev 00033-zor), `functions:generateSocialMediaContent` (rev 00030-geq). `functions/.env` del worktree idéntico (hash) al de `main`.
+- Validación: `list` anónimo 403 / `get` inexistente 404 en `public_payment_links`; Functions sin sesión 401; variables de entorno intactas; sin errores en logs tras el deploy. NO verificado: prueba física con SuperAdmin y con cuenta de negocio. `GEMINI_API_KEY` inexistente en producción (texto simulado).
+
+## 2026-11-21 (2) — Hub Next paso 1 (S2, S3, S4 parcial) en rama `security/hub-next-step1`, commit 40ba91a — SIN DEPLOY ni merge
+- Agente: Claude Code (Sonnet 5.5). Worktree en `.claude/worktrees/step1` (desde 91c2a4e, sin los cambios ajenos de `main`). `public_payment_links`: get público, list cerrado; `generateMarketingImage`/`generateSocialMediaContent` solo SuperAdmin (`superAdminOnlyAuth.ts`), clave Gemini en header; se quita el input `apiKey` del panel Agente IA.
+- Validación: reglas Firestore en emulador 62/62 (5 nuevos), functions vitest 208/208 y tsc OK, front vitest 581/581 (incluye functions por el root) y tsc OK. NO verificado: llamada real a Gemini con header `x-goog-api-key`, flujo /pay/{id} en navegador, MarketingView con SuperAdmin real. `apiKey` ya guardadas en `settings` NO se borraron.
+
+## 2026-11-21 — SmartFlow Hub Next, Fase 0: auditoría de solo lectura (sin cambios de código, reglas ni deploy)
+- Agente: Claude Code (Sonnet 5.5). Entregable: `docs/AUDITORIA_FASE0_HUB_NEXT.md` (inventario, hallazgos S1-S7, brechas vs especificación, UX propuesto, plan de migraciones y pruebas).
+- Validación: vitest front 603/603 y functions 230/230 sobre el árbol de trabajo actual. NO ejecutados: `test:rules`, `test:storage-rules` (requieren emuladores). Sin acceso a datos de producción.
+- Resultado: 3 hallazgos P1 (plan/features/cuotas escribibles por el Admin del negocio; `public_payment_links` enumerable; endpoints de IA sin cuota ni rol), 4 P2. Nada corregido; esperan autorización.
+
+## 2026-11-10 — Verificación del agente con Claude (solo lectura, sin cambios de código ni deploy)
+- Agente: Claude Code. Documentados los commits del 2026-11-09 que faltaban en el handoff (4b658c7, 4b58b4f, 23258e3, 3369b61, f7bea70, 91c2a4e); `whatsappWebhook`/`metaWebhook` desplegados 2026-11-09 20:49 UTC.
+- Validación: logs de producción muestran que el 2026-11-09 todas las respuestas usaron el respaldo OpenAI porque Claude daba 401 (clave inválida, v1/v2). La versión 3 del secreto `ANTHROPIC_API_KEY` se probó contra la API de Anthropic sin exponer el valor: `/v1/models` 200 y `/v1/messages` 200 con `claude-sonnet-5-5`. Las Functions referencian la versión 3.
+- Resultado: clave vigente válida. NO verificado: respuesta real por WhatsApp con Claude tras el deploy (no hubo mensajes posteriores). Versiones 1 y 2 del secreto siguen habilitadas.
+
 ## 2026-11-09 (3) — Modelo global del agente: Claude Sonnet 5.5 con respaldo OpenAI (commit a555618; DESPLEGADO whatsappWebhook+metaWebhook)
 - `functions/src/aiModel.ts`: Claude (`claude-sonnet-5-5`) si hay ANTHROPIC_API_KEY; si falla, gpt-4o-mini. Aplica a TODOS los negocios vía triggerAiAutopilot. Secreto ANTHROPIC_API_KEY v1 creado en Secret Manager (valor nunca expuesto) y accesor concedido a la cuenta de servicio. Pruebas 227/227. NO verificado: respuesta real con Claude (log `[AI Autopilot] Modelo usado: claude|openai`). `chatWithAgent` (chat de prueba del panel) sigue con su modelo propio.
 
