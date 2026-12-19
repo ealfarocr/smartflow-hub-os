@@ -71,7 +71,17 @@ export function useInboundAlerts() {
 
   const [unread, setUnread] = useState(0);
 
-  useEffect(() => { armInboundAudio(); }, []);
+  useEffect(() => {
+    armInboundAudio();
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      const requestOnce = () => {
+        Notification.requestPermission().catch(() => {});
+        window.removeEventListener('click', requestOnce);
+      };
+      window.addEventListener('click', requestOnce, { once: true });
+      return () => window.removeEventListener('click', requestOnce);
+    }
+  }, []);
 
   useEffect(() => {
     if (!tenantId || !canUseConversations) return;
@@ -95,13 +105,32 @@ export function useInboundAlerts() {
         setUnread(countUnreadForViewer(conversations, cur.viewer));
 
         if (!cur.soundEnabled || fresh.length === 0) return;
+        const tabVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
         const play = shouldPlayForFresh(fresh, {
           viewer: cur.viewer,
           openConversationId: useConversationStore.getState().activeConversation,
           onConversationsRoute: cur.pathname.startsWith('/conversaciones'),
-          tabVisible: typeof document === 'undefined' || document.visibilityState === 'visible',
+          tabVisible,
         });
-        if (play) playInboundBeep();
+        if (play) {
+          playInboundBeep();
+          if (!tabVisible && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+            try {
+              const latest = fresh[0];
+              const notif = new Notification(`Nuevo mensaje de ${latest.contactName || 'Cliente'}`, {
+                body: (latest.lastMessage || 'Tienes un mensaje nuevo en SmartFlow').slice(0, 120),
+                icon: '/favicon.png',
+                tag: `sfh-msg-${latest.id}`,
+              });
+              notif.onclick = () => {
+                window.focus();
+                notif.close();
+              };
+            } catch {
+              // Ignorar si el navegador bloquea Notification constructor (ej. ciertos móviles)
+            }
+          }
+        }
       }
     );
 

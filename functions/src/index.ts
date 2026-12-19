@@ -5961,8 +5961,5 @@ export { onLeadStageUpdatedMetaCapi } from './domains/metaCapiTrigger';
 export { enterTenant } from './domains/superAdminAudit';
 export { cleanupOrphanLiveVideos } from './domains/storageCleanup';
 
-// Prototipo QA "Live Video" (solo SuperAdmin; no toca tenants ni WhatsApp).
-export { liveVideoQa } from './liveVideoQa';
-
 // Live Video productivo: compone los chunks de una grabacion hecha dentro de SmartFlow.
 export { chatLiveVideo } from './chatLiveVideo';

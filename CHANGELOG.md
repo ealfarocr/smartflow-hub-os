@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-18 — Retiro de prototipo QA Live Video + `@ffprobe-installer/ffprobe` y notificaciones de navegador en segundo plano
+- Eliminada ruta `/super-admin/qa-live-video`, función `liveVideoQa` y paquete `@ffprobe-installer/ffprobe` (~79 MB GPL-3.0) de `functions/package.json` (se conservan helpers compartidos de `chat-live-video`).
+- Añadidas notificaciones nativas del navegador (`Notification API`) en `useInboundAlerts.ts` cuando la pestaña está oculta.
+- Validación: 383/383 front + 259/259 functions + `check:secrets` 0 hallazgos + builds OK. Desplegado `hosting:app` y pusheado `main` a `origin/main`.
+
 ## 2026-12-18 — Fase 3 completa: Checklist de Activación, Observabilidad (`correlationId`), Limpieza Storage Live Video y Escáner de Secretos CI
 - **Dashboard:** `activationChecklist.ts` (+2 tests) y tarjeta progresiva en `DashboardPageView.tsx` (se oculta automáticamente al 100 %).
 - **Observabilidad Backend:** `functions/src/observability.ts` (+2 tests) con `createCorrelationId`, `redactLogPayload` y `logStructured` conectados a `whatsappWebhook` y `metaWebhook`.

@@ -1,5 +1,12 @@
 # Estado del proyecto — SmartFlow Hub OS
 
+## ✅ Cierre de higiene y notificaciones de escritorio (2026-12-18)
+
+- **Retirado prototipo QA Live Video:** eliminada la ruta `/super-admin/qa-live-video` de `AppRouter.tsx`, la función `liveVideoQa` y la dependencia `@ffprobe-installer/ffprobe` (~79 MB GPL-3.0) de `functions/package.json`. Los helpers puros compartidos por `chat-live-video` se conservan intactos.
+- **Notificaciones nativas en segundo plano (`useInboundAlerts.ts`):** aviso del navegador (`Notification API`) con clic para enfocar cuando llega un WhatsApp con la pestaña en segundo plano.
+- **Secret Manager auditado:** existen `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `SENDGRID_API_KEY`, `WHATSAPP_TOKEN_DEFAULT`. `WHATSAPP_APP_SECRET` aún no existe en Secret Manager (requiere rotación coordinada con Meta Developer Portal).
+- **Sincronización y despliegue:** `git push origin main` + `hosting:app` desplegado.
+
 ## ✅ Fase 3 completada y desplegada: Checklist de Activación, Observabilidad Estructurada, Limpieza Storage Live Video y Escáner de Secretos CI (2026-12-18)
 
 - **Checklist de Activación Progresivo (`activationChecklist.ts` + `DashboardPageView.tsx`):**
