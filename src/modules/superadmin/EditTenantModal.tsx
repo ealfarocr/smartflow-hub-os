@@ -3,6 +3,8 @@ import {
   X, CheckCircle2, Loader2, Settings2, Save
 } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '@/lib/firebase';
 import { TenantRecord, TenantFeatures, TenantPlan, ToolLibraryRecord } from '@/types';
 import { SuperAdminService } from '@/services/firebase/SuperAdminService';
 
@@ -39,23 +41,21 @@ export const EditTenantModal = ({ tenant, onClose, onUpdated }: EditTenantModalP
   const handleUpdate = async () => {
     setIsSaving(true);
     try {
-      // 1. Actualizamos features y plan en el doc del tenant
-      await SuperAdminService.updateTenantFeatures(tenant.id, features);
-      
-      // 2. Actualizamos branding en settings (aquí simplificado, idealmente usar SettingsService)
-      const { db } = await import('@/lib/firebase');
-      const { doc, setDoc } = await import('firebase/firestore');
-      await setDoc(doc(db, 'settings', tenant.id), { 
-        branding,
+      // Actualización atómica server-side: persiste plan + features + branding
+      // en tenants, settings y tenant_entitlements, y registra en security_audit.
+      const updateFn = httpsCallable(functions, 'updateTenantPlanAndFeatures');
+      await updateFn({
+        tenantId: tenant.id,
+        plan,
         features,
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
+        branding,
+      });
 
       setSuccess(true);
-      setTimeout(() => onUpdated(), 1500);
-    } catch (err) {
+      setTimeout(() => onUpdated(), 1200);
+    } catch (err: any) {
       console.error(err);
-      alert('Error al actualizar el negocio.');
+      alert(`Error al actualizar el negocio: ${err?.message || 'Intenta nuevamente.'}`);
       setIsSaving(false);
     }
   };

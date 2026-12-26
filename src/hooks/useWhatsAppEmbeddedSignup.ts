@@ -41,7 +41,7 @@ export function useWhatsAppEmbeddedSignup(tenantId: string) {
         tenantId,
         wabaId: result.wabaId,
         phoneNumberId: result.phoneNumberId,
-        connectionType,
+        connectionType: result.resolvedConnectionType,
       });
       if (isStale()) return;
       setConnectedInfo({ displayPhoneNumber: response.displayPhoneNumber, verifiedName: response.verifiedName });

@@ -4,8 +4,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: 'Inter', system-ui, sans-serif;
-  
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+
   /* Semantic Tokens */
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -16,51 +17,66 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-sidebar: var(--sidebar-bg);
   --color-sidebar-foreground: var(--sidebar-fg);
-  
-  --shadow-premium: rgba(0, 0, 0, 0.05) 0px 4px 20px, rgba(0, 0, 0, 0.02) 0px 10px 15px -3px;
-  --shadow-glass: 0 4px 30px rgba(0, 0, 0, 0.1);
+
+  --shadow-premium: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+  --shadow-glass: 0 4px 30px rgba(0, 0, 0, 0.08);
 }
 
 @layer base {
   :root {
-    --background: #f8fafc;
-    --foreground: #0f172a;
-    --card: #ffffff;
-    --card-foreground: #0f172a;
-    --border: #e2e8f0;
+    --background: #F7F8FA;
+    --foreground: #0B1220;
+    --card: #FFFFFF;
+    --card-foreground: #0B1220;
+    --border: #E6E9EF;
     --primary: #1877F2;
-    --primary-foreground: #ffffff;
-    --sidebar-bg: #ffffff;
+    --primary-foreground: #FFFFFF;
+    --sidebar-bg: #FBFBFC;
     --sidebar-fg: #475569;
   }
-  
+
   .dark {
-    --background: #0f172a;
-    --foreground: #f8fafc;
-    --card: #1e293b;
-    --card-foreground: #f8fafc;
-    --border: #334155;
+    --background: #070B14;
+    --foreground: #F8FAFC;
+    --card: #0E1525;
+    --card-foreground: #F8FAFC;
+    --border: #1C263B;
     --primary: #1877F2;
-    --primary-foreground: #ffffff;
-    --sidebar-bg: #1e293b;
-    --sidebar-fg: #cbd5e1;
+    --primary-foreground: #FFFFFF;
+    --sidebar-bg: #0A101E;
+    --sidebar-fg: #94A3B8;
   }
 
   body {
     background-color: var(--background);
     color: var(--foreground);
-    @apply antialiased font-sans transition-colors duration-300;
+    @apply antialiased font-sans transition-colors duration-200;
   }
 }
 
 @layer utilities {
-  .glass {
-    @apply bg-white/70 dark:bg-slate-900/70 backdrop-blur-md border border-white/20 dark:border-slate-800/50 shadow-glass;
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
-  
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .sf-surface {
+    background-color: var(--card);
+    border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+    box-shadow: var(--shadow-premium);
+  }
+
+  .glass {
+    @apply bg-white/80 dark:bg-[#0A101E]/80 backdrop-blur-xl border border-slate-200/70 dark:border-white/[0.07] shadow-glass;
+  }
+
   .scrollbar-hide {
-    -ms-overflow-style: none;  /* IE and Edge */
-    scrollbar-width: none;  /* Firefox */
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 
   .custom-scrollbar::-webkit-scrollbar {
@@ -71,10 +87,440 @@
     @apply bg-transparent;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    @apply bg-slate-200 dark:bg-white/10 rounded-full hover:bg-slate-300 dark:hover:bg-white/20;
+    @apply bg-slate-200/90 dark:bg-white/10 rounded-full hover:bg-slate-300 dark:hover:bg-white/20;
   }
-  
+
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
+  }
+
+  /* ═══ SmartFlow Spatial OS — Living Digital Office ═══ */
+  .sf-spatial-bg {
+    position: relative;
+    background-color: var(--background);
+    background-image:
+      radial-gradient(rgba(24, 119, 242, 0.06) 1px, transparent 1px),
+      linear-gradient(135deg, rgba(24, 119, 242, 0.035) 0%, transparent 45%, rgba(16, 185, 129, 0.025) 100%);
+    background-size: 28px 28px, 100% 100%;
+  }
+
+  .dark .sf-spatial-bg {
+    background-color: #050914;
+    background-image:
+      radial-gradient(rgba(56, 189, 248, 0.075) 1px, transparent 1px),
+      linear-gradient(135deg, rgba(37, 99, 235, 0.08) 0%, transparent 50%, rgba(16, 185, 129, 0.05) 100%);
+    background-size: 28px 28px, 100% 100%;
+  }
+
+  .sf-aurora-orb {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(88px);
+    pointer-events: none;
+    will-change: transform;
+    animation: sfAuroraOrb 18s ease-in-out infinite;
+  }
+
+  .sf-aurora-orb-delayed {
+    animation-delay: -6s;
+    animation-duration: 22s;
+  }
+
+  .sf-aurora-orb-slow {
+    animation-delay: -11s;
+    animation-duration: 26s;
+  }
+
+  .sf-glass-dock {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.9),
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 18px 40px -20px rgba(15, 23, 42, 0.16);
+  }
+
+  .dark .sf-glass-dock {
+    background: rgba(11, 18, 34, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 22px 48px -20px rgba(0, 0, 0, 0.72);
+  }
+
+  .sf-live-card {
+    position: relative;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    border: 1px solid rgba(226, 232, 240, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 2px 6px rgba(15, 23, 42, 0.03),
+      0 14px 32px -18px rgba(15, 23, 42, 0.14);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+  }
+
+  .dark .sf-live-card {
+    background: rgba(14, 21, 38, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 16px 36px -18px rgba(0, 0, 0, 0.65);
+  }
+
+  .sf-live-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
+    transform: translateX(-115%);
+    transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dark .sf-live-card::after {
+    background: linear-gradient(115deg, transparent 25%, rgba(56, 189, 248, 0.12) 50%, transparent 75%);
+  }
+
+  .sf-live-card:hover {
+    transform: translateY(-4px);
+    border-color: rgba(24, 119, 242, 0.35);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      0 18px 38px -16px rgba(24, 119, 242, 0.22);
+  }
+
+  .dark .sf-live-card:hover {
+    border-color: rgba(56, 189, 248, 0.36);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 20px 44px -16px rgba(6, 182, 212, 0.28);
+  }
+
+  .sf-live-card:hover::after {
+    transform: translateX(115%);
+  }
+
+  .sf-banner-drift {
+    animation: sfBannerDrift 22s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+
+  /* ═══ Transparent Frosted Cockpit HUD (Light & Dark) ═══ */
+  .sf-hud-deck {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.50) 0%, rgba(240, 249, 255, 0.42) 100%);
+    backdrop-filter: blur(26px) saturate(165%);
+    -webkit-backdrop-filter: blur(26px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 28px 70px -20px rgba(15, 23, 42, 0.24),
+      0 0 0 1px rgba(24, 119, 242, 0.08);
+  }
+
+  .dark .sf-hud-deck {
+    background: linear-gradient(135deg, rgba(8, 16, 36, 0.52) 0%, rgba(6, 12, 28, 0.44) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.26);
+    box-shadow:
+      inset 0 1px 0 rgba(125, 211, 252, 0.22),
+      0 32px 80px -20px rgba(0, 0, 0, 0.78),
+      0 0 56px -22px rgba(56, 189, 248, 0.32);
+  }
+
+  .sf-hud-tile {
+    position: relative;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.92),
+      0 8px 20px -12px rgba(15, 23, 42, 0.14);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 200ms ease,
+      background-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  .dark .sf-hud-tile {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  }
+
+  .sf-hud-tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(120deg, transparent 22%, rgba(255, 255, 255, 0.45) 50%, transparent 78%);
+    transform: translateX(-125%);
+    transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .dark .sf-hud-tile::after {
+    background: linear-gradient(120deg, transparent 22%, rgba(56, 189, 248, 0.18) 50%, transparent 78%);
+  }
+
+  .sf-hud-tile:hover {
+    transform: translateY(-3px);
+    background: rgba(255, 255, 255, 0.82);
+    border-color: rgba(24, 119, 242, 0.45);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      0 14px 28px -12px rgba(24, 119, 242, 0.24);
+  }
+
+  .dark .sf-hud-tile:hover {
+    background: rgba(255, 255, 255, 0.13);
+    border-color: rgba(56, 189, 248, 0.5);
+    box-shadow:
+      inset 0 1px 0 rgba(186, 230, 253, 0.24),
+      0 16px 32px -14px rgba(6, 182, 212, 0.42);
+  }
+
+  .sf-hud-tile:hover::after {
+    transform: translateX(125%);
+  }
+
+  .sf-hud-scanline {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 42%;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent 0%, #38BDF8 45%, #22D3EE 65%, transparent 100%);
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.85));
+    animation: sfHudScanline 3.4s ease-in-out infinite;
+  }
+
+  .sf-orbital-spin {
+    animation: sfOrbitalSpin 10s linear infinite;
+    will-change: transform;
+  }
+
+  .sf-warp-beam {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 110px;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(56, 189, 248, 0) 0%,
+      rgba(56, 189, 248, 0.22) 72%,
+      rgba(125, 211, 252, 0.85) 96%,
+      rgba(255, 255, 255, 0.95) 100%
+    );
+    filter: drop-shadow(0 0 18px rgba(56, 189, 248, 0.85));
+    animation: sfWarpBeam 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    will-change: transform, opacity;
+  }
+
+  /* ═══ Fluid Editorial Web OS — Open Canvas, Zero-Box Controls ═══ */
+  .sf-editorial-canvas {
+    position: relative;
+    background-color: #F8FAFC;
+    background-image:
+      radial-gradient(65% 55% at 8% 0%, rgba(24, 119, 242, 0.085) 0%, transparent 60%),
+      radial-gradient(50% 45% at 96% 14%, rgba(6, 182, 212, 0.085) 0%, transparent 62%),
+      radial-gradient(55% 45% at 50% 100%, rgba(16, 185, 129, 0.065) 0%, transparent 62%);
+  }
+
+  .dark .sf-editorial-canvas {
+    background-color: #050914;
+    background-image:
+      radial-gradient(65% 55% at 8% 0%, rgba(37, 99, 235, 0.20) 0%, transparent 60%),
+      radial-gradient(50% 45% at 96% 14%, rgba(6, 182, 212, 0.16) 0%, transparent 62%),
+      radial-gradient(55% 45% at 50% 100%, rgba(16, 185, 129, 0.12) 0%, transparent 62%);
+  }
+
+  .sf-floating-bar {
+    background: rgba(248, 250, 252, 0.72);
+    backdrop-filter: blur(26px) saturate(160%);
+    -webkit-backdrop-filter: blur(26px) saturate(160%);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  }
+
+  .dark .sf-floating-bar {
+    background: rgba(5, 9, 20, 0.70);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.075);
+  }
+
+  .sf-editorial-veil {
+    background:
+      radial-gradient(60% 50% at 10% 10%, rgba(24, 119, 242, 0.08) 0%, transparent 60%),
+      radial-gradient(50% 45% at 92% 85%, rgba(6, 182, 212, 0.08) 0%, transparent 60%),
+      rgba(248, 250, 252, 0.96);
+    backdrop-filter: blur(40px) saturate(140%);
+    -webkit-backdrop-filter: blur(40px) saturate(140%);
+  }
+
+  .dark .sf-editorial-veil {
+    background:
+      radial-gradient(60% 50% at 10% 10%, rgba(37, 99, 235, 0.16) 0%, transparent 60%),
+      radial-gradient(50% 45% at 92% 85%, rgba(6, 182, 212, 0.14) 0%, transparent 60%),
+      rgba(5, 9, 20, 0.96);
+  }
+
+  .sf-hairline {
+    border-color: rgba(15, 23, 42, 0.085);
+  }
+
+  .dark .sf-hairline {
+    border-color: rgba(255, 255, 255, 0.095);
+  }
+
+  .sf-pill-btn {
+    border-radius: 9999px;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms ease,
+      background-color 200ms ease,
+      color 200ms ease,
+      opacity 200ms ease;
+  }
+
+  .sf-pill-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .sf-pill-btn:active {
+    transform: scale(0.97);
+  }
+
+  .sf-orb-btn {
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.62);
+    border: 1px solid rgba(15, 23, 42, 0.07);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 180ms ease,
+      color 180ms ease;
+  }
+
+  .dark .sf-orb-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+  }
+
+  .sf-orb-btn:hover {
+    transform: translateY(-1px) scale(1.04);
+    border-color: rgba(24, 119, 242, 0.38);
+    box-shadow: 0 8px 20px -10px rgba(24, 119, 242, 0.35);
+  }
+
+  .dark .sf-orb-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(56, 189, 248, 0.45);
+    box-shadow: 0 8px 22px -10px rgba(56, 189, 248, 0.42);
+  }
+
+  .sf-scroll-dock {
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.80);
+    backdrop-filter: blur(26px) saturate(170%);
+    -webkit-backdrop-filter: blur(26px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.90);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      0 18px 46px -14px rgba(15, 23, 42, 0.22),
+      0 0 0 1px rgba(15, 23, 42, 0.05);
+  }
+
+  .dark .sf-scroll-dock {
+    background: rgba(9, 17, 36, 0.78);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    box-shadow:
+      inset 0 1px 0 rgba(125, 211, 252, 0.18),
+      0 22px 52px -16px rgba(0, 0, 0, 0.78);
+  }
+}
+
+@keyframes sfAuroraOrb {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(38px, -26px, 0) scale(1.09);
+  }
+  66% {
+    transform: translate3d(-30px, 28px, 0) scale(0.95);
+  }
+}
+
+@keyframes sfBannerDrift {
+  0% {
+    transform: scale(1.03) translate3d(0%, 0%, 0);
+  }
+  50% {
+    transform: scale(1.09) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.05) translate3d(1.2%, 0.8%, 0);
+  }
+}
+
+@keyframes sfHudScanline {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  15%, 85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(340%);
+    opacity: 0;
+  }
+}
+
+@keyframes sfOrbitalSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sfWarpBeam {
+  0% {
+    transform: translateY(-110px);
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(105vh);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-aurora-orb,
+  .sf-banner-drift,
+  .sf-hud-scanline,
+  .sf-orbital-spin,
+  .sf-warp-beam {
+    animation: none !important;
+  }
+  .sf-live-card,
+  .sf-live-card::after,
+  .sf-hud-tile,
+  .sf-hud-tile::after {
+    transition: none !important;
+  }
+  .sf-live-card:hover,
+  .sf-hud-tile:hover {
+    transform: none !important;
   }
 }

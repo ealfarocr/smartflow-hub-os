@@ -2,6 +2,8 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { isToday, format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useConversationStore } from '@/stores/conversationStore';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '@/lib/firebase';
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useLeadStore } from '@/stores/leadStore';
@@ -12,9 +14,10 @@ import {
   Search, Send, Phone, MoreVertical, UserCircle,
   MessageSquareText, Loader2, CheckCheck, Check, AlertCircle,
   LayoutTemplate, ArrowLeft, Zap, CreditCard,
-  Camera, Globe, Sparkles, UserPlus, Package,
+  Camera, Globe, Sparkles, UserPlus, Package, Users, ArrowRight,
   FileText, Download, X, Bot, Settings2, Paperclip, Mic, Play, Trash2, RotateCcw,
 } from 'lucide-react';
+import { playModuleLaunchSound } from '@/utils/uiSounds';
 import { VoiceRecorder } from '@/utils/audioRecorder';
 import { canShowTakeButton } from '@/utils/takeConversation';
 import { toDateSafe } from '@/utils/dateUtils';
@@ -112,6 +115,44 @@ export const ConversationsPageView = () => {
   const [tenantData, setTenantData]                     = useState<TenantRecord | null>(null);
   const [search, setSearch]                             = useState('');
   const [qualFilter, setQualFilter]                     = useState<'all' | 'qualified' | 'disqualified'>('all');
+  const [copilotLoading, setCopilotLoading]             = useState<'suggest' | 'summarize' | null>(null);
+  const [copilotSuggestion, setCopilotSuggestion]       = useState<{ suggestion: string; reasoning: string } | null>(null);
+  const [copilotSummary, setCopilotSummary]             = useState<{ summary: string; intent: string; nextStep: string; sentiment: string } | null>(null);
+
+  useEffect(() => {
+    setCopilotSuggestion(null);
+    setCopilotSummary(null);
+  }, [activeConversation]);
+
+  const handleInboxCopilot = async (action: 'suggest_reply' | 'summarize') => {
+    if (!activeMembership?.tenantId || !activeConversation || copilotLoading) return;
+    setCopilotLoading(action === 'suggest_reply' ? 'suggest' : 'summarize');
+    try {
+      const fn = httpsCallable<
+        { tenantId: string; conversationId: string; action: 'suggest_reply' | 'summarize' },
+        any
+      >(functions, 'inboxCopilot');
+      const res = await fn({
+        tenantId: activeMembership.tenantId,
+        conversationId: activeConversation,
+        action,
+      });
+      if (action === 'suggest_reply') {
+        setCopilotSuggestion({ suggestion: res.data.suggestion || '', reasoning: res.data.reasoning || '' });
+      } else {
+        setCopilotSummary({
+          summary: res.data.summary || '',
+          intent: res.data.intent || '',
+          nextStep: res.data.nextStep || '',
+          sentiment: res.data.sentiment || 'neutral',
+        });
+      }
+    } catch (err: any) {
+      addToast(err?.message || 'No se pudo consultar al copiloto IA.', 'error');
+    } finally {
+      setCopilotLoading(null);
+    }
+  };
 
   const defaultQuota: WhatsappQuota = {
     dailyTemplatesTotal: 10, dailyTemplatesUsed: 0,
@@ -882,7 +923,7 @@ export const ConversationsPageView = () => {
     });
 
   return (
-    <div className="h-full md:h-[calc(100vh-8rem)] flex overflow-hidden rounded-2xl shadow-sm bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+    <div className="h-full flex overflow-hidden bg-white dark:bg-slate-800">
 
       {/* La prueba nativa del panel QA entrega sus archivos al mismo pipeline de
           subida del chat: si abre, el adjunto aparece en el composer igual. */}
@@ -912,47 +953,61 @@ export const ConversationsPageView = () => {
       )}
 
       {/* ── Sidebar ── */}
-      <div className={`${activeChat ? 'hidden md:flex' : 'flex'} w-full md:w-72 flex-col border-r border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900`}>
+      <div className={`${activeChat ? 'hidden md:flex' : 'flex'} w-full md:w-76 flex-col border-r border-slate-200/70 dark:border-white/[0.07] bg-white dark:bg-[#0E1525]`}>
 
         {/* Sidebar header */}
-        <div className="px-4 pt-4 pb-3 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400">WhatsApp Business</span>
+        <div className="px-3.5 pt-3.5 pb-3 space-y-2.5 border-b border-slate-100 dark:border-white/[0.06]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span className="font-display text-xs font-bold text-slate-900 dark:text-white truncate">Conversaciones</span>
             </div>
-            <button onClick={() => setShowConnectionModal(true)}
-              className="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors" title="Configurar">
-              <Settings2 className="w-3.5 h-3.5 text-slate-400" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  playModuleLaunchSound();
+                  navigate('/crm');
+                }}
+                className="sf-pill-btn inline-flex items-center gap-1 px-2.5 py-1 bg-[#1877F2]/10 hover:bg-[#1877F2]/18 text-[#1877F2] dark:bg-[#1877F2]/20 dark:text-sky-300 text-[10px] font-bold"
+                title="Abrir CRM"
+              >
+                <Users className="w-3 h-3" />
+                CRM
+              </button>
+              <button onClick={() => setShowConnectionModal(true)}
+                className="p-1.5 hover:bg-slate-100 dark:hover:bg-white/[0.06] rounded-lg transition-colors" title="Configurar">
+                <Settings2 className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[11px]">
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/[0.06] text-[11px] tabular-nums">
             <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-semibold">Hoy:</span>
-              <span className="font-black text-emerald-600 dark:text-emerald-400">{todayChatsCount}</span>
+              <span className="text-slate-400 font-medium">Hoy</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">{todayChatsCount}</span>
             </div>
-            <div className="h-3 w-px bg-slate-200 dark:bg-slate-700" />
+            <div className="h-3 w-px bg-slate-200 dark:bg-white/[0.08]" />
             <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 font-semibold">Total entrantes:</span>
-              <span className="font-black text-slate-800 dark:text-white">{scopedConversations.length}</span>
+              <span className="text-slate-400 font-medium">Total</span>
+              <span className="font-bold text-slate-800 dark:text-white">{scopedConversations.length}</span>
             </div>
           </div>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <input
               type="text" value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Buscar conversación..."
-              className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium outline-none focus:border-[#1877F2]/50 transition-colors"
+              placeholder="Buscar conversación…"
+              className="w-full pl-8 pr-3 py-2 bg-slate-100/80 dark:bg-white/[0.05] border border-transparent focus:border-[#1877F2]/40 focus:bg-white dark:focus:bg-[#0A101E] rounded-xl text-xs font-medium outline-none transition-all"
             />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-100/80 dark:bg-white/[0.04]">
             <button
               type="button"
               onClick={() => setQualFilter('all')}
-              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold transition-colors ${
+              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold transition-all ${
                 qualFilter === 'all'
-                  ? 'bg-slate-800 text-white dark:bg-white dark:text-slate-900'
-                  : 'bg-white dark:bg-slate-800 text-slate-500 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                  ? 'bg-white text-slate-900 dark:bg-[#0A101E] dark:text-white shadow-sm'
+                  : 'text-slate-500 hover:text-slate-700 dark:text-slate-400'
               }`}
             >
               Todos ({scopedConversations.length})
@@ -960,10 +1015,10 @@ export const ConversationsPageView = () => {
             <button
               type="button"
               onClick={() => setQualFilter('qualified')}
-              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold transition-colors ${
+              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold transition-all ${
                 qualFilter === 'qualified'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50 hover:bg-emerald-100'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10'
               }`}
             >
               ✓ Calif.{qualifiedCount > 0 ? ` (${qualifiedCount})` : ''}
@@ -971,10 +1026,10 @@ export const ConversationsPageView = () => {
             <button
               type="button"
               onClick={() => setQualFilter('disqualified')}
-              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-bold transition-colors ${
+              className={`flex-1 py-1 px-2 rounded-lg text-[10px] font-semibold transition-all ${
                 qualFilter === 'disqualified'
-                  ? 'bg-slate-500 text-white'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400 border border-slate-200 dark:border-slate-700 hover:bg-slate-200'
+                  ? 'bg-slate-600 text-white shadow-sm'
+                  : 'text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-white/[0.06]'
               }`}
             >
               No cal.{disqualifiedCount > 0 ? ` (${disqualifiedCount})` : ''}
@@ -1200,6 +1255,22 @@ export const ConversationsPageView = () => {
                 {/* Action buttons */}
                 <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 ml-auto md:ml-0">
                   <button
+                    type="button"
+                    onClick={() => {
+                      playModuleLaunchSound();
+                      const q = activeChat.contactName || activeChat.phoneE164 || '';
+                      const targetUrl = activeChat.leadId
+                        ? `/crm?leadId=${encodeURIComponent(activeChat.leadId)}&search=${encodeURIComponent(q)}`
+                        : `/crm?search=${encodeURIComponent(q)}`;
+                      navigate(targetUrl);
+                    }}
+                    className="flex flex-col items-center gap-0.5 w-11 h-11 justify-center rounded-xl hover:bg-blue-50 dark:hover:bg-[#1877F2]/15 text-[#1877F2] dark:text-sky-300 transition-colors"
+                    title="Ver cliente en el CRM"
+                  >
+                    <Users className="w-4 h-4" />
+                    <span className="text-[9px] font-black hidden sm:block">CRM</span>
+                  </button>
+                  <button
                     onClick={() => {
                       const phone = activeChat.phoneRaw || activeChat.phoneE164;
                       phone ? window.open(`tel:${phone}`, '_self') : addToast('Sin número válido', 'error');
@@ -1241,8 +1312,13 @@ export const ConversationsPageView = () => {
                   }`}>
                     {msg.type === 'audio' ? (
                       msg.mediaUrl ? (
-                        <div className="mb-1 w-full">
+                        <div className="mb-1 w-full space-y-1.5">
                           <AudioMessagePlayer src={msg.mediaUrl} />
+                          {msg.transcript && (
+                            <p className="text-xs italic text-slate-600 dark:text-slate-300 bg-black/5 dark:bg-white/10 rounded-lg px-2.5 py-1.5">
+                              📝 {msg.transcript}
+                            </p>
+                          )}
                         </div>
                       ) : (
                         <div className="mb-1 flex items-center gap-2 bg-slate-100 dark:bg-slate-700 rounded-xl px-3 py-2 min-w-[160px]">
@@ -1332,20 +1408,89 @@ export const ConversationsPageView = () => {
               <div ref={messagesEndRef} />
             </div>
 
+            {/* Tarjeta de resumen IA (cerrable) */}
+            {copilotSummary && (
+              <div className="mx-3 md:mx-6 mb-2 p-3.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/50 rounded-2xl flex items-start justify-between gap-3 shrink-0">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-widest">📝 Resumen IA</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                      {copilotSummary.intent}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">{copilotSummary.summary}</p>
+                  {copilotSummary.nextStep && (
+                    <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                      Siguiente paso: {copilotSummary.nextStep}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCopilotSummary(null)}
+                  className="p-1 text-slate-400 hover:text-slate-600 shrink-0"
+                  aria-label="Cerrar resumen"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Barra de copiloto IA en el Inbox */}
+            <div className="px-3 md:px-5 py-2 bg-slate-50/80 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-2 shrink-0 overflow-x-auto">
+              {!isWindowExpired && (
+                <button
+                  type="button"
+                  onClick={() => handleInboxCopilot('suggest_reply')}
+                  disabled={copilotLoading !== null}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-blue-200/80 dark:border-slate-700 text-[11px] font-black text-[#1877F2] hover:bg-blue-50 transition-colors disabled:opacity-50 whitespace-nowrap"
+                >
+                  {copilotLoading === 'suggest' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  Sugerir respuesta
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleInboxCopilot('summarize')}
+                disabled={copilotLoading !== null}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200/80 dark:border-slate-700 text-[11px] font-black text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 transition-colors disabled:opacity-50 whitespace-nowrap"
+              >
+                {copilotLoading === 'summarize' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                Resumir
+              </button>
+            </div>
+
             {/* AI suggested reply */}
-            {activeChat.aiSuggestedReply && !isWindowExpired && (
+            {(copilotSuggestion?.suggestion || activeChat.aiSuggestedReply) && !isWindowExpired && (
               <div className="px-5 py-3 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 flex items-center gap-3">
                 <div className="p-2 bg-[#1877F2]/10 rounded-xl shrink-0">
                   <Sparkles className="w-4 h-4 text-[#1877F2]" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[9px] font-black text-[#1877F2] uppercase tracking-widest mb-0.5">Sugerencia IA</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 italic truncate">"{activeChat.aiSuggestedReply}"</p>
+                  <p className="text-[9px] font-black text-[#1877F2] uppercase tracking-widest mb-0.5">
+                    Sugerencia IA {copilotSuggestion?.reasoning ? `· ${copilotSuggestion.reasoning}` : ''}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 italic truncate">
+                    "{copilotSuggestion?.suggestion || activeChat.aiSuggestedReply}"
+                  </p>
                 </div>
-                <button onClick={() => setInputText(activeChat.aiSuggestedReply || '')}
+                <button onClick={() => {
+                  setInputText(copilotSuggestion?.suggestion || activeChat.aiSuggestedReply || '');
+                  setCopilotSuggestion(null);
+                }}
                   className="px-3 py-1.5 bg-[#1877F2] text-white text-[10px] font-black rounded-xl hover:bg-blue-600 transition-colors shrink-0">
                   Usar
                 </button>
+                {copilotSuggestion && (
+                  <button
+                    type="button"
+                    onClick={() => setCopilotSuggestion(null)}
+                    className="p-1 text-slate-400 hover:text-slate-600 shrink-0"
+                    aria-label="Descartar sugerencia"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -1733,6 +1878,18 @@ ${plantilla}` : plantilla);
             </div>
             <h3 className="text-base font-black text-slate-600 dark:text-slate-400 mb-1">Bandeja de entrada</h3>
             <p className="text-sm text-slate-400">Seleccioná una conversación para comenzar</p>
+            <button
+              type="button"
+              onClick={() => {
+                playModuleLaunchSound();
+                navigate('/crm');
+              }}
+              className="sf-pill-btn mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-[#1877F2] hover:bg-blue-600 text-white text-xs font-bold shadow-sm"
+            >
+              <Users className="w-3.5 h-3.5" />
+              Ir al CRM
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
       </div>

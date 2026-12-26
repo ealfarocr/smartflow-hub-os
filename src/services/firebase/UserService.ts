@@ -47,7 +47,7 @@ export const UserService = {
       throw new Error('Este usuario ya tiene una invitación o acceso en este tenant.');
     }
 
-    await addDoc(collection(db, 'memberships'), {
+    const docRef = await addDoc(collection(db, 'memberships'), {
       tenantId,
       email,
       name,
@@ -57,6 +57,7 @@ export const UserService = {
       invitedBy,
       invitedAt: serverTimestamp()
     });
+    return docRef.id;
   },
 
   /**

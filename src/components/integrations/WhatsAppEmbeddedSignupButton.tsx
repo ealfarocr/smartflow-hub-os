@@ -23,7 +23,7 @@ interface WhatsAppEmbeddedSignupButtonProps {
  */
 export const WhatsAppEmbeddedSignupButton = ({
   tenantId,
-  connectionType = 'api',
+  connectionType = 'coexistent',
   label = 'Conectar WhatsApp',
   className = '',
   size = 'default',

@@ -38,3 +38,10 @@ users.json
 
 slot_search_results.txt
 *.txt
+
+# Binarios y logs locales
+ngrok.exe
+out.log
+f_logs.txt
+test-output.log
+firestore-debug.log

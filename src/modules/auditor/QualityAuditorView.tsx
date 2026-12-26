@@ -1,4 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '@/lib/firebase';
+import { useUIStore } from '@/stores/uiStore';
 import {
   ShieldCheck, AlertTriangle, ChevronRight,
   User, Search, MessageCircle, Zap,
@@ -61,7 +64,7 @@ function generateBotSuggestions(conversations: any[]): { icon: any; color: strin
       color: 'text-red-500',
       bg: 'bg-red-50',
       title: `${negativePct}% de conversaciones con sentimiento negativo`,
-      description: 'Revisá el manejo de objeciones en el documento de entrenamiento. Agregá respuestas para "está muy caro", "no conozco la zona" y "necesito pensarlo".',
+      description: 'Revisá el manejo de objeciones en la información de tu negocio. Agregá respuestas claras para precio, tiempos de entrega y garantías.',
     });
   }
 
@@ -81,7 +84,7 @@ function generateBotSuggestions(conversations: any[]): { icon: any; color: strin
       color: 'text-violet-500',
       bg: 'bg-violet-50',
       title: `Tasa de cierre baja (${resolutionPct}%)`,
-      description: 'El bot está respondiendo pero pocas conversaciones terminan en visita agendada. Reforzá el CTA en el documento: "¿Cuándo le queda bien para visitar el proyecto?"',
+      description: 'El bot está respondiendo pero pocas conversaciones terminan cerrando. Reforzá el llamado a la acción con un siguiente paso concreto (agendar cita, cotizar o enviar link de pago).',
     });
   }
 
@@ -112,8 +115,17 @@ export const QualityAuditorView = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAdvisor, setSelectedAdvisor] = useState<any>(null);
   const [isScanning, setIsScanning] = useState(false);
+  const [aiAudit, setAiAudit] = useState<{
+    overallScore: number | null;
+    summary: string;
+    topObjections: string[];
+    missedOpportunities: { contactName: string; reason: string; suggestedFollowUp: string }[];
+    coachingTips: string[];
+    analyzedCount: number;
+  } | null>(null);
   const [activeTab, setActiveTab] = useState<'advisors' | 'bot'>('advisors');
   const { activeMembership } = useAuthStore();
+  const { addToast } = useUIStore();
   const { teamMembers, subscribe: subscribeUsers } = useUserStore();
   const { conversations, subscribeInbox } = useConversationStore();
 
@@ -125,9 +137,26 @@ export const QualityAuditorView = () => {
     }
   }, [activeMembership?.tenantId, subscribeUsers, subscribeInbox]);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
+    if (!activeMembership?.tenantId || isScanning) return;
     setIsScanning(true);
-    setTimeout(() => setIsScanning(false), 1500);
+    try {
+      const fn = httpsCallable<{ tenantId: string }, any>(functions, 'auditConversationsWithAi');
+      const res = await fn({ tenantId: activeMembership.tenantId });
+      setAiAudit({
+        overallScore: res.data.overallScore ?? null,
+        summary: res.data.summary || '',
+        topObjections: Array.isArray(res.data.topObjections) ? res.data.topObjections : [],
+        missedOpportunities: Array.isArray(res.data.missedOpportunities) ? res.data.missedOpportunities : [],
+        coachingTips: Array.isArray(res.data.coachingTips) ? res.data.coachingTips : [],
+        analyzedCount: Number(res.data.analyzedCount || 0),
+      });
+      addToast(`Auditoría IA completada (${res.data.analyzedCount || 0} conversaciones analizadas).`, 'success');
+    } catch (err: any) {
+      addToast(err?.message || 'No se pudo ejecutar la auditoría IA.', 'error');
+    } finally {
+      setIsScanning(false);
+    }
   };
 
   // Quién entra al ranking de DESEMPEÑO COMERCIAL — no toca la auditoría de
@@ -143,7 +172,9 @@ export const QualityAuditorView = () => {
   // Asesor Comercial: siempre incluido.
   const commercialReports = useMemo(() => {
     return teamMembers.map(member => {
-      const agentConvs = conversations.filter(c => c.advisorId === member.userId);
+      const agentConvs = conversations.filter(
+        (c) => Boolean(c.advisorId) && (c.advisorId === member.userId || c.advisorId === member.id)
+      );
       const resolved = agentConvs.filter(c => c.status === 'archived').length;
       const hasCommercialActivity = agentConvs.length > 0;
       const baseScore = hasCommercialActivity ? (resolved / agentConvs.length) * 100 : 0;
@@ -243,7 +274,7 @@ export const QualityAuditorView = () => {
           <button onClick={handleRefresh} disabled={isScanning}
             className="flex items-center gap-2 px-4 py-2.5 bg-[#1877F2] hover:bg-blue-600 text-white text-xs font-black rounded-xl shadow-sm shadow-[#1877F2]/20 transition-all disabled:opacity-50">
             <RefreshCcw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-            {isScanning ? 'Actualizando...' : 'Actualizar'}
+            {isScanning ? 'Auditando con IA...' : 'Auditar con IA'}
           </button>
         </div>
 
@@ -276,6 +307,85 @@ export const QualityAuditorView = () => {
           </button>
         </div>
       </div>
+
+      {aiAudit && (
+        <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-violet-200/70 dark:border-violet-800/40 p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-violet-100 dark:bg-violet-900/30 flex items-center justify-center text-violet-600">
+                <Lightbulb className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-slate-900 dark:text-white">Diagnóstico IA en Vivo</h2>
+                <p className="text-xs text-slate-400">{aiAudit.analyzedCount} conversaciones reales analizadas</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              {aiAudit.overallScore !== null && (
+                <span className="px-3 py-1.5 rounded-xl bg-violet-50 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300 text-sm font-black">
+                  Score IA: {aiAudit.overallScore}/100
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setAiAudit(null)}
+                className="p-1.5 text-slate-400 hover:text-slate-600"
+                aria-label="Cerrar diagnóstico"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {aiAudit.summary && (
+            <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl">
+              {aiAudit.summary}
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="p-4 rounded-xl bg-amber-50/60 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-800/30 space-y-2">
+              <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Objeciones frecuentes</p>
+              {aiAudit.topObjections.length === 0 ? (
+                <p className="text-xs text-slate-400">Sin objeciones críticas detectadas.</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                  {aiAudit.topObjections.map((obj, idx) => <li key={idx}>• {obj}</li>)}
+                </ul>
+              )}
+            </div>
+
+            <div className="p-4 rounded-xl bg-rose-50/60 dark:bg-rose-900/10 border border-rose-100 dark:border-rose-800/30 space-y-2">
+              <p className="text-[10px] font-black uppercase tracking-widest text-rose-700 dark:text-rose-300">Oportunidades perdidas</p>
+              {aiAudit.missedOpportunities.length === 0 ? (
+                <p className="text-xs text-slate-400">Sin oportunidades frías detectadas.</p>
+              ) : (
+                <div className="space-y-2">
+                  {aiAudit.missedOpportunities.map((op, idx) => (
+                    <div key={idx} className="text-xs space-y-0.5">
+                      <p className="font-bold text-slate-800 dark:text-slate-100">{op.contactName}: <span className="font-normal text-slate-600 dark:text-slate-300">{op.reason}</span></p>
+                      {op.suggestedFollowUp && (
+                        <p className="text-[11px] italic text-rose-700 dark:text-rose-300">Rescate: "{op.suggestedFollowUp}"</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 rounded-xl bg-emerald-50/60 dark:bg-emerald-900/10 border border-emerald-100 dark:border-emerald-800/30 space-y-2">
+              <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300">Tips de coaching</p>
+              {aiAudit.coachingTips.length === 0 ? (
+                <p className="text-xs text-slate-400">Sin recomendaciones adicionales.</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                  {aiAudit.coachingTips.map((tip, idx) => <li key={idx}>✓ {tip}</li>)}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {activeTab === 'advisors' && (
         <>

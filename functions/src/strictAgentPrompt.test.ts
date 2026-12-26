@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { buildStrictAgentPrompt } from './strictAgentPrompt';
+import {
+  buildStrictAgentPrompt,
+  buildGenericStrictAgentPrompt,
+  resolveStrictAgentPrompt,
+  IGUANA_PARK_TENANT_ID,
+} from './strictAgentPrompt';
 
 describe('buildStrictAgentPrompt', () => {
   const p = buildStrictAgentPrompt({
@@ -37,5 +42,45 @@ describe('buildStrictAgentPrompt', () => {
   });
   it('no permite visitas ni ventas automáticas', () => {
     expect(p).toMatch(/Nunca uses "visita" ni "venta"/);
+  });
+});
+
+describe('buildGenericStrictAgentPrompt y resolveStrictAgentPrompt', () => {
+  it('el perfil genérico NO contiene reglas de CCSS, Iguana Park, Bagaces ni SUGEF', () => {
+    const p = buildGenericStrictAgentPrompt({
+      businessName: 'Clínica Sonrisa',
+      clientNameContext: 'Nombre del contacto: Ana',
+      knowledgeContext: 'Limpieza dental $45 USD',
+      history: 'CLIENTE: precio?',
+      today: 'martes',
+      promptOverrides: 'Tono cercano y cálido.',
+    });
+    expect(p).toContain('Clínica Sonrisa');
+    expect(p).toContain('Limpieza dental $45 USD');
+    expect(p).toContain('Tono cercano y cálido.');
+    expect(p).not.toMatch(/CCSS|Guanacaste|Bagaces|Iguana Park|SUGEF/i);
+  });
+
+  it('resolveStrictAgentPrompt enruta Iguana Park al perfil CCSS y otros negocios al genérico', () => {
+    const iguana = resolveStrictAgentPrompt({
+      tenantId: IGUANA_PARK_TENANT_ID,
+      businessName: 'Iguana Park',
+      clientNameContext: 'Desconocido',
+      knowledgeContext: 'DOC',
+      history: 'CLIENTE: hola',
+      today: 'martes',
+    });
+    expect(iguana).toMatch(/CCSS/);
+
+    const other = resolveStrictAgentPrompt({
+      tenantId: 'clinica-demo-123',
+      businessName: 'Clínica Demo',
+      clientNameContext: 'Ana',
+      knowledgeContext: 'DOC_CLINICA',
+      history: 'CLIENTE: hola',
+      today: 'martes',
+    });
+    expect(other).not.toMatch(/CCSS|Guanacaste|Bagaces|SUGEF/i);
+    expect(other).toContain('DOC_CLINICA');
   });
 });

@@ -1,13 +1,21 @@
 import { useState, useRef, useEffect } from 'react';
-import { Send, X, MessageSquare, Loader2, User, Bot, Sparkles, Headset, Lightbulb, CreditCard, HelpCircle, AlertCircle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { httpsCallable } from 'firebase/functions';
+import { Send, X, MessageSquare, Loader2, User, Bot, Headset, Lightbulb, CreditCard, HelpCircle, AlertCircle, ArrowRight } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
-import { db } from '@/lib/firebase';
+import { db, functions } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { motion, AnimatePresence } from 'framer-motion';
 
 type MessageTag = 'SOPORTE' | 'MEJORA' | 'FACTURA' | 'CONSULTA';
+
+interface SupportChatMessage {
+  text: string;
+  type: 'ai' | 'user';
+  suggestedRoute?: string;
+}
 
 const TAG_CONFIG: Record<MessageTag, { label: string; color: string; bg: string; icon: React.ElementType; subject: string }> = {
   SOPORTE:  { label: 'Soporte Técnico', color: 'text-red-600',    bg: 'bg-red-50',    icon: AlertCircle,  subject: 'SOPORTE' },
@@ -28,6 +36,7 @@ function classifyMessage(text: string): MessageTag {
 }
 
 const SupportAgent: React.FC = () => {
+  const navigate = useNavigate();
   const { company } = useSettingsStore();
   const { user, activeMembership } = useAuthStore();
   const { addToast } = useUIStore();
@@ -37,8 +46,8 @@ const SupportAgent: React.FC = () => {
   const [mode, setMode] = useState<'ia' | 'human'>('ia');
   const [sendingHuman, setSendingHuman] = useState(false);
 
-  const [messages, setMessages] = useState([
-    { text: `¡Hola! Soy el asistente de **SmartFlow Hub OS** asignado a **${company?.tradeName || 'tu negocio'}**. ¿En qué puedo ayudarte hoy?`, type: 'ai' }
+  const [messages, setMessages] = useState<SupportChatMessage[]>([
+    { text: `¡Hola! Soy el asistente IA de **SmartFlow Hub OS** para **${company?.tradeName || 'tu negocio'}**. ¿En qué puedo ayudarte hoy?`, type: 'ai' }
   ]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -66,7 +75,7 @@ const SupportAgent: React.FC = () => {
 
       const confirmMsg: Record<MessageTag, string> = {
         SOPORTE:  'Entendido. Enviamos tu reporte al equipo técnico. Te responderemos a la brevedad.',
-        MEJORA:   '¡Gracias por tu sugerencia! La registramos para el equipo de producto. Valoramos mucho el feedback.',
+        MEJORA:   '¡Gracias por tu sugerencia! La registramos para el equipo de producto.',
         FACTURA:  'Recibido. Enviamos tu consulta de facturación al equipo. Te contactamos pronto.',
         CONSULTA: 'Consulta recibida. Nuestro equipo la revisará y te responde en breve.',
       };
@@ -83,8 +92,12 @@ const SupportAgent: React.FC = () => {
   };
 
   const handleSend = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || isTyping || sendingHuman) return;
     const userMsg = input.trim();
+    const historySnapshot = messages.slice(-8).map((m) => ({
+      role: (m.type === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+      content: m.text,
+    }));
     setMessages(prev => [...prev, { text: userMsg, type: 'user' }]);
     setInput('');
 
@@ -94,8 +107,6 @@ const SupportAgent: React.FC = () => {
     }
 
     const tag = classifyMessage(userMsg);
-
-    // If clearly needs human routing, send immediately
     if (tag === 'SOPORTE' && userMsg.toLowerCase().match(/humano|persona|soporte|ayuda.real/)) {
       await sendToAdmin(userMsg, 'SOPORTE');
       return;
@@ -110,35 +121,47 @@ const SupportAgent: React.FC = () => {
     }
 
     setIsTyping(true);
-    setTimeout(() => {
-      const q = userMsg.toLowerCase();
-      let response = `Como experto en la plataforma para **${company?.tradeName || 'tu negocio'}**, puedo ayudarte. ¿Deseas ayuda con tus conexiones o herramientas?`;
-
-      if (q.includes('whatsapp') || q.includes('api')) {
-        response = `Para conectar WhatsApp usamos la **API oficial**. Cuesta **$69/mes** y requiere verificación con Meta (24-72h). Permite que todo tu equipo comparta la línea de forma legal y segura.`;
-      } else if (q.includes('pago') || q.includes('paypal') || q.includes('tarjeta')) {
-        response = `Puedes cobrar con **tarjeta o PayPal** vía Links de Pago ($12/mes). Solo vincula tu cuenta y el dinero llega directo a ti.`;
-      } else if (q.includes('crm') || q.includes('gratis')) {
-        response = `El **CRM Kanban** es gratuito para siempre. Gestiona todos tus leads y ventas sin pagar licencias por usuario.`;
-      } else if (q.match(/\bia\b/) || (q.includes('agente') && !q.includes('soporte'))) {
-        response = `El **Agente IA 24/7** ($49/mes) responde mensajes y califica leads automáticamente. Se integra directo en WhatsApp.`;
-      } else if (q.includes('branding') || q.includes('logo') || q.includes('color')) {
-        response = `Para cambiar colores y logotipo ve a **Configuración → Branding**. Puedes personalizar tu paleta y el encabezado de cotizaciones.`;
-      } else if (q.includes('cotizaci') || q.includes('pdf')) {
-        response = `Las **Cotizaciones PDF** ($15/mes) generan propuestas profesionales en segundos. Van con tu logo, colores de marca y se pueden enviar por WhatsApp.`;
+    try {
+      const copilotFn = httpsCallable<
+        { message: string; history: { role: 'user' | 'assistant'; content: string }[]; businessName?: string },
+        { reply: string; suggestedRoute?: string; shouldEscalate?: boolean }
+      >(functions, 'supportCopilot');
+      const res = await copilotFn({
+        message: userMsg,
+        history: historySnapshot,
+        businessName: company?.tradeName || company?.legalName || activeMembership?.tenantName,
+      });
+      setMessages(prev => [
+        ...prev,
+        {
+          text: res.data.reply || '¿En qué más te puedo ayudar?',
+          type: 'ai',
+          ...(res.data.suggestedRoute ? { suggestedRoute: res.data.suggestedRoute } : {}),
+        },
+      ]);
+      if (res.data.shouldEscalate) {
+        addToast('Puedes pulsar "Hablar con soporte humano" para escalar este caso.', 'info');
       }
-
-      setMessages(prev => [...prev, { text: response, type: 'ai' }]);
+    } catch (err) {
+      console.error('supportCopilot error:', err);
+      setMessages(prev => [
+        ...prev,
+        {
+          text: 'En este momento no pude consultar al asistente IA. Puedes reintentar o pulsar **"Hablar con soporte humano"** abajo.',
+          type: 'ai',
+        },
+      ]);
+    } finally {
       setIsTyping(false);
-    }, 1000);
+    }
   };
 
   return (
     <>
-      {/* Floating Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="fixed bottom-8 right-8 z-[9999] w-14 h-14 bg-[#1877F2] text-white rounded-2xl flex items-center justify-center shadow-2xl hover:scale-110 transition-all active:scale-90"
+        aria-label="Abrir soporte SmartFlow"
+        className="fixed bottom-6 right-6 z-[9999] w-14 h-14 bg-[#1877F2] text-white rounded-2xl flex items-center justify-center shadow-2xl hover:scale-105 transition-all active:scale-95"
       >
         <AnimatePresence mode="wait">
           {isOpen ? (
@@ -154,20 +177,17 @@ const SupportAgent: React.FC = () => {
         </AnimatePresence>
       </button>
 
-      {/* Chat Window */}
-      <div className={`fixed bottom-28 right-8 z-[9999] w-96 h-[600px] max-h-[80vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700 transition-all duration-300 origin-bottom-right ${isOpen ? 'scale-100 opacity-100' : 'scale-90 opacity-0 pointer-events-none translate-y-4'}`}>
-
-        {/* Header */}
+      <div className={`fixed bottom-24 right-6 z-[9999] w-96 max-w-[calc(100vw-2rem)] h-[580px] max-h-[78vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 dark:border-slate-700 transition-all duration-300 origin-bottom-right ${isOpen ? 'scale-100 opacity-100' : 'scale-90 opacity-0 pointer-events-none translate-y-4'}`}>
         <div className="bg-[#1877F2] px-5 py-4 text-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 bg-white/20 rounded-xl flex items-center justify-center text-base">
               {mode === 'ia' ? '🤖' : '👩‍💼'}
             </div>
             <div>
-              <h3 className="font-black text-sm leading-none">Soporte Hub</h3>
+              <h3 className="font-black text-sm leading-none">Copiloto de Soporte</h3>
               <span className="text-[10px] font-bold opacity-80 flex items-center gap-1.5 mt-0.5">
                 <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />
-                {mode === 'ia' ? 'Asistente IA activo' : 'Soporte humano'}
+                {mode === 'ia' ? 'IA en vivo' : 'Soporte humano'}
               </span>
             </div>
           </div>
@@ -176,7 +196,6 @@ const SupportAgent: React.FC = () => {
           </button>
         </div>
 
-        {/* Tag legend */}
         <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 flex items-center gap-1.5 shrink-0 overflow-x-auto">
           {(Object.entries(TAG_CONFIG) as [MessageTag, typeof TAG_CONFIG[MessageTag]][]).map(([key, cfg]) => {
             const Icon = cfg.icon;
@@ -188,7 +207,6 @@ const SupportAgent: React.FC = () => {
           })}
         </div>
 
-        {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 bg-slate-50 dark:bg-slate-950 flex flex-col gap-3">
           {messages.map((m, i) => (
             <motion.div
@@ -203,11 +221,22 @@ const SupportAgent: React.FC = () => {
             >
               <div className="flex items-start gap-2">
                 {m.type === 'ai' && <Bot size={12} className="text-[#1877F2] shrink-0 mt-0.5" />}
-                <span>
-                  {m.text.split(/\*\*(.*?)\*\*/g).map((part, idx) =>
-                    idx % 2 === 1 ? <strong key={idx}>{part}</strong> : <span key={idx}>{part}</span>
+                <div className="space-y-2">
+                  <span>
+                    {m.text.split(/\*\*(.*?)\*\*/g).map((part, idx) =>
+                      idx % 2 === 1 ? <strong key={idx}>{part}</strong> : <span key={idx}>{part}</span>
+                    )}
+                  </span>
+                  {m.suggestedRoute && (
+                    <button
+                      type="button"
+                      onClick={() => { navigate(m.suggestedRoute!); setIsOpen(false); }}
+                      className="flex items-center gap-1 text-xs font-black text-[#1877F2] hover:underline"
+                    >
+                      Ir ahora <ArrowRight size={12} />
+                    </button>
                   )}
-                </span>
+                </div>
                 {m.type === 'user' && <User size={12} className="shrink-0 mt-0.5 opacity-70" />}
               </div>
             </motion.div>
@@ -215,7 +244,7 @@ const SupportAgent: React.FC = () => {
 
           {isTyping && (
             <div className="bg-white dark:bg-slate-800 self-start px-4 py-2.5 rounded-2xl rounded-bl-none border border-slate-100 dark:border-slate-700 flex items-center gap-2 text-xs text-slate-400 font-medium">
-              <Loader2 size={13} className="animate-spin text-[#1877F2]" /> Escribiendo...
+              <Loader2 size={13} className="animate-spin text-[#1877F2]" /> Pensando...
             </div>
           )}
           {sendingHuman && (
@@ -226,7 +255,6 @@ const SupportAgent: React.FC = () => {
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Human CTA */}
         {mode === 'ia' && !isTyping && !sendingHuman && (
           <div className="px-4 py-2 bg-slate-50 dark:bg-slate-950 border-t border-slate-100 dark:border-slate-800 flex justify-center shrink-0">
             <button
@@ -238,19 +266,18 @@ const SupportAgent: React.FC = () => {
           </div>
         )}
 
-        {/* Input */}
         <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 flex gap-2 shrink-0">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+            onKeyDown={(e) => e.key === 'Enter' && handleSend()}
             placeholder={mode === 'ia' ? '¿En qué puedo ayudarte?' : 'Escribe a soporte...'}
             className="flex-1 bg-slate-100 dark:bg-slate-950 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#1877F2]/20"
           />
           <button
             onClick={handleSend}
-            disabled={!input.trim() || sendingHuman}
+            disabled={!input.trim() || sendingHuman || isTyping}
             className="w-10 h-10 bg-[#1877F2] text-white rounded-xl flex items-center justify-center hover:bg-blue-600 transition-colors disabled:opacity-30"
           >
             <Send size={16} />

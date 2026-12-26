@@ -185,7 +185,7 @@ export const IntegrationsPlaceholderView = () => {
     {
       id: 'instagram',
       name: 'Instagram Direct Messages',
-      description: 'Sincroniza tus DMs de Instagram comercial y automatiza con Gemini 1.5 Flash.',
+      description: 'Sincroniza tus DMs de Instagram comercial y responde mensajes directos automáticamente con tu Agente IA.',
       icon: Sparkles,
       status: loading ? 'soon' : (igConfig?.isActive ? 'connected' : 'pending'),
       statusText: loading ? 'Cargando...' : (igConfig?.isActive ? 'CONECTADO REAL' : 'Pendiente'),
@@ -206,7 +206,7 @@ export const IntegrationsPlaceholderView = () => {
     {
       id: 'calendar',
       name: 'Google Calendar / Outlook',
-      description: 'Sincronización bidireccional de la agenda de ventas e instalaciones de paneles.',
+      description: 'Sincronización bidireccional de la agenda comercial y citas de tu equipo.',
       icon: Calendar,
       status: 'soon',
       statusText: 'Próximamente',
@@ -267,11 +267,61 @@ export const IntegrationsPlaceholderView = () => {
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Conecta y centraliza tus canales de chat de WhatsApp, Facebook e Instagram. ¡Habilita el Piloto Automático con Gemini para responder de forma autónoma!
+              Conecta WhatsApp, Facebook e Instagram en minutos y atiende clientes 24/7 con tu Agente IA.
             </p>
           </div>
         </div>
       </div>
+
+      {/* Hero destacado: WhatsApp Coexistente en 1 clic */}
+      {activeMembership && (() => {
+        const waStatus = deriveStatusFromIntegration(waConfig);
+        const isConnected = waStatus === 'CONNECTED';
+        return (
+          <div className={`rounded-[2rem] p-6 sm:p-8 border-2 flex flex-col md:flex-row md:items-center justify-between gap-6 ${
+            isConnected
+              ? 'bg-emerald-50/70 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800/40'
+              : 'bg-gradient-to-r from-emerald-50 to-blue-50 dark:from-slate-800 dark:to-slate-800 border-emerald-200/80 dark:border-slate-700'
+          }`}>
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-lg shadow-emerald-500/20">
+                <MessageCircle className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
+                  {isConnected ? 'WhatsApp Coexistente Conectado' : 'Paso principal recomendado'}
+                </p>
+                <h2 className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                  {isConnected
+                    ? (waConfig?.displayPhoneNumber || `Número vinculado (ID: ${waConfig?.phoneNumberId})`)
+                    : 'Conecta tu WhatsApp Business en 1 clic'}
+                </h2>
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1 max-w-xl">
+                  {isConnected
+                    ? 'Tu línea oficial está lista para recibir mensajes, asignar asesores y activar tu Agente IA.'
+                    : 'Usa tu mismo número oficial mediante Meta Embedded Signup — sin copiar códigos ni configuraciones técnicas.'}
+                </p>
+              </div>
+            </div>
+            <div className="shrink-0 flex items-center gap-3">
+              {canManageWhatsApp ? (
+                <WhatsAppEmbeddedSignupButton
+                  tenantId={activeMembership.tenantId}
+                  connectionType="coexistent"
+                  label={isConnected ? 'Administrar conexión' : 'Conectar mi WhatsApp en 1 clic'}
+                  size={isConnected ? 'compact' : 'default'}
+                  hideDetails={isConnected}
+                  onConnected={() => loadAllConfigs()}
+                />
+              ) : (
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Solo Owner o Admin puede conectar la línea.
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
         {integrations.map((integration) => (
@@ -334,6 +384,7 @@ export const IntegrationsPlaceholderView = () => {
                       {canManageWhatsApp && (
                         <WhatsAppEmbeddedSignupButton
                           tenantId={activeMembership.tenantId}
+                          connectionType="coexistent"
                           label="Reconectar"
                           size="compact"
                           hideDetails
@@ -357,6 +408,7 @@ export const IntegrationsPlaceholderView = () => {
                     </p>
                     <WhatsAppEmbeddedSignupButton
                       tenantId={activeMembership.tenantId}
+                      connectionType="coexistent"
                       label="Conectar con Meta"
                       onConnected={() => { loadAllConfigs(); setActiveModal(null); }}
                     />
@@ -449,7 +501,7 @@ export const IntegrationsPlaceholderView = () => {
                     </div>
                     <div>
                       <p className="text-xs font-black text-slate-900 dark:text-white leading-none">Piloto Automático Inteligente</p>
-                      <p className="text-[10px] font-semibold text-slate-400 mt-1">Google Gemini 1.5 responde de forma autónoma.</p>
+                      <p className="text-[10px] font-semibold text-slate-400 mt-1">Tu Agente IA responde de forma autónoma.</p>
                     </div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -555,7 +607,7 @@ export const IntegrationsPlaceholderView = () => {
                     </div>
                     <div>
                       <p className="text-xs font-black text-slate-900 dark:text-white leading-none">Piloto Automático Inteligente</p>
-                      <p className="text-[10px] font-semibold text-slate-400 mt-1">Google Gemini 1.5 responde de forma autónoma.</p>
+                      <p className="text-[10px] font-semibold text-slate-400 mt-1">Tu Agente IA responde de forma autónoma.</p>
                     </div>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -659,7 +711,7 @@ export const IntegrationsPlaceholderView = () => {
                     </div>
                     <div>
                       <p className="text-xs font-black text-slate-900 dark:text-white leading-none">Piloto Automático Inteligente</p>
-                      <p className="text-[10px] font-semibold text-slate-400 mt-1">Google Gemini 1.5 responde de forma autónoma.</p>
+                      <p className="text-[10px] font-semibold text-slate-400 mt-1">Tu Agente IA responde de forma autónoma.</p>
                     </div>
                   </div>
                   <label className="relative inline-flex inline-flex items-center cursor-pointer">

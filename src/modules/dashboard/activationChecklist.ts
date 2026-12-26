@@ -25,11 +25,15 @@ export function buildActivationChecklist(input: {
   teamCount: number;
   conversationsCount: number;
   leadsCount: number;
+  hasConnectedWhatsapp?: boolean;
 }): ActivationChecklistSummary {
   const hasCompany = Boolean(
     (input.company?.tradeName || input.company?.legalName || '').trim()
   );
-  const hasChannel = Boolean(input.features?.hasMultiAgent || input.conversationsCount > 0);
+  const hasChannel =
+    typeof input.hasConnectedWhatsapp === 'boolean'
+      ? Boolean(input.hasConnectedWhatsapp || input.conversationsCount > 0)
+      : Boolean(input.features?.hasMultiAgent || input.conversationsCount > 0);
   const hasAgentKnowledge = Boolean(
     (input.aiAgentConfig?.customSystemPrompt && input.aiAgentConfig.customSystemPrompt.trim().length > 20) ||
     (Array.isArray(input.aiAgentConfig?.knowledgeFiles) && input.aiAgentConfig!.knowledgeFiles!.length > 0) ||

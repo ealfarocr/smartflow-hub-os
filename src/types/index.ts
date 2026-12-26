@@ -51,6 +51,54 @@ export interface AIAgentConfig {
   promptOverrides?: string;
   /** Historial inmutable de versiones de configuración del Agente IA (últimas 10) para rollback en 1 clic. */
   configVersions?: AgentConfigVersion[];
+  /** Fase 1 — Escudo 2: verificador semántico en vivo contra los documentos oficiales (default efectivo: true). */
+  groundingCheckEnabled?: boolean;
+  /** Fase 1 — Resultado de la última "Prueba de Fuego" de seguridad anti-alucinaciones. */
+  lastSafetyAudit?: { score: number; passedCount: number; total: number; runAt: string };
+  /** Fase 2 — Modo Guardia (noches, sábados tarde, domingos y días feriados). */
+  guardSchedule?: BusinessGuardSchedule;
+  /** Fase 3 — Páginas web oficiales sincronizadas como fuente de conocimiento. */
+  websiteSources?: WebsiteKnowledgeSource[];
+  /** Fase 4 — Playbook de respuestas ganadoras extraídas de asesores humanos (requiere aprobación). */
+  playbookEntries?: HumanPlaybookEntry[];
+  /** Preguntas frecuentes reales que no estaban cubiertas por los documentos del negocio. */
+  unansweredQuestions?: string[];
+}
+
+export type ScheduleDayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface DaySchedule {
+  enabled: boolean;
+  open: string;
+  close: string;
+}
+
+export interface BusinessGuardSchedule {
+  enabled: boolean;
+  timeZone: string;
+  autoTakeoverWhenNoAdvisors?: boolean;
+  days: Record<ScheduleDayKey, DaySchedule>;
+  holidays: string[];
+  afterHoursGoal?: 'close_or_schedule' | 'schedule_only';
+}
+
+export interface WebsiteKnowledgeSource {
+  id: string;
+  url: string;
+  title: string;
+  content: string;
+  syncedAt: string;
+  charCount: number;
+}
+
+export interface HumanPlaybookEntry {
+  id: string;
+  objection: string;
+  winningReply: string;
+  context?: string;
+  sourceContact?: string;
+  extractedAt: string;
+  status: 'pending' | 'approved' | 'rejected';
 }
 
 export interface AgentConfigVersion {
@@ -189,6 +237,7 @@ export interface Lead {
   city: string;
   clientType: 'Residencial' | 'Comercial' | 'Industrial';
   keyData: string;
+  notes?: string;
   advisorId: string;
   source: 'WhatsApp' | 'Facebook' | 'Instagram' | 'Messenger' | 'Organico' | 'Referido';
   stage: CRMStage;
@@ -332,6 +381,8 @@ export interface Message {
   aiSuggested?: boolean;
   aiCoachingTip?: string;
   mediaUrl?: string;
+  transcript?: string;
+  aiMediaSummary?: string;
 }
 
 export interface WhatsappTemplate {

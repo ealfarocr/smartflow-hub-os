@@ -103,7 +103,7 @@ export const SuperAdminService = {
           plan: data.plan || 'starter',
           status: data.status || (data.active === true ? 'active' : 'pending'),
           features: data.features || { hasCrm: true, hasQuotes: true, hasPackages: true, hasAgenda: true, hasIntegrations: true, hasTasks: true },
-          industry: data.industry || 'Solar',
+          industry: data.industry || 'General',
           createdAt: data.createdAt || new Date().toISOString(),
           createdBy: data.createdBy || 'system',
         } as TenantRecord;

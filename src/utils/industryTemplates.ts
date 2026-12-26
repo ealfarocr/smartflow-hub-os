@@ -113,3 +113,27 @@ export function getIndustryTemplate(industryId?: string | null): IndustryTemplat
   const key = (industryId || 'general').trim().toLowerCase();
   return INDUSTRY_TEMPLATES[key] ?? INDUSTRY_TEMPLATES.general;
 }
+
+export function detectCurrencyFromTimezone(tz?: string): string {
+  let zone = tz;
+  if (!zone) {
+    try {
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      zone = '';
+    }
+  }
+  const z = zone || '';
+  if (/Costa_Rica/i.test(z)) return 'CRC';
+  if (/Mexico|Monterrey|Tijuana|Cancun|Merida|Hermosillo|Chihuahua|Mazatlan/i.test(z)) return 'MXN';
+  if (/Bogota/i.test(z)) return 'COP';
+  if (/Lima/i.test(z)) return 'PEN';
+  if (/Santiago/i.test(z)) return 'CLP';
+  if (/Buenos_Aires|Argentina/i.test(z)) return 'ARS';
+  if (/Guatemala/i.test(z)) return 'GTQ';
+  if (/Tegucigalpa/i.test(z)) return 'HNL';
+  if (/Managua/i.test(z)) return 'NIO';
+  if (/Santo_Domingo/i.test(z)) return 'DOP';
+  if (/^Europe\//i.test(z)) return 'EUR';
+  return 'USD';
+}

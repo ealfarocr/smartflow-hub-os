@@ -3,9 +3,10 @@ import { Headset, Save, Users as UsersIcon, Shuffle, Plus, X, Mail, UserPlus, Lo
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
-import { MultiAgentConfig, Membership } from '@/types';
+import { MultiAgentConfig, Membership, UserPresence } from '@/types';
 import { UserService } from '@/services/firebase/UserService';
-import { isEligibleForAutoLeads, getMemberIdentifier } from '@/utils/multiAgentEligibility';
+import { PresenceService } from '@/services/firebase/PresenceService';
+import { isEligibleForAutoLeads, isEligibleRightNow, getMemberIdentifier } from '@/utils/multiAgentEligibility';
 
 export const MultiAgentView = () => {
   const { activeMembership, user } = useAuthStore();
@@ -14,6 +15,7 @@ export const MultiAgentView = () => {
 
   const [isSaving, setIsSaving] = useState(false);
   const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [presenceList, setPresenceList] = useState<UserPresence[]>([]);
   const [config, setConfig] = useState<MultiAgentConfig>({
     isAutoDistributionEnabled: false,
     includedUserIds: [],
@@ -40,8 +42,12 @@ export const MultiAgentView = () => {
 
   useEffect(() => {
     if (activeMembership?.tenantId) {
-      const unsubscribe = UserService.subscribeToTenantMemberships(activeMembership.tenantId, setMemberships);
-      return () => unsubscribe();
+      const unsubscribeMembers = UserService.subscribeToTenantMemberships(activeMembership.tenantId, setMemberships);
+      const unsubscribePresence = PresenceService.subscribeToTenantPresence(activeMembership.tenantId, setPresenceList);
+      return () => {
+        unsubscribeMembers();
+        unsubscribePresence();
+      };
     }
   }, [activeMembership?.tenantId]);
 
@@ -69,8 +75,12 @@ export const MultiAgentView = () => {
       if (!newAsesor.name || !newAsesor.email) { addToast('Nombre y correo son obligatorios', 'warning'); return; }
       setIsInviting(true);
       try {
-        await UserService.inviteUser(activeMembership.tenantId, newAsesor.email, newAsesor.name, 'Asesor Comercial', user.id);
-        addToast('Asesor invitado correctamente.', 'success');
+        const newMembershipId = await UserService.inviteUser(activeMembership.tenantId, newAsesor.email, newAsesor.name, 'Asesor Comercial', user.id);
+        await updateConfig({
+          ...config,
+          includedUserIds: Array.from(new Set([...config.includedUserIds, newMembershipId])),
+        });
+        addToast('Asesor invitado y agregado al equipo.', 'success');
         setIsAddModalOpen(false);
         setNewAsesor({ name: '', email: '' });
       } catch (error: any) {
@@ -125,7 +135,7 @@ export const MultiAgentView = () => {
   // afecta la cuenta del vendedor ni su lugar en "Equipo Asignado", solo si
   // puede recibir la próxima conversación por round-robin).
   const toggleLeadEnabled = async (identifier: string) => {
-    const currentlyEligible = configuredTeam
+    const currentlyEligible = configuredTeamWithPresence
       .filter(m => isEligibleForAutoLeads(m, config))
       .map(getMemberIdentifier);
     const newSet = currentlyEligible.includes(identifier)
@@ -146,16 +156,23 @@ export const MultiAgentView = () => {
   // dentro de los active, "Recibe leads" (leadEnabledUserIds) puede
   // desactivar la elegibilidad para asignación AUTOMÁTICA sin tocar su cuenta.
   const teamMembers = memberships.filter(m => !m.id.startsWith('impersonated_'));
+  const presenceByUid = new Map(presenceList.map(p => [p.uid, p.operationalStatus]));
   const configuredTeam = teamMembers.filter(m => config.includedUserIds.includes(m.userId || m.id));
-  const eligibleForLeads = configuredTeam.filter(m => isEligibleForAutoLeads(m, config));
+  const configuredTeamWithPresence = configuredTeam.map(m => ({
+    ...m,
+    operationalStatus: m.userId ? presenceByUid.get(m.userId) : undefined,
+  }));
+  const eligibleForLeads = configuredTeamWithPresence.filter(m => isEligibleForAutoLeads(m, config));
+  const eligibleNow = configuredTeamWithPresence.filter(m => isEligibleRightNow(m, config));
   const eligibleCount = eligibleForLeads.length;
+  const eligibleNowCount = eligibleNow.length;
   // Vista previa del próximo turno — puramente informativa; la decisión real
   // la toma el backend (assignConversationAdvisor) dentro de una transacción,
-  // esto solo replica la misma regla de orden para mostrarla en la UI.
-  const eligibleIdsSorted = eligibleForLeads.map(getMemberIdentifier).sort();
+  // esto solo replica la misma regla de orden y presencia ('working').
+  const eligibleIdsSorted = eligibleNow.map(getMemberIdentifier).sort();
   const cursorIdx = config.roundRobinCursor ? eligibleIdsSorted.indexOf(config.roundRobinCursor) : -1;
   const nextTurnIdentifier = eligibleIdsSorted.length > 0 ? eligibleIdsSorted[(cursorIdx + 1) % eligibleIdsSorted.length] : null;
-  const nextTurnMember = nextTurnIdentifier ? eligibleForLeads.find(m => getMemberIdentifier(m) === nextTurnIdentifier) : null;
+  const nextTurnMember = nextTurnIdentifier ? eligibleNow.find(m => getMemberIdentifier(m) === nextTurnIdentifier) : null;
 
   const STATUS_META: Record<string, { label: string; className: string }> = {
     prepared: { label: 'Preparado', className: 'bg-violet-50 text-violet-600 dark:bg-violet-900/20 dark:text-violet-400' },
@@ -181,9 +198,15 @@ export const MultiAgentView = () => {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1877F2]/8 rounded-xl">
+            <div
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1877F2]/8 rounded-xl"
+              title={`${eligibleNowCount} en turno ('Trabajando') de ${eligibleCount} configurado(s) para recibir leads`}
+            >
               <UsersIcon className="w-3.5 h-3.5 text-[#1877F2]" />
-              <span className="text-xs font-black text-[#1877F2]">{eligibleCount} elegibles</span>
+              <span className="text-xs font-black text-[#1877F2]">
+                {eligibleNowCount} en turno
+                {eligibleCount > eligibleNowCount ? ` · ${eligibleCount} config.` : ''}
+              </span>
             </div>
             <button onClick={handleSave} disabled={isSaving}
               className="flex items-center gap-2 px-5 py-2.5 bg-[#1877F2] hover:bg-blue-600 text-white text-xs font-black rounded-xl shadow-sm shadow-[#1877F2]/20 transition-all disabled:opacity-50">
@@ -252,6 +275,10 @@ export const MultiAgentView = () => {
                       </p>
                       {eligibleCount === 0 ? (
                         <p className="text-[10px] font-bold text-red-500 mt-2">⚠ Sin asesores elegibles — las conversaciones nuevas quedarán sin asignar.</p>
+                      ) : eligibleNowCount === 0 ? (
+                        <p className="text-[10px] font-bold text-amber-600 dark:text-amber-400 mt-2">
+                          ⚠ Hay {eligibleCount} asesor(es) configurados, pero ninguno inició turno ('Trabajando') todavía.
+                        </p>
                       ) : nextTurnMember ? (
                         <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 mt-2">Próximo turno: {nextTurnMember.name || nextTurnMember.email || 'Sin nombre'}</p>
                       ) : null}
@@ -329,9 +356,10 @@ export const MultiAgentView = () => {
                   <p className="text-xs text-slate-300 mt-1">Agregá asesores para comenzar</p>
                 </div>
               )}
-              {configuredTeam.map((m) => {
+              {configuredTeamWithPresence.map((m) => {
                 const identifier = m.userId || m.id;
                 const isActiveStatus = m.status === 'active';
+                const isWorking = m.operationalStatus === 'working';
                 const statusMeta = STATUS_META[m.status] || STATUS_META.active;
                 const initials = m.name ? m.name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2) : (m.email?.charAt(0).toUpperCase() || 'U');
                 const receivesLeads = isEligibleForAutoLeads(m, config);
@@ -358,10 +386,15 @@ export const MultiAgentView = () => {
                         {m.role}
                       </span>
                     </div>
-                    <div className="col-span-2 flex justify-center">
+                    <div className="col-span-2 flex flex-col items-center gap-1">
                       <span className={`px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-widest ${statusMeta.className}`}>
                         {statusMeta.label}
                       </span>
+                      {isActiveStatus && (
+                        <span className={`text-[9px] font-bold ${isWorking ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+                          {isWorking ? '● En turno' : '○ Fuera de turno'}
+                        </span>
+                      )}
                     </div>
                     <div className="col-span-3 flex justify-end items-center gap-2">
                       {isActiveStatus ? (

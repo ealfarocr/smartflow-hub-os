@@ -1,59 +1,85 @@
 import { useState, useEffect } from 'react';
 import {
   Check, ChevronLeft, ShieldCheck, Rocket, ArrowRight,
-  Lock, Zap, Building2, Globe, Briefcase, AlertCircle
+  Lock, Zap, Building2, Briefcase, AlertCircle, CheckCircle2, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { SuperAdminService } from '../../services/firebase/SuperAdminService';
+import { auth } from '@/lib/firebase';
+import { AuthService } from '@/services/AuthService';
 import { OnboardingService } from '../../services/OnboardingService';
 import { slugifyTenantId } from '@/utils/slug';
+import { detectCurrencyFromTimezone, INDUSTRY_TEMPLATES } from '@/utils/industryTemplates';
 import { PayPalScriptProvider, PayPalButtons } from "@paypal/react-paypal-js";
-
-const TOOLS = [
-  { id: 't2', key: 'hasMultiAgent',      emoji: '💬', label: 'WhatsApp Coexistente', desc: 'CRM profesional multi-agente con conexión oficial de WhatsApp API y 300 créditos de reactivación.', price: 69 },
-  { id: 't3', key: 'hasAiAgent',         emoji: '🤖', label: 'Agente IA',      desc: 'IA que responde, califica y agenda citas automáticamente en el chat.', price: 49 },
-  { id: 't4', key: 'hasQualityAuditor',  emoji: '🛡️', label: 'Auditor IA',   desc: 'Audita chats, evalúa asesores y detecta cierres perdidos con IA.',     price: 25 },
-  { id: 't5', key: 'hasPaymentLinks',    emoji: '💳', label: 'Links de pago',        desc: 'Genera enlaces de pago y cobro seguro por WhatsApp con tarjeta o PayPal.',      price: 12 },
-  { id: 't6', key: 'hasQuotes',          emoji: '📄', label: 'Cotizaciones',     desc: 'Genera cotizaciones y propuestas PDF profesionales en segundos.',    price: 15 },
-  { id: 't7', key: 'hasCatalog',         emoji: '📁', label: 'Catálogo',    desc: 'Organiza productos, servicios y precios para tus cotizaciones.',       price: 27 },
-  { id: 't9', key: 'hasAgenda',          emoji: '🗓️', label: 'Agenda inteligente',  desc: 'Calendario para agendar citas con recordatorios y confirmación automática.', price: 20 },
-];
-
-const PACK_CONFIG: Record<string, { label: string; tools: string[]; price: number; originalPrice: number }> = {
-  esencial: { label: 'Pack Esencial',  tools: ['hasMultiAgent', 'hasAiAgent'],                                                                         price: 100, originalPrice: 118 },
-  equipo:   { label: 'Pack Equipo',    tools: ['hasMultiAgent', 'hasAiAgent', 'hasQuotes'],                                                             price: 113, originalPrice: 133 },
-  completo: { label: 'Stack Completo', tools: ['hasMultiAgent', 'hasAiAgent', 'hasQualityAuditor', 'hasPaymentLinks', 'hasQuotes', 'hasCatalog', 'hasAgenda'], price: 167, originalPrice: 197 },
-};
+import {
+  CHECKOUT_TOOLS,
+  PACK_CONFIG,
+  PRICE_CAP_USD,
+  calculateCheckoutTotal,
+  parseToolsParam,
+} from './checkoutPricing';
 
 export const CheckoutView = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const packParam = searchParams.get('pack') ?? '';
+  const codeParam = searchParams.get('code') ?? '';
+  const toolsParam = searchParams.get('tools');
   const packConfig = PACK_CONFIG[packParam] ?? null;
   const [ignorePackMode, setIgnorePackMode] = useState(false);
   const isPackMode = !!packConfig && !ignorePackMode;
 
+  const CHECKOUT_STORAGE_KEY = 'sf_checkout_selected_tools';
   const [currentStep, setCurrentStep] = useState(0);
-  const [selectedTools, setSelectedTools] = useState<string[]>([]);
+  const [selectedTools, setSelectedTools] = useState<string[]>(() => {
+    if (packConfig) return packConfig.tools;
+    const fromUrl = parseToolsParam(toolsParam);
+    if (fromUrl.length > 0) return fromUrl;
+    try {
+      const saved = sessionStorage.getItem(CHECKOUT_STORAGE_KEY);
+      if (saved) return parseToolsParam(saved);
+    } catch {
+      // ignorar si sessionStorage no está disponible
+    }
+    return [];
+  });
 
   useEffect(() => {
-    if (packConfig) setSelectedTools(packConfig.tools);
-  }, []);
+    if (packConfig) {
+      setSelectedTools(packConfig.tools);
+    }
+  }, [packConfig]);
+
+  useEffect(() => {
+    try {
+      if (selectedTools.length > 0) {
+        sessionStorage.setItem(CHECKOUT_STORAGE_KEY, selectedTools.join(','));
+      } else {
+        sessionStorage.removeItem(CHECKOUT_STORAGE_KEY);
+      }
+    } catch {
+      // ignorar si sessionStorage no está disponible
+    }
+  }, [selectedTools]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [error, setError] = useState('');
-  const [isCheckingTradeName, setIsCheckingTradeName] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
+  const [googleUser, setGoogleUser] = useState<{ uid: string; email: string } | null>(() => {
+    const u = auth.currentUser;
+    return u?.email ? { uid: u.uid, email: u.email } : null;
+  });
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [showOptionalDetails, setShowOptionalDetails] = useState(false);
 
   const [formData, setFormData] = useState({
     businessName: '',
     tradeName: '',
-    industry: 'Inmobiliaria',
+    industry: 'servicios',
     whatsapp: '',
-    adminEmail: '',
+    adminEmail: auth.currentUser?.email || '',
     password: '',
-    currency: 'USD'
+    currency: detectCurrencyFromTimezone()
   });
 
   const steps = [{ title: 'Tu Negocio' }, { title: 'Herramientas' }, { title: 'Confirmar' }];
@@ -61,13 +87,17 @@ export const CheckoutView = () => {
   const toggleTool = (key: string) =>
     setSelectedTools(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
 
-  const totalRaw = selectedTools.reduce((acc, key) => {
-    const t = TOOLS.find(t => t.key === key);
-    return acc + (t?.price ?? 0);
-  }, 0);
-  const total = totalRaw > 197 ? 197 : totalRaw;
-  const isCapped = totalRaw > 197;
-  const effectiveTotal = packConfig ? packConfig.price : total;
+  const pricing = calculateCheckoutTotal({
+    selectedTools,
+    packKey: packParam || null,
+    promoCode: codeParam || null,
+    ignorePackMode,
+  });
+  const totalRaw = pricing.rawTotal;
+  const total = pricing.cappedTotal;
+  const isCapped = pricing.isCapped;
+  const effectiveTotal = pricing.finalTotal;
+  const appliedPromoCode = pricing.appliedPromoCode;
 
   const slugify = slugifyTenantId;
 
@@ -80,32 +110,51 @@ export const CheckoutView = () => {
     }));
   };
 
+  const handleGoogleSignup = async () => {
+    setError('');
+    setIsGoogleLoading(true);
+    try {
+      const user = await AuthService.loginWithGoogle();
+      if (user?.email) {
+        setGoogleUser({ uid: user.uid, email: user.email });
+        setFormData(prev => ({ ...prev, adminEmail: user.email || '', password: '' }));
+      }
+    } catch (err: any) {
+      if (err?.code === 'auth/popup-closed-by-user') return;
+      setError('No se pudo conectar con Google. Puedes continuar con tu correo.');
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  };
+
+  const handleSwitchGoogleAccount = async () => {
+    await AuthService.logout().catch(() => {});
+    setGoogleUser(null);
+    setFormData(prev => ({ ...prev, adminEmail: '', password: '' }));
+  };
+
   const handleNext = async () => {
     setError('');
     if (currentStep === 0) {
-      if (!formData.businessName || !formData.adminEmail || !formData.password) {
-        setError('Por favor completa los campos obligatorios (*).');
+      if (!formData.businessName.trim()) {
+        setError('Escribe el nombre de tu negocio para continuar.');
         return;
       }
-      if (formData.password.length < 6) {
-        setError('La contraseña debe tener al menos 6 caracteres.');
-        return;
+      if (!googleUser) {
+        if (!formData.adminEmail.trim() || !formData.password) {
+          setError('Usa Google en 1 clic o ingresa tu correo y contraseña.');
+          return;
+        }
+        if (formData.password.length < 6) {
+          setError('La contraseña debe tener al menos 6 caracteres.');
+          return;
+        }
       }
-      let tradeName = formData.tradeName || slugify(formData.businessName);
-      try {
-        setIsCheckingTradeName(true);
-        const available = await SuperAdminService.isTenantNameAvailable(tradeName);
-        if (!available) tradeName = tradeName + Math.floor(Math.random() * 900 + 100);
-        setFormData(prev => ({ ...prev, tradeName }));
-      } catch (err) {
-        console.error('Error checking trade name:', err);
-      } finally {
-        setIsCheckingTradeName(false);
-      }
+      const autoTradeName = formData.tradeName || slugify(formData.businessName);
+      setFormData(prev => ({ ...prev, tradeName: autoTradeName }));
     }
     if (currentStep < steps.length - 1) {
       const nextStep = (currentStep === 0 && isPackMode) ? 2 : currentStep + 1;
-      // Lead: usuario completó sus datos y avanza al paso de herramientas/pago
       if (currentStep === 0) (window as any).fbq?.('track', 'Lead');
       setCurrentStep(nextStep);
       window.scrollTo(0, 0);
@@ -117,20 +166,28 @@ export const CheckoutView = () => {
   const handleFinalize = async () => {
     try {
       setIsSubmitting(true);
+      setError('');
       const tradeName = formData.tradeName || slugify(formData.businessName);
+      const activeUser = auth.currentUser;
+      const useActiveGoogleSession = Boolean(googleUser && activeUser);
+
       await OnboardingService.registerNewBusiness({
-        businessName: formData.businessName,
+        businessName: formData.businessName.trim(),
         tradeName,
-        email: formData.adminEmail,
-        password: formData.password,
-        phone: formData.whatsapp,
+        email: useActiveGoogleSession ? (activeUser?.email || formData.adminEmail) : formData.adminEmail.trim(),
+        ...(useActiveGoogleSession ? {} : { password: formData.password }),
+        phone: formData.whatsapp.trim(),
         industry: formData.industry,
         currency: formData.currency,
         selectedFeatures: selectedTools
       });
       (window as any).fbq?.('track', 'CompleteRegistration');
-      // Recarga completa para que onAuthStateChanged lea la membresía ya creada
-      setTimeout(() => { window.location.href = '/dashboard'; }, 1500);
+      try {
+        sessionStorage.removeItem(CHECKOUT_STORAGE_KEY);
+      } catch {
+        // ignorar
+      }
+      setTimeout(() => { window.location.href = '/dashboard'; }, 1200);
     } catch (err: any) {
       setError(err.message || 'Hubo un error al crear tu cuenta.');
     } finally {
@@ -198,12 +255,42 @@ export const CheckoutView = () => {
                   ))}
                 </div>
               </div>
-              <div className="bg-white/10 border border-white/20 p-4 rounded-2xl">
-                <div className="flex items-center gap-2 text-white/80 mb-1">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span className="text-[9px] font-black uppercase tracking-wider">Pago Seguro</span>
+              <div className="space-y-4">
+                <div className="bg-white/10 border border-white/20 p-4 rounded-2xl space-y-2.5">
+                  <div className="flex items-center justify-between text-white">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-white/75">Tu plan en curso</span>
+                    <span className="text-xs font-black">
+                      {effectiveTotal === 0 ? 'GRATIS' : `$${effectiveTotal}/mes`}
+                    </span>
+                  </div>
+                  <div className="space-y-1 text-[11px] text-white/85">
+                    <div className="flex items-center justify-between">
+                      <span>✓ CRM Base</span>
+                      <span className="text-emerald-300 font-bold">$0</span>
+                    </div>
+                    {selectedTools.map((key) => {
+                      const t = CHECKOUT_TOOLS.find((item) => item.key === key);
+                      return t ? (
+                        <div key={key} className="flex items-center justify-between gap-2">
+                          <span className="truncate">{t.emoji} {t.label}</span>
+                          <span className="font-bold text-white/75">${t.price}</span>
+                        </div>
+                      ) : null;
+                    })}
+                  </div>
+                  {isCapped && (
+                    <p className="text-[10px] font-black text-emerald-300 pt-1 border-t border-white/15">
+                      Tope máximo ${PRICE_CAP_USD}/mes aplicado
+                    </p>
+                  )}
                 </div>
-                <p className="text-[10px] text-white/50 leading-relaxed">Encriptación AES-256 de grado bancario.</p>
+                <div className="bg-white/10 border border-white/20 p-4 rounded-2xl">
+                  <div className="flex items-center gap-2 text-white/80 mb-1">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span className="text-[9px] font-black uppercase tracking-wider">Pago Seguro</span>
+                  </div>
+                  <p className="text-[10px] text-white/50 leading-relaxed">Encriptación AES-256 de grado bancario.</p>
+                </div>
               </div>
             </div>
 
@@ -219,76 +306,173 @@ export const CheckoutView = () => {
                 )}
 
 
-                {/* STEP 0: Datos del negocio */}
+                {/* STEP 0: Datos del negocio (simplificado) */}
                 {currentStep === 0 && (
-                  <div className="space-y-8">
+                  <div className="space-y-6">
                     <div>
-                      <h2 className="text-3xl font-black text-slate-900 mb-2">Tu Transformación Digital</h2>
-                      <p className="text-slate-400 text-sm">Comencemos con los detalles de tu negocio.</p>
+                      <h2 className="text-3xl font-black text-slate-900 mb-2">
+                        {effectiveTotal > 0 ? 'Crea tu cuenta para activar tu plan' : 'Crea tu Hub en 1 minuto'}
+                      </h2>
+                      <p className="text-slate-400 text-sm">
+                        {effectiveTotal > 0
+                          ? 'Guardamos tu selección de herramientas. En el siguiente paso podrás sumar más, pagar y pasar directo a la instalación.'
+                          : 'Sin configuraciones técnicas. Solo dinos cómo se llama tu negocio.'}
+                      </p>
                     </div>
+
+                    {selectedTools.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#EEF4FF] border border-[#1877F2]/20 rounded-2xl px-5 py-3.5">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-black text-[#1877F2] uppercase tracking-wider">
+                            Recordamos tu selección desde la web · ${effectiveTotal}/mes
+                          </p>
+                          <p className="text-xs font-bold text-slate-700 truncate mt-0.5">
+                            CRM Base + {selectedTools
+                              .map((key) => CHECKOUT_TOOLS.find((t) => t.key === key)?.label)
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => { setIgnorePackMode(true); setCurrentStep(1); window.scrollTo(0, 0); }}
+                          className="text-xs font-black text-[#1877F2] hover:underline whitespace-nowrap shrink-0"
+                        >
+                          Editar o sumar más →
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Google 1-click */}
+                    {googleUser ? (
+                      <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-2xl px-5 py-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-emerald-800 uppercase tracking-wider">Cuenta conectada</p>
+                            <p className="text-sm font-bold text-slate-800 truncate">{googleUser.email}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleSwitchGoogleAccount}
+                          className="text-xs font-bold text-emerald-700 hover:underline shrink-0"
+                        >
+                          Cambiar cuenta
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleGoogleSignup}
+                        disabled={isGoogleLoading}
+                        className="w-full flex items-center justify-center gap-3 px-6 py-4 bg-white border-2 border-slate-200 hover:border-[#1877F2] rounded-2xl shadow-sm hover:shadow-md transition-all disabled:opacity-60"
+                      >
+                        <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+                          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                        </svg>
+                        <span className="text-sm font-black text-slate-800">
+                          {isGoogleLoading ? 'Conectando con Google...' : 'Continuar con Google en 1 clic'}
+                        </span>
+                      </button>
+                    )}
+
+                    {/* Campos esenciales */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <div className="space-y-1.5">
-                        <label className={lbl}>Nombre del Negocio *</label>
+                        <label className={lbl}>Nombre de tu Negocio *</label>
                         <div className="relative">
                           <Building2 className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
-                          <input type="text" placeholder="Ej: Solar Power MX" className={inpIcon}
+                          <input type="text" placeholder="Ej: Clínica Sonrisa, Café Central..." className={inpIcon}
                             value={formData.businessName} onChange={(e) => handleBusinessNameChange(e.target.value)} />
                         </div>
                       </div>
                       <div className="space-y-1.5">
-                        <label className={lbl}>Subdominio (Hub ID)</label>
-                        <div className="relative">
-                          <Globe className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
-                          <input type="text" placeholder="ej: solarpower" className={inpIcon}
-                            value={formData.tradeName}
-                            onChange={(e) => setFormData({ ...formData, tradeName: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })} />
-                        </div>
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className={lbl}>WhatsApp</label>
-                        <input type="tel" placeholder="+52 1 55..." className={inp}
-                          value={formData.whatsapp} onChange={(e) => setFormData({ ...formData, whatsapp: e.target.value })} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className={lbl}>Moneda Principal</label>
-                        <select 
+                        <label className={lbl}>¿A qué te dedicas?</label>
+                        <select
                           className={inp}
-                          value={formData.currency || 'USD'}
-                          onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+                          value={formData.industry}
+                          onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
                         >
-                          <option value="USD">🇺🇸 USD - Dólar Estadounidense</option>
-                          <option value="MXN">🇲🇽 MXN - Peso Mexicano</option>
-                          <option value="CRC">🇨🇷 CRC - Colón Costarricense</option>
-                          <option value="COP">🇨🇴 COP - Peso Colombiano</option>
-                          <option value="PEN">🇵🇪 PEN - Sol Peruano</option>
-                          <option value="CLP">🇨🇱 CLP - Peso Chileno</option>
-                          <option value="ARS">🇦🇷 ARS - Peso Argentino</option>
-                          <option value="GTQ">🇬🇹 GTQ - Quetzal Guatemalteco</option>
-                          <option value="HNL">🇭🇳 HNL - Lempira Hondureña</option>
-                          <option value="NIO">🇳🇮 NIO - Córdoba Nicaragüense</option>
-                          <option value="SVC">🇸🇻 SVC - Colón Salvadoreño</option>
-                          <option value="PAB">🇵🇦 PAB - Balboa Panameño</option>
-                          <option value="DOP">🇩🇴 DOP - Peso Dominicano</option>
-                          <option value="BOB">🇧🇴 BOB - Boliviano</option>
-                          <option value="PYG">🇵🇾 PYG - Guaraní Paraguayo</option>
-                          <option value="UYU">🇺🇾 UYU - Peso Uruguayo</option>
-                          <option value="EUR">🇪🇺 EUR - Euro</option>
-                          <option value="GBP">🇬🇧 GBP - Libra Esterlina</option>
+                          {Object.values(INDUSTRY_TEMPLATES).map((tpl) => (
+                            <option key={tpl.id} value={tpl.id}>{tpl.label}</option>
+                          ))}
                         </select>
                       </div>
-                      <div className="space-y-1.5">
-                        <label className={lbl}>Email del Administrador *</label>
-                        <input type="email" placeholder="admin@tuempresa.com" className={inp}
-                          value={formData.adminEmail} onChange={(e) => setFormData({ ...formData, adminEmail: e.target.value })} />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className={lbl}>Contraseña *</label>
+                    </div>
+
+                    {/* Correo / contraseña solo si no conectó con Google */}
+                    {!googleUser && (
+                      <>
                         <div className="relative">
-                          <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
-                          <input type="password" placeholder="Mínimo 6 caracteres" className={inpIcon}
-                            value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
+                          <div className="absolute inset-0 flex items-center">
+                            <div className="w-full border-t border-slate-100" />
+                          </div>
+                          <div className="relative flex justify-center text-[10px] font-black uppercase tracking-widest">
+                            <span className="px-3 bg-white text-slate-400">o crea tu cuenta con correo</span>
+                          </div>
                         </div>
-                      </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                          <div className="space-y-1.5">
+                            <label className={lbl}>Tu Correo *</label>
+                            <input type="email" placeholder="tu@negocio.com" className={inp}
+                              value={formData.adminEmail} onChange={(e) => setFormData({ ...formData, adminEmail: e.target.value })} />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className={lbl}>Contraseña *</label>
+                            <div className="relative">
+                              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-300" />
+                              <input type="password" placeholder="Mínimo 6 caracteres" className={inpIcon}
+                                value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* Opciones secundarias colapsadas */}
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setShowOptionalDetails(v => !v)}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-[#1877F2] transition-colors"
+                      >
+                        {showOptionalDetails ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        Cambiar moneda ({formData.currency}) / Teléfono opcional
+                      </button>
+                      {showOptionalDetails && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mt-4 p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                          <div className="space-y-1.5">
+                            <label className={lbl}>Moneda Principal</label>
+                            <select
+                              className={inp}
+                              value={formData.currency || 'USD'}
+                              onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+                            >
+                              <option value="USD">🇺🇸 USD - Dólar Estadounidense</option>
+                              <option value="CRC">🇨🇷 CRC - Colón Costarricense</option>
+                              <option value="MXN">🇲🇽 MXN - Peso Mexicano</option>
+                              <option value="COP">🇨🇴 COP - Peso Colombiano</option>
+                              <option value="PEN">🇵🇪 PEN - Sol Peruano</option>
+                              <option value="CLP">🇨🇱 CLP - Peso Chileno</option>
+                              <option value="ARS">🇦🇷 ARS - Peso Argentino</option>
+                              <option value="GTQ">🇬🇹 GTQ - Quetzal Guatemalteco</option>
+                              <option value="HNL">🇭🇳 HNL - Lempira Hondureña</option>
+                              <option value="NIO">🇳🇮 NIO - Córdoba Nicaragüense</option>
+                              <option value="DOP">🇩🇴 DOP - Peso Dominicano</option>
+                              <option value="EUR">🇪🇺 EUR - Euro</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className={lbl}>WhatsApp del negocio (opcional)</label>
+                            <input type="tel" placeholder="+506 8888 8888" className={inp}
+                              value={formData.whatsapp} onChange={(e) => setFormData({ ...formData, whatsapp: e.target.value })} />
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -298,8 +482,10 @@ export const CheckoutView = () => {
                   <div className="space-y-6">
                     <div className="flex items-start justify-between gap-4">
                       <div>
-                        <h2 className="text-3xl font-black text-slate-900 mb-1">Arma tu Suite Premium</h2>
-                        <p className="text-slate-400 text-sm">CRM Base incluido gratis. Elige tus herramientas avanzadas.</p>
+                        <h2 className="text-3xl font-black text-slate-900 mb-1">Revisa o suma más herramientas</h2>
+                        <p className="text-slate-400 text-sm">
+                          CRM Base incluido gratis · {selectedTools.length} de {CHECKOUT_TOOLS.length} módulos activos.
+                        </p>
                       </div>
                       {total > 0 && (
                         <div className="text-right flex-shrink-0 bg-[#EEF4FF] px-4 py-3 rounded-2xl border border-[#1877F2]/15">
@@ -312,6 +498,29 @@ export const CheckoutView = () => {
                         </div>
                       )}
                     </div>
+
+                    {selectedTools.length < CHECKOUT_TOOLS.length && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gradient-to-r from-[#1877F2]/10 via-sky-50 to-emerald-50 border border-[#1877F2]/20">
+                        <div>
+                          <p className="text-xs font-black text-slate-900">
+                            🚀 Activar Plan Buffet Completo — Tope máximo ${PRICE_CAP_USD}/mes
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                            Lleva las {CHECKOUT_TOOLS.length} herramientas por solo +${Math.max(0, PRICE_CAP_USD - total)}/mes más sobre tu selección actual.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIgnorePackMode(true);
+                            setSelectedTools(CHECKOUT_TOOLS.map((t) => t.key));
+                          }}
+                          className="px-4 py-2.5 rounded-xl bg-[#1877F2] hover:bg-[#1565D8] text-white text-xs font-black whitespace-nowrap shadow-sm transition-all"
+                        >
+                          Agregar todo (${PRICE_CAP_USD}/m)
+                        </button>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                       {/* SLOT 1: CRM Base (Siempre Incluido) */}
@@ -327,7 +536,7 @@ export const CheckoutView = () => {
                       </div>
 
                       {/* SLOTS 2-8: Herramientas Seleccionables */}
-                      {TOOLS.map((tool) => {
+                      {CHECKOUT_TOOLS.map((tool) => {
                         const active = selectedTools.includes(tool.key);
                         return (
                           <button
@@ -345,16 +554,19 @@ export const CheckoutView = () => {
                             <p className={`text-[10px] font-black uppercase tracking-tight leading-none ${active ? 'text-[#1877F2]' : 'text-slate-900'}`}>
                               {tool.label}
                             </p>
-                            <div className="mt-auto pt-2 flex flex-col items-center">
-                              <span className={`text-[9px] font-black uppercase tracking-widest ${active ? 'text-[#1877F2]' : 'text-slate-500'}`}>
-                                ${tool.price}/m
-                              </span>
-                              {active && (
-                                <div className="absolute top-2 right-2 w-4 h-4 bg-[#1877F2] rounded-full flex items-center justify-center shadow-lg">
-                                  <Check className="w-2.5 h-2.5 text-white" />
-                                </div>
-                              )}
-                            </div>
+                              <div className="mt-auto pt-2 flex flex-col items-center">
+                                <span className={`text-[9px] font-black uppercase tracking-widest ${active ? 'text-[#1877F2]' : 'text-slate-500'}`}>
+                                  {active ? '✓ Seleccionado' : `$${tool.price}/m`}
+                                </span>
+                                {active && (
+                                  <span className="text-[9px] font-bold text-slate-400 mt-0.5">${tool.price}/m</span>
+                                )}
+                                {active && (
+                                  <div className="absolute top-2 right-2 w-4 h-4 bg-[#1877F2] rounded-full flex items-center justify-center shadow-lg">
+                                    <Check className="w-2.5 h-2.5 text-white" />
+                                  </div>
+                                )}
+                              </div>
                           </button>
                         );
                       })}
@@ -450,8 +662,11 @@ export const CheckoutView = () => {
                               className="mt-1 w-4 h-4 rounded border-slate-300 text-[#1877F2] focus:ring-[#1877F2]"
                             />
                             <label htmlFor="legalConfirmFree" className="text-[10px] text-slate-500 leading-tight">
-                              He leído y acepto los <a href="https://smartflow-hub-landing.web.app/terminos.html" target="_blank" className="text-[#1877F2] font-bold">Términos de Servicio</a> y la <a href="https://smartflow-hub-landing.web.app/privacidad.html" target="_blank" className="text-[#1877F2] font-bold">Política de Privacidad</a>*.
+                              He leído y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" className="text-[#1877F2] font-bold">Términos de Servicio</a> y la <a href="https://hubos.smartflow-suite.com/privacidad.html" target="_blank" rel="noreferrer" className="text-[#1877F2] font-bold">Política de Privacidad</a>*.
                             </label>
+                          </div>
+                          <div className="mb-4 px-3 py-2.5 rounded-xl bg-blue-50/70 text-[11px] font-semibold text-slate-600 text-left">
+                            Siguiente paso: entrarás directo a tu <strong>Guía de Instalación paso a paso</strong> para dejar tu CRM listo en producción.
                           </div>
                           <button
                             onClick={() => handleFinalize()}
@@ -481,7 +696,7 @@ export const CheckoutView = () => {
                               <span className="text-[10px] font-black text-emerald-500 bg-emerald-50 px-2 py-0.5 rounded-full">GRATIS</span>
                             </div>
                             {selectedTools.map(key => {
-                              const tool = TOOLS.find(t => t.key === key);
+                              const tool = CHECKOUT_TOOLS.find(t => t.key === key);
                               return tool ? (
                                 <div key={key} className="flex justify-between items-center">
                                   <span className="text-sm text-slate-600 flex items-center gap-2">
@@ -494,14 +709,26 @@ export const CheckoutView = () => {
                             {isCapped && (
                               <div className="bg-gradient-to-r from-[#1877F2]/10 to-[#10B981]/10 border border-[#1877F2]/20 p-3.5 rounded-2xl flex items-center justify-between text-[#1877F2] text-xs font-bold animate-pulse">
                                 <span className="flex items-center gap-1.5">🚀 Tope Stack Completo</span>
-                                <span className="bg-[#10B981] text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">Capped $197/mes</span>
+                                <span className="bg-[#10B981] text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase">Capped ${PRICE_CAP_USD}/mes</span>
+                              </div>
+                            )}
+                            {appliedPromoCode && (
+                              <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl flex items-center justify-between text-emerald-700 text-xs font-bold">
+                                <span>Cupón {appliedPromoCode} ({pricing.discountPercent}% OFF)</span>
+                                <span>-${pricing.discountAmount}/mes</span>
                               </div>
                             )}
                             <div className="pt-2.5 border-t border-blue-100 flex justify-between items-center">
                               <span className="text-sm font-black text-slate-900">Total mensual</span>
                               <div className="text-right">
-                                {isPackMode && packConfig && (
+                                {(isPackMode && packConfig) && (
                                   <p className="text-xs text-slate-400 line-through">${packConfig.originalPrice}/mes</p>
+                                )}
+                                {(!isPackMode && appliedPromoCode) && (
+                                  <p className="text-xs text-slate-400 line-through">
+                                    {formData.currency === 'CRC' ? '₡' : '$'}
+                                    {(total * (formData.currency === 'CRC' ? 520 : 1)).toLocaleString()} {formData.currency}
+                                  </p>
                                 )}
                                 <span className="text-xl font-black text-[#1877F2]">
                                   {formData.currency === 'CRC' ? '₡' : '$'}
@@ -521,12 +748,25 @@ export const CheckoutView = () => {
                               </div>
                             </div>
                           )}
-                          <button
-                            onClick={() => { setSelectedTools([]); setIgnorePackMode(true); }}
-                            className="text-xs text-slate-400 hover:text-[#1877F2] transition-colors font-semibold"
-                          >
-                            → Prefiero solo el CRM Gratis (sin herramientas)
-                          </button>
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => { setIgnorePackMode(true); setCurrentStep(1); window.scrollTo(0, 0); }}
+                              className="text-xs text-[#1877F2] hover:underline transition-colors font-black"
+                            >
+                              ← Agregar o cambiar herramientas
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setSelectedTools([]); setIgnorePackMode(true); }}
+                              className="text-xs text-slate-400 hover:text-[#1877F2] transition-colors font-semibold"
+                            >
+                              Prefiero solo CRM Gratis
+                            </button>
+                          </div>
+                          <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-100 text-[11px] font-semibold text-emerald-900 leading-relaxed">
+                            ✅ <strong>Después del pago:</strong> pasarás directo al <strong>Onboarding de Instalación y Producción</strong> paso a paso para conectar WhatsApp, IA, cobros y equipo hasta dejar todo operando.
+                          </div>
                         </div>
 
                         {/* PayPal */}
@@ -551,9 +791,9 @@ export const CheckoutView = () => {
                                     onChange={(e) => setLegalAccepted(e.target.checked)}
                                     className="mt-1 w-4 h-4 rounded border-slate-300 text-[#1877F2] focus:ring-[#1877F2]"
                                   />
-                                  <label htmlFor="legalConfirmPaid" className="text-[10px] text-slate-500 leading-tight font-medium">
-                                    Confirmo que soy mayor de edad y acepto los <a href="https://smartflow-hub-landing.web.app/terminos.html" target="_blank" className="text-[#1877F2] font-bold">Términos de Servicio</a>, incluyendo la política de activación de WhatsApp (24-72h)*.
-                                  </label>
+                                    <label htmlFor="legalConfirmPaid" className="text-[10px] text-slate-500 leading-tight font-medium">
+                                      Confirmo que soy mayor de edad y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" className="text-[#1877F2] font-bold">Términos de Servicio</a>, incluyendo la política de activación de WhatsApp (24-72h)*.
+                                    </label>
                                 </div>
 
                                 <div className={!legalAccepted ? 'opacity-40 pointer-events-none grayscale' : ''}>
@@ -620,18 +860,28 @@ export const CheckoutView = () => {
                   <button
                     onClick={handleNext}
                     disabled={
-                      isSubmitting || isCheckingTradeName ||
-                      (currentStep === 0 && (!formData.businessName || !formData.adminEmail || !formData.password))
+                      isSubmitting ||
+                      (currentStep === 0 && (
+                        !formData.businessName.trim() ||
+                        (!googleUser && (!formData.adminEmail.trim() || !formData.password))
+                      ))
                     }
                     className={`h-11 px-8 rounded-full font-black text-xs uppercase tracking-widest transition-all flex items-center gap-2 ${
-                      isSubmitting || isCheckingTradeName ||
-                      (currentStep === 0 && (!formData.businessName || !formData.adminEmail || !formData.password))
+                      isSubmitting ||
+                      (currentStep === 0 && (
+                        !formData.businessName.trim() ||
+                        (!googleUser && (!formData.adminEmail.trim() || !formData.password))
+                      ))
                         ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
                         : 'bg-[#1877F2] text-white hover:bg-[#1565D8] shadow-lg shadow-[#1877F2]/20 hover:scale-105 active:scale-95'
                     }`}
                   >
-                    {isCheckingTradeName ? 'VALIDANDO...' : isSubmitting ? 'PROCESANDO...' : 'CONTINUAR'}
-                    {!isCheckingTradeName && !isSubmitting && <ArrowRight className="w-3.5 h-3.5" />}
+                    {isSubmitting
+                      ? 'PROCESANDO...'
+                      : currentStep === 1
+                        ? (effectiveTotal > 0 ? `CONTINUAR AL PAGO ($${effectiveTotal}/mes)` : 'CONTINUAR GRATIS')
+                        : 'CONTINUAR'}
+                    {!isSubmitting && <ArrowRight className="w-3.5 h-3.5" />}
                   </button>
                 )}
               </div>

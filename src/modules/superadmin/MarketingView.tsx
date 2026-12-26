@@ -176,37 +176,14 @@ export const MarketingView = () => {
     }
     setIsValidatingApi(true);
     try {
-      // 1. Validar la Página de Facebook contra la API de Meta
-      const testUrl = `https://graph.facebook.com/v18.0/${realPageId}?fields=name,picture&access_token=${realPageToken}`;
+      // 1. Validar la Página de Facebook contra la API de Meta (v22.0)
+      const testUrl = `https://graph.facebook.com/v22.0/${realPageId}?fields=name,picture&access_token=${realPageToken}`;
       const response = await fetch(testUrl);
       const data = await response.json();
       
       if (data.error) {
-        console.warn('Meta API Error, fallback to force save:', data.error);
-        addToast(`Bypasando Meta API Error: ${data.error.message}. Guardando en Modo Manual/Sandbox.`, 'warning');
-        
-        let updatedConnections: any = {
-          facebook: {
-            isConnected: true,
-            pageId: realPageId,
-            pageName: 'Página de Facebook Conectada',
-            accessToken: realPageToken,
-            avatarUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe'
-          }
-        };
-
-        if (connectingPlatform === 'instagram' && realIgBusinessId) {
-          updatedConnections.instagram = {
-            isConnected: true,
-            businessId: realIgBusinessId,
-            username: '@instagram_comercial',
-            accessToken: realPageToken
-          };
-        }
-
-        await saveConnectionsToDb(updatedConnections);
-        addToast('¡Canales de Meta conectados con éxito en Modo Sandbox/Manual! 🚀', 'success');
-        setConnectingPlatform(null);
+        console.error('Meta API Error al validar Página de Facebook:', data.error);
+        addToast(`Error de Meta API: ${data.error.message || 'No se pudo validar el Page ID o el Token'}. No se guardaron datos falsos.`, 'error');
         setIsValidatingApi(false);
         return;
       }
@@ -224,21 +201,17 @@ export const MarketingView = () => {
         }
       };
 
-      // 2. Si se proporcionó un ID de Instagram Business, validarlo también
+      // 2. Si se proporcionó un ID de Instagram Business, validarlo también (v22.0)
       if (connectingPlatform === 'instagram' && realIgBusinessId) {
-        const igTestUrl = `https://graph.facebook.com/v18.0/${realIgBusinessId}?fields=username,profile_picture_url&access_token=${realPageToken}`;
+        const igTestUrl = `https://graph.facebook.com/v22.0/${realIgBusinessId}?fields=username,profile_picture_url&access_token=${realPageToken}`;
         const igRes = await fetch(igTestUrl);
         const igData = await igRes.json();
         
         if (igData.error) {
-          console.warn('Meta IG API Error, fallback to manual IG connection:', igData.error);
-          updatedConnections.instagram = {
-            isConnected: true,
-            businessId: realIgBusinessId,
-            username: '@instagram_comercial',
-            accessToken: realPageToken
-          };
-          addToast('¡Cuenta de Instagram conectada en Modo Manual/Sandbox!', 'warning');
+          console.error('Meta IG API Error al validar Instagram:', igData.error);
+          addToast(`Error de Meta API (Instagram): ${igData.error.message || 'No se pudo validar el Instagram Business ID'}.`, 'error');
+          setIsValidatingApi(false);
+          return;
         } else {
           updatedConnections.instagram = {
             isConnected: true,
@@ -383,7 +356,7 @@ export const MarketingView = () => {
           const messageBody = `${result.facebook.hook}\n\n${result.facebook.body}\n\n${result.facebook.cta}`;
           const fbPostBody: Record<string, string> = { message: messageBody, access_token: realPageToken };
           if (fbStorageUrl) fbPostBody.link = fbStorageUrl;
-          const res = await fetch(`https://graph.facebook.com/v18.0/${realPageId}/feed`, {
+          const res = await fetch(`https://graph.facebook.com/v22.0/${realPageId}/feed`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(fbPostBody)
@@ -409,14 +382,14 @@ export const MarketingView = () => {
         try {
           const captionText = `${result.instagram.caption}\n\n${result.instagram.hashtags}`;
           const igImagePublicUrl = igStorageUrl || `https://image.pollinations.ai/prompt/${encodeURIComponent(result.blog.title + ' professional tech business dark background')}&width=1080&height=1350&nologo=true`;
-          const containerRes = await fetch(`https://graph.facebook.com/v18.0/${realIgBusinessId}/media`, {
+          const containerRes = await fetch(`https://graph.facebook.com/v22.0/${realIgBusinessId}/media`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ image_url: igImagePublicUrl, caption: captionText, access_token: realPageToken })
           });
           const containerData = await containerRes.json();
           if (containerData.id) {
-            const publishRes = await fetch(`https://graph.facebook.com/v18.0/${realIgBusinessId}/media_publish`, {
+            const publishRes = await fetch(`https://graph.facebook.com/v22.0/${realIgBusinessId}/media_publish`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ creation_id: containerData.id, access_token: realPageToken })

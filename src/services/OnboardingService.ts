@@ -1,9 +1,10 @@
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
-import { TenantFeatures, TenantPlan } from '@/types';
+import { AIAgentConfig, TenantFeatures, TenantPlan } from '@/types';
 import { slugifyTenantId } from '@/utils/slug';
 import { getIndustryTemplate } from '@/utils/industryTemplates';
+import { createAgentVersionSnapshot } from '@/modules/ai-agent/agentVersioning';
 
 export interface OnboardingData {
   businessName: string;
@@ -14,10 +15,20 @@ export interface OnboardingData {
   industry: string;
   selectedFeatures: string[]; // Viene como array de llaves desde el Checkout
   currency?: string;
+  initialAgentKnowledge?: string;
+  initialPromptOverrides?: string;
   whatsappConfig?: {
     businessId: string;
     accessToken: string;
   };
+}
+
+function buildUniqueTenantId(tradeName: string): string {
+  const slug = slugifyTenantId(tradeName);
+  if (!slug) return `t-${Date.now()}`;
+  if (slug.startsWith('t-')) return slug;
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${slug}-${suffix}`;
 }
 
 export const OnboardingService = {
@@ -26,8 +37,7 @@ export const OnboardingService = {
    */
   async registerNewBusiness(data: OnboardingData) {
     // 1. Crear el usuario en Auth (si viene con password)
-    // Nota: Si ya está logueado con Google, este paso se manejaría diferente,
-    // pero para el flujo de Checkout asumimos registro nuevo por ahora.
+    // Nota: Si ya está logueado con Google, usamos auth.currentUser directamente.
     let user;
     if (data.password) {
       const cred = await createUserWithEmailAndPassword(auth, data.email, data.password);
@@ -36,7 +46,7 @@ export const OnboardingService = {
       // Crear perfil de usuario
       await setDoc(doc(db, 'users', user.uid), {
         id: user.uid,
-        name: data.businessName, // Usamos el nombre del negocio como nombre inicial o pediremos nombre de persona
+        name: data.businessName,
         email: data.email,
         isActive: true,
         createdAt: new Date().toISOString()
@@ -47,15 +57,17 @@ export const OnboardingService = {
       if (!user) throw new Error('No hay una sesión activa para completar el registro.');
     }
 
-    // 2. Determinar el Tenant ID (usando tradeName si es posible)
-    const tenantId = slugifyTenantId(data.tradeName) || `t-${Date.now()}`;
+    // 2. Determinar un Tenant ID único sin depender de lecturas anónimas a /tenants
+    const tenantId = buildUniqueTenantId(data.tradeName || data.businessName);
     const now = new Date().toISOString();
+    const hasWhatsapp = data.selectedFeatures.includes('hasMultiAgent');
 
     // Convertir array de features a objeto TenantFeatures
     const featuresObj: TenantFeatures = {
       hasCrm: true, // Siempre incluido
       hasTasks: true, // Siempre incluido (Free Hook)
-      hasMultiAgent: data.selectedFeatures.includes('hasMultiAgent'),
+      hasMultiAgent: hasWhatsapp,
+      hasMultiAgentPanel: hasWhatsapp || data.selectedFeatures.includes('hasMultiAgentPanel'),
       hasAiAgent: data.selectedFeatures.includes('hasAiAgent'),
       hasQualityAuditor: data.selectedFeatures.includes('hasQualityAuditor'),
       hasPaymentLinks: data.selectedFeatures.includes('hasPaymentLinks'),
@@ -63,13 +75,13 @@ export const OnboardingService = {
       hasCatalog: data.selectedFeatures.includes('hasCatalog'),
       hasAgenda: data.selectedFeatures.includes('hasAgenda'),
       hasPackages: true, // Gratis con CRM Base
-      hasIntegrations: data.selectedFeatures.includes('hasIntegrations')
+      hasIntegrations: hasWhatsapp || data.selectedFeatures.includes('hasIntegrations'),
     };
 
     await setDoc(doc(db, 'tenants', tenantId), {
       id: tenantId,
       name: data.businessName,
-      tradeName: data.tradeName,
+      tradeName: data.tradeName || slugifyTenantId(data.businessName),
       ownerEmail: data.email,
       plan: 'starter' as TenantPlan,
       status: 'active',
@@ -92,11 +104,34 @@ export const OnboardingService = {
 
     // 4. Configuración inicial (Settings) con plantilla de pipeline por industria
     const industryTemplate = getIndustryTemplate(data.industry);
+    const initialKnowledge = (data.initialAgentKnowledge || '').trim();
+    const initialOverrides = (data.initialPromptOverrides || '').trim();
+
+    let aiAgentConfig: AIAgentConfig | undefined;
+    if (initialKnowledge || initialOverrides) {
+      const baseAgentConfig: AIAgentConfig = {
+        knowledgeFiles: initialKnowledge
+          ? [{ name: 'Información del proyecto', url: 'manual', type: 'text/plain', content: initialKnowledge }]
+          : [],
+        productFiles: [],
+        ...(initialOverrides ? { promptOverrides: initialOverrides } : {}),
+        defaultBotEnabled: true,
+      };
+      const initialVersions = createAgentVersionSnapshot(baseAgentConfig, initialKnowledge, {
+        createdBy: data.email || user.uid,
+        note: 'Configuración inicial del onboarding',
+      });
+      aiAgentConfig = {
+        ...baseAgentConfig,
+        configVersions: initialVersions,
+      };
+    }
+
     const initialSettings = {
       tenantId,
       company: {
         legalName: data.businessName,
-        tradeName: data.tradeName,
+        tradeName: data.businessName,
         email: data.email,
         phone: data.phone,
       },
@@ -111,6 +146,7 @@ export const OnboardingService = {
         stages: industryTemplate.stages.map((s) => s.label),
       },
       features: featuresObj,
+      ...(aiAgentConfig ? { aiAgentConfig } : {}),
       onboarding: {
         registeredAt: serverTimestamp(),
         dismissedNotificationIds: [],
@@ -118,9 +154,6 @@ export const OnboardingService = {
       },
       updatedAt: serverTimestamp(),
     };
-
-    // Por simplicidad en este MVP de Onboarding, los settings se crean con los defaults 
-    // pero con la información del negocio actual. El usuario puede personalizarlos luego.
 
     await setDoc(doc(db, 'settings', tenantId), initialSettings, { merge: true });
 

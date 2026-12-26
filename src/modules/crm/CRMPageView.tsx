@@ -5,10 +5,11 @@ import { useUIStore } from '@/stores/uiStore';
 import {
   Plus, Phone, MapPin, DollarSign, Loader2, AlertCircle,
   MessageCircle, Calendar, Edit2, Trash2, Filter, Search,
-  MessageSquare, GitMerge, X, Save, Sparkles, ArrowRight, MoreVertical, ChevronLeft, ChevronRight, Circle, CheckCircle2
+  MessageSquare, GitMerge, X, Save, Sparkles, ArrowRight, MoreVertical, ChevronLeft, ChevronRight, Circle, CheckCircle2,
+  Download, LayoutGrid, List, Flame, Clock,
 } from 'lucide-react';
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Lead } from '@/types';
@@ -18,6 +19,10 @@ import { PipelineEditor } from '../settings/PipelineEditor';
 import { PipelineStage } from '@/services/firebase/SettingsService';
 import { toDateSafe } from '@/utils/dateUtils';
 import { isAdminRole } from '@/utils/permissions';
+import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { playHoverTickSound, playMenuSelectSound, playModuleLaunchSound, playPanelOpenSound, playSuccessPulseSound } from '@/utils/uiSounds';
+import { buildLeadsCsv, computeCrmSummary, isLeadCooling, isLeadHot, parseLeadValue } from './crmHelpers';
+import { LeadDetailDrawer } from './LeadDetailDrawer';
 
 const getSourceStyles = (source: string) => {
   switch (source?.toLowerCase()) {
@@ -44,11 +49,15 @@ export const CRMPageView = () => {
   const { activeMembership, user } = useAuthStore();
   const { addToast } = useUIStore();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const searchParam = searchParams.get('search') || '';
+  const leadIdParam = searchParams.get('leadId') || '';
+  const appliedLeadDeepLinkRef = useRef(false);
   const isAdmin = isAdminRole(activeMembership?.role);
   const advisorIdScope = isAdmin ? null : (activeMembership?.userId || user?.id || null);
   const [isSeeding, setIsSeeding] = useState(false);
   const [agentFilter, setAgentFilter] = useState('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParam);
   const [agents, setAgents] = useState<{id: string, name: string, status?: string}[]>([]);
   const [agendaModalLead, setAgendaModalLead] = useState<Lead | null>(null);
   const [initialAgendaData, setInitialAgendaData] = useState({});
@@ -59,6 +68,29 @@ export const CRMPageView = () => {
   const [actionSheetLead, setActionSheetLead] = useState<Lead | null>(null);
   const [sheetMode, setSheetMode] = useState<'menu' | 'move'>('menu');
   const closeActionSheet = () => { setActionSheetLead(null); setSheetMode('menu'); };
+
+  // CRM 2.0: Vista doble (Embudo / Lista), filtros rápidos y Drawer de ficha/nuevo lead
+  const [viewMode, setViewMode] = useState<'funnel' | 'list'>(() => {
+    try {
+      return localStorage.getItem('sf_crm_view_mode') === 'list' ? 'list' : 'funnel';
+    } catch {
+      return 'funnel';
+    }
+  });
+  const [quickFilter, setQuickFilter] = useState<'all' | 'hot' | 'cooling' | 'unassigned'>('all');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<'create' | 'edit'>('create');
+  const [drawerLead, setDrawerLead] = useState<Lead | null>(null);
+
+  const changeViewMode = (mode: 'funnel' | 'list') => {
+    playMenuSelectSound();
+    setViewMode(mode);
+    try {
+      localStorage.setItem('sf_crm_view_mode', mode);
+    } catch {
+      // ignorar
+    }
+  };
 
   const { commercial, pipeline, aiAgentConfig, subscribe: subscribeSettings, updateSettings } = useSettingsStore();
   const currency = commercial?.currency || 'MX';
@@ -177,6 +209,28 @@ export const CRMPageView = () => {
     }
   }, []);
 
+  // Deep-link desde WhatsApp (?leadId=...&search=...)
+  useEffect(() => {
+    if (searchParam) {
+      setSearchQuery(searchParam);
+    }
+    appliedLeadDeepLinkRef.current = false;
+  }, [searchParam, leadIdParam]);
+
+  useEffect(() => {
+    if (!leadIdParam || appliedLeadDeepLinkRef.current || leads.length === 0) return;
+    const matched = leads.find((l) => l.id === leadIdParam);
+    if (matched) {
+      appliedLeadDeepLinkRef.current = true;
+      if (!searchParam && matched.name) {
+        setSearchQuery(matched.name);
+      }
+      if (matched.stage) {
+        setMobileStage(matched.stage);
+      }
+    }
+  }, [leadIdParam, searchParam, leads]);
+
   // Solución para compatibilidad de hydration con hello-pangea/dnd si se usa StrictMode
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
@@ -240,69 +294,59 @@ export const CRMPageView = () => {
         destination.index,
         advisorIdScope
       );
+      if (destination.droppableId !== source.droppableId) {
+        playSuccessPulseSound();
+      }
     } catch (error) {
       addToast('Error al mover lead. Reintenta.', 'error');
     }
   };
 
-  const handleEditLead = async (lead: Lead) => {
-    const newName = window.prompt('Nombre del cliente:', lead.name);
-    if (!newName) return;
-    const newPhone = window.prompt('Teléfono:', lead.phone);
-    if (!newPhone) return;
-    
-    try {
-      const { updateLead } = useLeadStore.getState();
-      await updateLead(lead.id, { name: newName, phone: newPhone });
-      addToast('Lead actualizado', 'success');
-    } catch (e) {
-      addToast('Error al actualizar', 'error');
-    }
+  const handleEditLead = (lead: Lead) => {
+    playPanelOpenSound();
+    setDrawerMode('edit');
+    setDrawerLead(lead);
+    setDrawerOpen(true);
+  };
+
+  const handleNewLead = () => {
+    playPanelOpenSound();
+    setDrawerMode('create');
+    setDrawerLead(null);
+    setDrawerOpen(true);
+  };
+
+  const handleCreateLeadSubmit = async (data: Partial<Lead>) => {
+    if (!activeMembership?.tenantId) return;
+    await createLead(activeMembership.tenantId, {
+      ...data,
+      stage: data.stage || stages.find(s => s.isDefault)?.label || stages[0]?.label || 'Nuevo',
+      advisorId: data.advisorId || activeMembership.userId || 'unassigned',
+      source: data.source || 'WhatsApp',
+      lastActivity: new Date().toISOString(),
+      ...(crmOnlyPrequalified ? { prequalified: true, prequalifiedAt: new Date().toISOString() } : {}),
+    });
+    addToast('Lead creado correctamente', 'success');
+  };
+
+  const handleUpdateLeadSubmit = async (leadId: string, data: Partial<Lead>) => {
+    const { updateLead } = useLeadStore.getState();
+    await updateLead(leadId, data);
+    addToast('Ficha actualizada', 'success');
   };
 
   const handleDeleteLead = async (lead: Lead) => {
-    const confirm1 = window.confirm(`¿Seguro que deseas ELIMINAR a ${lead.name}?\nEsta acción no se puede deshacer.`);
-    if (!confirm1) return;
-    
-    const confirm2 = window.prompt(`Para confirmar, escribe el nombre del cliente: ${lead.name}`);
-    if (confirm2 !== lead.name) {
-      addToast('El nombre no coincide. Eliminación cancelada.', 'info');
-      return;
-    }
-
-    try {
-      const { deleteLead } = useLeadStore.getState();
-      await deleteLead(lead.id);
-      addToast('Lead eliminado permanentemente', 'success');
-    } catch (e) {
-      addToast('Error al eliminar lead', 'error');
-    }
+    const { deleteLead } = useLeadStore.getState();
+    await deleteLead(lead.id);
+    addToast('Lead eliminado permanentemente', 'success');
   };
 
-  const handleNewLead = async () => {
-    if (!activeMembership?.tenantId) return;
-    const name = window.prompt('Nombre del nuevo lead:');
-    if (!name) return;
-    const phone = window.prompt('WhatsApp / Celular:', '52');
-    if (!phone) return;
-    const city = window.prompt('Ciudad:', 'México');
-    if (!city) return;
-    
-    try {
-      await createLead(activeMembership.tenantId, {
-        name,
-        phone,
-        city,
-        keyData: `$0 ${currency}`,
-        stage: stages.find(s => s.isDefault)?.label ?? stages[0]?.label ?? 'Nuevo',
-        advisorId: activeMembership.userId || 'unassigned',
-        source: 'WhatsApp',
-        ...(crmOnlyPrequalified ? { prequalified: true, prequalifiedAt: new Date().toISOString() } : {})
-      });
-      addToast('Lead creado!', 'success');
-    } catch (e) {
-      addToast('Error al crear lead', 'error');
-    }
+  const handleOpenWhatsAppLead = (lead: Lead, draft?: string) => {
+    playModuleLaunchSound();
+    const url = draft
+      ? `/conversaciones?leadId=${encodeURIComponent(lead.id)}&draftMessage=${encodeURIComponent(draft)}`
+      : `/conversaciones?leadId=${encodeURIComponent(lead.id)}`;
+    navigate(url);
   };
 
   const handleOpenAgenda = (lead: Lead) => {
@@ -378,31 +422,75 @@ export const CRMPageView = () => {
     }
   };
 
-  // Mismo filtro (agente + búsqueda) y orden que ya usaba cada columna del Kanban desktop —
-  // extraído para reutilizarlo también en el selector de etapas y la lista compacta de mobile.
-  // Para asesores, leads ya viene acotado server-side a su propio advisorId.
-  const getStageLeads = (stageLabel: string) => leads
-    .filter(l => l.stage === stageLabel)
-    .filter(l => {
-      if (crmOnlyPrequalified && l.prequalified !== true) return false;
-      if (crmMinCreatedAtMs !== null) {
-        const refDate = toDateSafe(l.prequalifiedAt || l.createdAt);
-        if (!refDate || refDate.getTime() < crmMinCreatedAtMs) return false;
+  const scopedLeads = useMemo(() => leads.filter(l => {
+    if (crmOnlyPrequalified && l.prequalified !== true) return false;
+    if (crmMinCreatedAtMs !== null) {
+      const refDate = toDateSafe(l.prequalifiedAt || l.createdAt);
+      if (!refDate || refDate.getTime() < crmMinCreatedAtMs) return false;
+    }
+    return true;
+  }), [leads, crmOnlyPrequalified, crmMinCreatedAtMs]);
+
+  const crmSummary = useMemo(() => computeCrmSummary(scopedLeads), [scopedLeads]);
+
+  const agentNameMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    agents.forEach((a) => { map[a.id] = a.name; });
+    return map;
+  }, [agents]);
+
+  const matchesActiveFilters = (l: Lead) => {
+    if (isAdmin && agentFilter !== 'all') {
+      if (agentFilter === 'unassigned') {
+        if (l.advisorId && l.advisorId !== 'unassigned') return false;
+      } else if (l.advisorId !== agentFilter) {
+        return false;
       }
-      return true;
-    })
-    .filter(l => {
-      if (!isAdmin) return true;
-      if (agentFilter === 'all') return true;
-      if (agentFilter === 'unassigned') return !l.advisorId || l.advisorId === 'unassigned';
-      return l.advisorId === agentFilter;
-    })
-    .filter(l => {
-      if (!searchQuery) return true;
-      const search = searchQuery.toLowerCase();
-      return l.name.toLowerCase().includes(search) || l.phone.includes(search);
-    })
+    }
+    if (quickFilter === 'hot' && !isLeadHot(l)) return false;
+    if (quickFilter === 'cooling' && !isLeadCooling(l)) return false;
+    if (quickFilter === 'unassigned' && l.advisorId && l.advisorId !== 'unassigned') return false;
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      const hit =
+        l.name.toLowerCase().includes(q) ||
+        l.phone.toLowerCase().includes(q) ||
+        (l.city || '').toLowerCase().includes(q) ||
+        (l.keyData || '').toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+    return true;
+  };
+
+  const filteredAllLeads = scopedLeads
+    .filter(matchesActiveFilters)
+    .slice()
+    .sort((a, b) => Date.parse(b.lastActivity || b.createdAt || '0') - Date.parse(a.lastActivity || a.createdAt || '0'));
+
+  // Mismo filtro (agente + búsqueda + quickFilter) y orden para Kanban y móvil.
+  const getStageLeads = (stageLabel: string) => scopedLeads
+    .filter(l => l.stage === stageLabel)
+    .filter(matchesActiveFilters)
     .sort((a, b) => a.orderIndex - b.orderIndex);
+
+  const handleExportCsv = () => {
+    if (filteredAllLeads.length === 0) {
+      addToast('No hay leads para exportar con los filtros actuales.', 'info');
+      return;
+    }
+    const csv = buildLeadsCsv(filteredAllLeads, agentNameMap);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `smartflow-crm-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    playSuccessPulseSound();
+    addToast(`${filteredAllLeads.length} lead${filteredAllLeads.length !== 1 ? 's' : ''} exportados a CSV`, 'success');
+  };
 
   const formatLeadActivity = (value: string) => {
     const d = toDateSafe(value);
@@ -428,114 +516,314 @@ export const CRMPageView = () => {
   if (!enabled) return null;
 
   return (
-    <div className="flex flex-col md:h-[calc(100vh-8rem)]">
-      {/* ═══ Header DESKTOP / TABLET (md+) — markup original, sin cambios ═══ */}
-      <div className="hidden md:flex items-center justify-between mb-6">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white tracking-tight">CRM / Pipeline</h1>
-            {crmOnlyPrequalified && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
-                <CheckCircle2 className="w-3 h-3" />
-                Solo precalificados WhatsApp
+    <div className="flex flex-col space-y-6 md:min-h-[calc(100vh-8rem)]">
+      {/* ═══ Header Editorial Abierto + KPI Strip sin cajas ═══ */}
+      <div className="space-y-5">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                En vivo
               </span>
-            )}
-          </div>
-          {!isAdmin && (
-            <p className="text-xs text-slate-400 font-medium">Mis Leads Asignados</p>
-          )}
-        </div>
-        <div className="flex flex-col md:flex-row md:items-center gap-4">
-          {isAdmin && (
-            <div className="relative group">
-              <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-[#1877F2] transition-colors" />
-              <select
-                value={agentFilter}
-                onChange={(e) => setAgentFilter(e.target.value)}
-                className="pl-10 pr-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none transition-all appearance-none min-w-[180px] shadow-sm"
-              >
-                 <option value="all">👥 Todos los Agentes</option>
-                 <option value="unassigned">👤 Sin Asignar</option>
-                 {agents.map(agent => (
-                   <option key={agent.id} value={agent.id}>👤 {agent.name}{agentStatusSuffix(agent.status)}</option>
-                 ))}
-              </select>
+              {crmOnlyPrequalified && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Solo precalificados WhatsApp
+                </span>
+              )}
+              {!isAdmin && (
+                <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-slate-400">
+                  Mis leads asignados
+                </span>
+              )}
             </div>
-          )}
+            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight leading-none">
+              CRM ·{' '}
+              <span className="bg-gradient-to-r from-[#1877F2] via-cyan-500 to-emerald-500 bg-clip-text text-transparent">
+                Pipeline
+              </span>
+            </h1>
+          </div>
 
-          <div className="relative group">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-[#1877F2] transition-colors" />
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                playModuleLaunchSound();
+                navigate('/conversaciones');
+              }}
+              className="sf-pill-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-500/12 hover:bg-emerald-500/18"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              WhatsApp
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="sf-pill-btn inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-900/[0.045] dark:bg-white/[0.06] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.11]"
+              title="Exportar leads filtrados a Excel (CSV)"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Exportar CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleNewLead}
+              className="sf-pill-btn inline-flex items-center gap-1.5 px-5 py-2 bg-[#1877F2] hover:bg-blue-600 text-white text-xs font-bold shadow-sm"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nuevo lead
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenPipeline}
+              className="sf-orb-btn w-9 h-9 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-[#1877F2]"
+              title="Configurar etapas del Pipeline"
+              aria-label="Configurar Pipeline"
+            >
+              <GitMerge className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Franja KPI escultórica sin rectángulos — solo hairlines */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-y sf-hairline divide-y sm:divide-y-0 lg:divide-x sf-hairline">
+          <div className="py-4 sm:pr-5">
+            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+              Leads activos
+            </p>
+            <p className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+              <AnimatedNumber value={crmSummary.total} />
+            </p>
+          </div>
+          <div className="py-4 lg:px-6">
+            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+              Valor en embudo
+            </p>
+            <p className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-[#1877F2] dark:text-cyan-400 tabular-nums">
+              <AnimatedNumber
+                value={crmSummary.totalValue}
+                prefix="$"
+                format={(n) => Math.round(n).toLocaleString('en-US')}
+              />
+              <span className="ml-1 text-[11px] font-mono font-semibold text-slate-400">{currency}</span>
+            </p>
+          </div>
+          <div className="py-4 sm:pr-5 lg:px-6">
+            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+              <Flame className="w-3 h-3 text-emerald-500" />
+              Calientes IA
+            </p>
+            <p className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+              <AnimatedNumber value={crmSummary.hotCount} />
+            </p>
+          </div>
+          <div className="py-4 lg:pl-6">
+            <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+              <Clock className="w-3 h-3 text-amber-500" />
+              Enfriándose +24h
+            </p>
+            <p className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+              <AnimatedNumber value={crmSummary.coolingCount} />
+            </p>
+          </div>
+        </div>
+
+        {/* Barra de búsqueda en línea + píldoras rápidas + switch Embudo/Lista */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-sm group">
+            <Search className="w-4 h-4 text-slate-400 group-focus-within:text-[#1877F2] transition-colors absolute left-0 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Buscar por nombre o celular..."
+              placeholder="Buscar por nombre, celular, ciudad…"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10 pr-4 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 outline-none transition-all min-w-[240px] shadow-sm"
+              className="w-full pl-7 pr-6 py-2 bg-transparent border-0 border-b border-slate-900/15 dark:border-white/15 focus:border-[#1877F2] dark:focus:border-cyan-400 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 outline-none transition-colors"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-0 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                aria-label="Limpiar búsqueda"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          <div className="flex space-x-2">
-            <button
-              onClick={handleNewLead}
-              className="bg-[#1877F2] hover:bg-blue-700 text-white px-6 py-2 rounded-xl text-sm font-black transition-all flex items-center shadow-lg shadow-blue-600/20 uppercase tracking-widest"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Nuevo Lead
-            </button>
-            <button
-              onClick={handleOpenPipeline}
-              className="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-600 dark:text-slate-300 hover:text-[#1877F2] transition-all shadow-sm"
-              title="Configurar Pipeline"
-            >
-              <GitMerge className="h-5 w-5" />
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {([
+              { id: 'all' as const, label: 'Todos' },
+              { id: 'hot' as const, label: `Calientes (${crmSummary.hotCount})` },
+              { id: 'cooling' as const, label: `Enfriándose (${crmSummary.coolingCount})` },
+              ...(isAdmin ? [{ id: 'unassigned' as const, label: `Sin asignar (${crmSummary.unassignedCount})` }] : []),
+            ]).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => {
+                  playMenuSelectSound();
+                  setQuickFilter(pill.id);
+                }}
+                className={`sf-pill-btn px-3 py-1.5 text-xs font-semibold ${
+                  quickFilter === pill.id
+                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 bg-slate-900/[0.04] dark:bg-white/[0.06] hover:bg-slate-900/[0.08] dark:hover:bg-white/[0.11]'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+
+            {isAdmin && (
+              <div className="relative flex items-center">
+                <Filter className="absolute left-3 w-3 h-3 text-slate-400 pointer-events-none" />
+                <select
+                  value={agentFilter}
+                  onChange={(e) => setAgentFilter(e.target.value)}
+                  className="sf-pill-btn pl-8 pr-3 py-1.5 bg-slate-900/[0.04] dark:bg-white/[0.06] text-xs font-semibold text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
+                >
+                  <option value="all" className="bg-white dark:bg-slate-900">Todos los agentes</option>
+                  <option value="unassigned" className="bg-white dark:bg-slate-900">Sin asignar</option>
+                  {agents.map(agent => (
+                    <option key={agent.id} value={agent.id} className="bg-white dark:bg-slate-900">
+                      {agent.name}{agentStatusSuffix(agent.status)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="inline-flex items-center p-0.5 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.07] ml-auto">
+              <button
+                type="button"
+                onClick={() => changeViewMode('funnel')}
+                className={`sf-pill-btn inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold ${
+                  viewMode === 'funnel'
+                    ? 'bg-white dark:bg-[#0E1525] text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                Embudo
+              </button>
+              <button
+                type="button"
+                onClick={() => changeViewMode('list')}
+                className={`sf-pill-btn inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold ${
+                  viewMode === 'list'
+                    ? 'bg-white dark:bg-[#0E1525] text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                Lista
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* ═══ Header MOBILE (< md) — compacto, prioriza espacio para los leads ═══ */}
-      <div className="md:hidden mb-3">
-        <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight mb-2">CRM / Pipeline</h1>
-        <div className="relative mb-2">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Buscar lead..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 pr-3 py-2 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
-          />
+      {/* ═══ VISTA LISTA EDITORIAL (Desktop & Mobile cuando viewMode === 'list') ═══ */}
+      {viewMode === 'list' && (
+        <div className="overflow-x-auto pb-8">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-24">
+              <Loader2 className="w-8 h-8 text-[#1877F2] animate-spin" />
+            </div>
+          ) : filteredAllLeads.length === 0 ? (
+            <div className="text-center py-20 border-y sf-hairline">
+              <p className="text-sm text-slate-500 dark:text-slate-400">No hay leads que coincidan con estos filtros.</p>
+            </div>
+          ) : (
+            <div className="divide-y sf-hairline border-y sf-hairline min-w-[680px]">
+              {filteredAllLeads.map((lead) => {
+                const cooling = isLeadCooling(lead);
+                const hot = isLeadHot(lead);
+                const val = parseLeadValue(lead.keyData);
+                return (
+                  <div
+                    key={lead.id}
+                    onClick={() => handleEditLead(lead)}
+                    onMouseEnter={() => playHoverTickSound()}
+                    className="flex items-center gap-4 py-4 px-2 -mx-2 rounded-2xl hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.03] transition-colors cursor-pointer group"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#1877F2]/10 dark:bg-cyan-400/12 flex items-center justify-center text-[#1877F2] dark:text-cyan-300 font-display font-extrabold text-sm shrink-0">
+                      {lead.name?.charAt(0).toUpperCase() || '?'}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-display text-sm font-bold text-slate-900 dark:text-white truncate">{lead.name}</p>
+                        {hot && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/14 text-emerald-700 dark:text-emerald-300">
+                            🔥 {lead.aiPropensity ?? lead.aiScore}%
+                          </span>
+                        )}
+                        {cooling && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                            ⏰ +24h
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {lead.source} · {lead.phone}{lead.city ? ` · ${lead.city}` : ''}
+                      </p>
+                    </div>
+                    <div className="w-36 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <select
+                        value={lead.stage}
+                        onChange={(e) => handleChangeLeadStage(lead, e.target.value)}
+                        className="sf-pill-btn w-full text-[11px] font-bold bg-slate-900/[0.045] dark:bg-white/[0.07] px-3 py-1.5 text-slate-700 dark:text-slate-200 outline-none cursor-pointer"
+                      >
+                        {stages.map(s => (
+                          <option key={s.id} value={s.label} className="bg-white dark:bg-slate-900">{s.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="w-28 text-right shrink-0">
+                      <p className="text-xs font-bold text-[#1877F2] dark:text-cyan-400 tabular-nums">
+                        {val > 0 ? `$${val.toLocaleString('en-US')}` : lead.keyData === 'Pendiente de calificar' ? 'Pendiente' : (lead.keyData || '—')}
+                      </p>
+                      <p className="text-[10px] text-slate-400 truncate">{formatLeadActivity(lead.lastActivity)}</p>
+                    </div>
+                    <div className="w-28 flex items-center justify-end gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWhatsAppLead(lead)}
+                        className="sf-orb-btn w-8 h-8 flex items-center justify-center text-emerald-600 dark:text-emerald-400"
+                        title="Abrir WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenAgenda(lead)}
+                        className="sf-orb-btn w-8 h-8 flex items-center justify-center text-[#1877F2] dark:text-sky-300"
+                        title="Agendar cita"
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleEditLead(lead)}
+                        className="sf-orb-btn w-8 h-8 flex items-center justify-center text-slate-500 dark:text-slate-300"
+                        title="Abrir ficha"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
-        <div className="flex gap-2">
-          <select
-            value={agentFilter}
-            onChange={(e) => setAgentFilter(e.target.value)}
-            className="flex-1 min-w-0 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 outline-none appearance-none"
-          >
-             <option value="all">👥 Todos los agentes</option>
-             <option value="unassigned">👤 Sin asignar</option>
-             {agents.map(agent => (
-               <option key={agent.id} value={agent.id}>👤 {agent.name}{agentStatusSuffix(agent.status)}</option>
-             ))}
-          </select>
-          <button
-            onClick={handleNewLead}
-            className="shrink-0 bg-[#1877F2] hover:bg-blue-700 text-white px-3.5 py-2 rounded-xl text-xs font-black flex items-center gap-1 shadow-sm shadow-blue-600/20"
-          >
-            <Plus className="h-3.5 w-3.5" /> Lead
-          </button>
-          <button
-            onClick={handleOpenPipeline}
-            className="shrink-0 p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-slate-500 dark:text-slate-300"
-            title="Configurar Pipeline"
-          >
-            <GitMerge className="h-4 w-4" />
-          </button>
-        </div>
-      </div>
+      )}
 
-      {/* ═══ DESKTOP / TABLET (md+) — Kanban sin cambios de comportamiento ═══ */}
-      <div className="hidden md:block flex-1 overflow-x-auto pb-6 relative custom-scrollbar">
+      {/* ═══ DESKTOP / TABLET (md+) — Embudo Fluido (Kanban) ═══ */}
+      <div className={`${viewMode === 'funnel' ? 'hidden md:block' : 'hidden'} flex-1 overflow-x-auto pb-6 relative custom-scrollbar md:min-h-[60vh]`}>
         {isLoading && (
           <div className="absolute inset-0 bg-white/50 dark:bg-slate-900/50 backdrop-blur-[1px] z-20 flex flex-col items-center justify-center">
              <Loader2 className="w-12 h-12 text-[#1877F2] animate-spin mb-4" />
@@ -567,15 +855,21 @@ export const CRMPageView = () => {
             {stages.map((stageObj) => {
               const stage = stageObj.label;
               const stageLeads = getStageLeads(stage);
+              const stageTotal = stageLeads.reduce((acc, l) => acc + parseLeadValue(l.keyData), 0);
 
               return (
-                <div key={stageObj.id} className="w-80 shrink-0 flex flex-col h-full bg-slate-100/50 dark:bg-slate-800/30 rounded-xl">
-                  <div className="p-3 flex items-center justify-between border-b border-slate-200 dark:border-slate-700/50">
-                    <div className="flex items-center gap-2">
+                <div key={stageObj.id} className="w-80 shrink-0 flex flex-col h-full bg-slate-900/[0.025] dark:bg-white/[0.03] rounded-3xl px-1">
+                  <div className="px-3 py-3 flex items-center justify-between border-b sf-hairline">
+                    <div className="flex items-center gap-2 min-w-0">
                       <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: stageObj.color }} />
-                      <h3 className="font-semibold text-sm text-slate-700 dark:text-slate-300">{stage}</h3>
+                      <h3 className="font-display font-bold text-xs text-slate-800 dark:text-slate-100 tracking-tight truncate">{stage}</h3>
+                      {stageTotal > 0 && (
+                        <span className="text-[10px] font-mono font-semibold text-slate-400 tabular-nums shrink-0">
+                          ${Math.round(stageTotal).toLocaleString('en-US')}
+                        </span>
+                      )}
                     </div>
-                    <span className="bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-bold px-2 py-0.5 rounded-full">
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400 text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.07]">
                       {stageLeads.length}
                     </span>
                   </div>
@@ -585,8 +879,8 @@ export const CRMPageView = () => {
                       <div
                         ref={provided.innerRef}
                         {...provided.droppableProps}
-                        className={`flex-1 overflow-y-auto p-3 space-y-3 transition-colors ${
-                          snapshot.isDraggingOver ? 'bg-slate-200/50 dark:bg-slate-800/80' : ''
+                        className={`flex-1 overflow-y-auto p-2.5 space-y-2.5 transition-colors rounded-b-3xl ${
+                          snapshot.isDraggingOver ? 'bg-[#1877F2]/[0.06] dark:bg-cyan-400/[0.08]' : ''
                         }`}
                       >
                         {stageLeads.map((lead, index) => (
@@ -596,8 +890,9 @@ export const CRMPageView = () => {
                                 ref={provided.innerRef}
                                 {...provided.draggableProps}
                                 {...provided.dragHandleProps}
-                                className={`bg-white dark:bg-slate-800 p-4 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 group ${
-                                  snapshot.isDragging ? 'shadow-lg ring-2 ring-primary-500/50' : 'hover:shadow-md'
+                                onClick={() => handleEditLead(lead)}
+                                className={`bg-white/85 dark:bg-[#0E1525]/85 backdrop-blur-md p-4 rounded-2xl border sf-hairline group cursor-pointer transition-all ${
+                                  snapshot.isDragging ? 'shadow-2xl ring-2 ring-[#1877F2]/40' : 'hover:border-[#1877F2]/35 dark:hover:border-cyan-400/35 hover:shadow-md'
                                 }`}
                                 style={{ ...provided.draggableProps.style }}
                               >
@@ -650,66 +945,72 @@ export const CRMPageView = () => {
                                        </div>
                                      )}
                                    </div>
-                                  <div className="flex space-x-1 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                                  <div className="flex space-x-1 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
                                     <button 
-                                      onClick={() => navigate(`/conversaciones?leadId=${lead.id}`)}
-                                      className="p-1.5 bg-green-50 text-green-600 hover:bg-green-100 rounded-md transition-colors"
+                                      onClick={() => handleOpenWhatsAppLead(lead)}
+                                      className="p-1.5 bg-emerald-500/12 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 rounded-full transition-colors"
                                       title="Abrir WhatsApp"
                                     >
                                       <MessageCircle className="w-3.5 h-3.5" />
                                     </button>
                                     <button 
                                       onClick={() => handleOpenAgenda(lead)}
-                                      className="p-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-md transition-colors"
+                                      className="p-1.5 bg-[#1877F2]/12 text-[#1877F2] dark:text-sky-300 hover:bg-[#1877F2]/20 rounded-full transition-colors"
                                       title="Agendar Cita"
                                     >
                                       <Calendar className="w-3.5 h-3.5" />
                                     </button>
                                     <button 
                                       onClick={() => handleEditLead(lead)}
-                                      className="p-1.5 bg-slate-50 text-slate-600 hover:bg-slate-100 rounded-md transition-colors"
-                                      title="Editar Lead"
+                                      className="p-1.5 bg-slate-900/[0.06] dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 hover:text-slate-900 rounded-full transition-colors"
+                                      title="Abrir ficha del cliente"
                                     >
                                       <Edit2 className="w-3.5 h-3.5" />
                                     </button>
                                   </div>
                                 </div>
 
-                                {lead.aiNextStep && (
-                                  <div className="mb-3 px-3 py-2 bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-800 rounded-xl flex items-center gap-2 group/step cursor-pointer hover:bg-primary-100 transition-all">
-                                    <Sparkles className="w-3 h-3 text-[#1877F2] animate-pulse" />
-                                    <span className="text-[10px] font-black text-primary-700 dark:text-primary-300 uppercase tracking-tighter">
-                                      IA: {lead.aiNextStep}
-                                    </span>
-                                    <ArrowRight className="w-3 h-3 text-primary-400 ml-auto group-hover/step:translate-x-1 transition-transform" />
-                                  </div>
+                                {isLeadCooling(lead) && (
+                                  <span className="inline-flex items-center gap-1 mb-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/14 text-amber-700 dark:text-amber-300">
+                                    ⏰ +24h sin movimiento
+                                  </span>
                                 )}
 
-                                <div className="mb-4">
+                                {lead.aiNextStep && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenWhatsAppLead(lead, lead.aiNextStep);
+                                    }}
+                                    className="w-full mb-3 px-3 py-2 bg-[#1877F2]/[0.08] dark:bg-cyan-400/[0.1] border border-[#1877F2]/20 dark:border-cyan-400/25 rounded-full flex items-center gap-2 group/step cursor-pointer hover:bg-[#1877F2]/15 transition-all text-left"
+                                    title="Abrir WhatsApp con esta sugerencia"
+                                  >
+                                    <Sparkles className="w-3 h-3 text-[#1877F2] dark:text-cyan-400 shrink-0" />
+                                    <span className="text-[10px] font-bold text-[#1877F2] dark:text-cyan-200 truncate">
+                                      IA: {lead.aiNextStep}
+                                    </span>
+                                    <ArrowRight className="w-3 h-3 text-[#1877F2] dark:text-cyan-300 ml-auto shrink-0 group-hover/step:translate-x-0.5 transition-transform" />
+                                  </button>
+                                )}
+
+                                <div className="mb-3" onClick={(e) => e.stopPropagation()}>
                                   <select
                                     value={lead.stage}
                                     onChange={(e) => handleChangeLeadStage(lead, e.target.value)}
-                                    className="w-full text-[11px] font-bold bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1.5 text-slate-600 dark:text-slate-400 outline-none focus:ring-1 focus:ring-[#1877F2]/30 transition-all appearance-none cursor-pointer hover:border-[#1877F2]/50"
+                                    className="w-full text-[11px] font-bold bg-slate-900/[0.04] dark:bg-white/[0.06] border sf-hairline rounded-full px-3 py-1.5 text-slate-700 dark:text-slate-300 outline-none focus:ring-1 focus:ring-[#1877F2]/30 transition-all appearance-none cursor-pointer hover:border-[#1877F2]/40"
                                   >
                                     {stages.map(s => (
-                                      <option key={s.id} value={s.label}>{s.label}</option>
+                                      <option key={s.id} value={s.label} className="bg-white dark:bg-slate-900">{s.label}</option>
                                     ))}
                                   </select>
                                 </div>
                                 <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
                                   <div className="flex items-center"><Phone className="w-3 h-3 justify-center mr-1.5" />{lead.phone}</div>
-                                  <div className="flex items-center"><MapPin className="w-3 h-3 justify-center mr-1.5" />{lead.city}</div>
-                                  <div className="flex items-center text-[#1877F2] dark:text-primary-400 font-medium mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 relative">
+                                  {lead.city && <div className="flex items-center"><MapPin className="w-3 h-3 justify-center mr-1.5" />{lead.city}</div>}
+                                  <div className="flex items-center text-[#1877F2] dark:text-cyan-400 font-semibold mt-2 pt-2 border-t sf-hairline relative">
                                     <DollarSign className="w-3 h-3 justify-center mr-1" />
                                     {lead.keyData === 'Pendiente de calificar' ? 'Pendiente de cotizar' : lead.keyData}
-                                    
-                                    <button 
-                                      onClick={() => handleDeleteLead(lead)}
-                                      className="absolute right-0 bottom-0 p-1.5 text-slate-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
-                                      title="Eliminar Lead"
-                                    >
-                                      <Trash2 className="w-3 h-3" />
-                                    </button>
                                   </div>
                                 </div>
                               </div>
@@ -732,7 +1033,7 @@ export const CRMPageView = () => {
           overflow-x-auto interno; sin este límite en el contenedor, ese bleed se filtraba 16px
           más allá del viewport y volvía scrollable la página entera. El scroll horizontal del
           selector en sí es independiente (su propio overflow-x-auto) y sigue funcionando igual. */}
-      <div className="md:hidden flex-1 flex flex-col min-h-0 overflow-x-hidden">
+      <div className={`${viewMode === 'funnel' ? 'md:hidden' : 'hidden'} flex-1 flex flex-col min-h-0 overflow-x-hidden`}>
         {isLoading && (
           <div className="flex flex-col items-center justify-center py-16">
             <Loader2 className="w-8 h-8 text-[#1877F2] animate-spin mb-3" />
@@ -978,6 +1279,33 @@ export const CRMPageView = () => {
         onClose={() => setAgendaModalLead(null)}
         initialData={initialAgendaData}
         forcedLead={agendaModalLead!}
+      />
+
+      <LeadDetailDrawer
+        open={drawerOpen}
+        mode={drawerMode}
+        lead={drawerLead}
+        stages={stages}
+        agents={agents}
+        isAdmin={isAdmin}
+        currency={currency}
+        onClose={() => setDrawerOpen(false)}
+        onCreate={handleCreateLeadSubmit}
+        onUpdate={handleUpdateLeadSubmit}
+        onDelete={handleDeleteLead}
+        onOpenWhatsApp={(lead, draft) => {
+          setDrawerOpen(false);
+          handleOpenWhatsAppLead(lead, draft);
+        }}
+        onOpenAgenda={(lead) => {
+          setDrawerOpen(false);
+          handleOpenAgenda(lead);
+        }}
+        onOpenQuotes={(lead) => {
+          setDrawerOpen(false);
+          playModuleLaunchSound();
+          navigate(`/cotizaciones?leadId=${encodeURIComponent(lead.id)}`);
+        }}
       />
 
       {/* Modal de Configuración de Pipeline */}

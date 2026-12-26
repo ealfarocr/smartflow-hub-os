@@ -22,6 +22,9 @@ export interface OnboardingState {
   registeredAt?: any;
   dismissedNotificationIds: string[];
   lastNotificationDate?: any;
+  completedSetupSteps?: string[];
+  setupWizardCompletedAt?: string;
+  setupWizardDismissed?: boolean;
 }
 
 // Una cuenta bancaria/IBAN configurada por el negocio — se renderiza como su

@@ -29,4 +29,18 @@ describe('buildActivationChecklist', () => {
     expect(res.percent).toBe(100);
     expect(res.isComplete).toBe(true);
   });
+
+  it('mantiene el paso de WhatsApp pendiente si hasConnectedWhatsapp es false aunque el plan tenga hasMultiAgent', () => {
+    const res = buildActivationChecklist({
+      company: { tradeName: 'Clínica Demo' },
+      features: { hasMultiAgent: true },
+      aiAgentConfig: {},
+      teamCount: 1,
+      conversationsCount: 0,
+      leadsCount: 0,
+      hasConnectedWhatsapp: false,
+    });
+    const channelStep = res.steps.find((s) => s.id === 'channel');
+    expect(channelStep?.status).toBe('pending');
+  });
 });

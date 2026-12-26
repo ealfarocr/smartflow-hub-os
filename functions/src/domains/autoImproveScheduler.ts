@@ -3,11 +3,19 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import {
   buildAutoImproveAnalyzerPrompt,
   filterSafeLearnings,
+  filterUnansweredQuestions,
   mergeSafeLearnings,
   parseAutoImproveResult,
   ConversationTranscript,
 } from '../aiAutoImprove';
 import { callAgentModel } from '../aiModel';
+import { toTimestampMs } from './aiCopilots';
+import {
+  buildHumanPlaybookPrompt,
+  isHumanAdvisorMessage,
+  mergePendingPlaybookEntries,
+  parseHumanPlaybookJson,
+} from './humanPlaybook';
 
 /**
  * CLOUD FUNCTION: nightlyAutoImproveBot
@@ -46,13 +54,12 @@ export const nightlyAutoImproveBot = onSchedule({
         .map((d) => ({ id: d.id, data: d.data() }))
         .filter(({ data }) => {
           if (data.status === 'archived') return false;
-          const lm = data.lastMessageDate;
-          const tsMs = lm?.toMillis ? lm.toMillis() : (lm ? new Date(lm).getTime() : 0);
+          const tsMs = toTimestampMs(data.lastMessageDate ?? data.updatedAt);
           return tsMs >= sinceMs;
         })
         .sort((a, b) => {
-          const aMs = a.data.lastMessageDate?.toMillis ? a.data.lastMessageDate.toMillis() : 0;
-          const bMs = b.data.lastMessageDate?.toMillis ? b.data.lastMessageDate.toMillis() : 0;
+          const aMs = toTimestampMs(a.data.lastMessageDate ?? a.data.updatedAt);
+          const bMs = toTimestampMs(b.data.lastMessageDate ?? b.data.updatedAt);
           return bMs - aMs;
         })
         .slice(0, 20);
@@ -63,21 +70,19 @@ export const nightlyAutoImproveBot = onSchedule({
       }
 
       const transcripts: ConversationTranscript[] = [];
+      const humanTranscripts: string[] = [];
       for (const conv of recentConvs) {
         const msgsSnap = await db.collection('conversations').doc(conv.id)
           .collection('messages')
           .orderBy('timestamp', 'desc')
           .limit(14)
           .get();
-        const messages = msgsSnap.docs
-          .reverse()
-          .map((m) => {
-            const md = m.data();
-            return {
-              sender: (md.sender === 'advisor' ? 'advisor' : 'lead') as 'lead' | 'advisor',
-              text: String(md.text || '').trim().slice(0, 400),
-            };
-          })
+        const rawDocs = msgsSnap.docs.reverse().map((m) => m.data() || {});
+        const messages = rawDocs
+          .map((md) => ({
+            sender: (md.sender === 'advisor' ? 'advisor' : 'lead') as 'lead' | 'advisor',
+            text: String(md.text || '').trim().slice(0, 400),
+          }))
           .filter((m) => m.text.length > 0);
         if (messages.length >= 2) {
           transcripts.push({
@@ -85,6 +90,20 @@ export const nightlyAutoImproveBot = onSchedule({
             contactName: String(conv.data.contactName || 'Cliente'),
             messages,
           });
+          if (rawDocs.some((md) => isHumanAdvisorMessage(md)) && humanTranscripts.length < 10) {
+            const humanLines = rawDocs
+              .map((md) => {
+                const who = isHumanAdvisorMessage(md)
+                  ? 'ASESOR HUMANO'
+                  : (md.sender === 'advisor' ? 'BOT' : 'CLIENTE');
+                const txt = String(md.text || '').trim().slice(0, 300);
+                return txt ? `  ${who}: ${txt}` : '';
+              })
+              .filter(Boolean);
+            if (humanLines.length >= 2) {
+              humanTranscripts.push(`--- ${String(conv.data.contactName || 'Cliente')} ---\n${humanLines.join('\n')}`);
+            }
+          }
         }
       }
 
@@ -126,11 +145,53 @@ export const nightlyAutoImproveBot = onSchedule({
 
       const result = parseAutoImproveResult(modelRes.text);
       const mergedLearnings = mergeSafeLearnings(currentLearnings, result.learnings);
+      const existingUnanswered = Array.isArray(agentConfig.unansweredQuestions)
+        ? agentConfig.unansweredQuestions
+        : [];
+      let mergedUnanswered = filterUnansweredQuestions([
+        ...result.unansweredQuestions,
+        ...existingUnanswered,
+      ]);
+      const existingPlaybook = Array.isArray(agentConfig.playbookEntries)
+        ? agentConfig.playbookEntries
+        : [];
+      let mergedPlaybook = existingPlaybook;
+      let playbookAdded = 0;
+
+      if (humanTranscripts.length > 0) {
+        try {
+          const pbPrompt = buildHumanPlaybookPrompt({
+            businessName,
+            transcripts: humanTranscripts,
+            existingObjections: existingPlaybook.map((e: any) => e.objection),
+          });
+          const pbRes = await callAgentModel(
+            pbPrompt,
+            'Extrae respuestas ganadoras humanas y preguntas sin cubrir.',
+            process.env,
+            { maxTokens: 800, temperature: 0.3, timeoutMs: 25_000 }
+          );
+          if (pbRes?.text) {
+            const pbParsed = parseHumanPlaybookJson(pbRes.text);
+            mergedPlaybook = mergePendingPlaybookEntries(existingPlaybook, pbParsed.entries);
+            playbookAdded = mergedPlaybook.length - existingPlaybook.length;
+            mergedUnanswered = filterUnansweredQuestions([
+              ...pbParsed.unansweredQuestions,
+              ...mergedUnanswered,
+            ]);
+          }
+        } catch (pbErr: any) {
+          console.warn(`[AutoImprove] Playbook humano en ${tenantId}:`, pbErr?.message || pbErr);
+        }
+      }
+
       const nowIso = new Date().toISOString();
 
       await db.collection('settings').doc(tenantId).update({
         'aiAgentConfig.learnedGuidelines': mergedLearnings,
         'aiAgentConfig.lastAutoImproveAt': nowIso,
+        'aiAgentConfig.unansweredQuestions': mergedUnanswered,
+        ...(playbookAdded > 0 ? { 'aiAgentConfig.playbookEntries': mergedPlaybook } : {}),
       });
 
       await db.collection('settings').doc(tenantId)
