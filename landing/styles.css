@@ -267,17 +267,17 @@ button, input { font-family: inherit; }
 .hw-pill { display: inline-block; margin-top: 6px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
 .hw-pill.green { background: #DCFCE7; color: #047857; }
 .hw-pill.blue { background: #E0E7FF; color: #3730A3; }
-.hw-lt { top: 88px; left: 4%; transform: rotate(-7deg); will-change: transform; }
-.hw-lb { top: 295px; left: 8%; transform: rotate(5deg); will-change: transform; }
-.hw-rt { top: 108px; right: 4%; transform: rotate(6deg); will-change: transform; }
-.hw-rb { top: 285px; right: 8%; transform: rotate(-5deg); will-change: transform; }
+.hw-lt { top: 64px; left: 2%; transform: rotate(-7deg); will-change: transform; }
+.hw-lb { top: 215px; left: 3%; transform: rotate(5deg); will-change: transform; }
+.hw-rt { top: 68px; right: 2%; transform: rotate(6deg); will-change: transform; }
+.hw-rb { top: 212px; right: 3%; transform: rotate(-5deg); will-change: transform; }
 
 /* Breakout Foreground Headline Overlapping Phone — monumental full scale */
 .hero-mist { position: absolute; left: -10vw; right: -10vw; bottom: 0; height: 220px; background: var(--hero-mist); z-index: 4; pointer-events: none; }
 .hero-headline-front { position: relative; z-index: 5; text-align: center; width: min(96vw, 1360px); margin-top: -158px; pointer-events: none; }
 .hero-headline-front h1 {
   font-family: var(--f-disp); font-weight: 900; text-transform: uppercase;
-  font-size: clamp(2.4rem, 8.4vw, 8.2rem); line-height: 0.87; letter-spacing: -0.042em;
+  font-size: clamp(3.1rem, 9.6vw, 9.2rem); line-height: 0.86; letter-spacing: -0.042em;
   display: flex; flex-direction: column;
 }
 .h1-indigo { color: var(--hero-ink-1); will-change: transform; }
