@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   SmartFlow Hub OS — Three.js 3D Engine + Dual Theme + Live Interactive OS
+   SmartFlow Hub OS — $30,000 Flagship Interactive Engine (Dark & Light)
    Canonical pricing synced with src/modules/auth/checkoutPricing.ts
    ═══════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -14,7 +14,7 @@
     esencial: { label: 'Pack Esencial', tools: ['hasMultiAgent', 'hasAiAgent'], price: 100, originalPrice: 118 },
     equipo: { label: 'Pack Equipo', tools: ['hasMultiAgent', 'hasAiAgent', 'hasQuotes'], price: 113, originalPrice: 133 },
     completo: {
-      label: 'Stack Completo',
+      label: 'Todo Incluido',
       tools: ['hasMultiAgent', 'hasAiAgent', 'hasQualityAuditor', 'hasPaymentLinks', 'hasQuotes', 'hasCatalog', 'hasAgenda'],
       price: 167,
       originalPrice: 197,
@@ -38,19 +38,16 @@
     });
     if (typeof onThreeThemeChange === 'function') onThreeThemeChange(currentTheme);
   }
-
   applyTheme(currentTheme);
 
   ['themeToggle', 'mobileThemeToggle'].forEach(function (id) {
     const btn = document.getElementById(id);
-    if (btn) {
-      btn.addEventListener('click', function () {
-        applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
-      });
-    }
+    if (btn) btn.addEventListener('click', function () {
+      applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+    });
   });
 
-  /* ─── 2. Consent-Gated Meta Pixel (Legal Compliance) ─── */
+  /* ─── 2. Consent-Gated Meta Pixel (Zero Pre-Consent Requests) ─── */
   let pixelLoaded = false;
   function loadMetaPixel() {
     if (pixelLoaded) return;
@@ -84,7 +81,30 @@
     if (cookieBanner) cookieBanner.classList.remove('is-visible');
   };
 
-  /* ─── 3. HiDPI Three.js 3D Engine (+ Automatic Canvas 2D Fallback) ─── */
+  /* ─── 3. Mouse-Tracking Radial Spotlight & 3D Tilt ─── */
+  if (finePointer && !reducedMotion) {
+    document.querySelectorAll('.spotlight-card').forEach(function (card) {
+      card.addEventListener('mousemove', function (e) {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+        card.style.setProperty('--my', (e.clientY - r.top) + 'px');
+      });
+    });
+
+    document.querySelectorAll('[data-tilt-3d]').forEach(function (el) {
+      el.addEventListener('mousemove', function (e) {
+        const r = el.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width - 0.5;
+        const py = (e.clientY - r.top) / r.height - 0.5;
+        el.style.transform = 'perspective(1300px) rotateY(' + (px * 6).toFixed(2) + 'deg) rotateX(' + (-py * 5).toFixed(2) + 'deg)';
+      });
+      el.addEventListener('mouseleave', function () {
+        el.style.transform = '';
+      });
+    });
+  }
+
+  /* ─── 4. HiDPI Three.js 3D Mesh Backdrop (+ Canvas 2D Fallback) ─── */
   function init3DScene() {
     const canvas = document.getElementById('threeCanvas');
     const heroEl = document.getElementById('inicio');
@@ -93,7 +113,6 @@
     let heroVisible = true;
     let pointerX = 0;
     let pointerY = 0;
-    let scrollFactor = 0;
 
     if (finePointer) {
       heroEl.addEventListener('mousemove', function (e) {
@@ -102,17 +121,9 @@
         pointerY = ((e.clientY - r.top) / r.height - 0.5) * 2;
       });
     }
-
     if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) {
-        heroVisible = entries[0].isIntersecting;
-      }).observe(heroEl);
+      new IntersectionObserver(function (entries) { heroVisible = entries[0].isIntersecting; }).observe(heroEl);
     }
-
-    window.addEventListener('scroll', function () {
-      const h = heroEl.offsetHeight || 800;
-      scrollFactor = Math.max(0, Math.min(1, (window.scrollY || 0) / h));
-    }, { passive: true });
 
     let threeStarted = false;
     function startFallback2D() {
@@ -127,18 +138,17 @@
       window.addEventListener('resize', resize);
       function draw() {
         if (heroVisible && cw > 0 && ch > 0) {
-          t += 0.012;
+          t += 0.01;
           ctx.clearRect(0, 0, cw, ch);
-          const cx = cw * 0.72 + pointerX * 22;
-          const cy = ch * 0.48 + pointerY * 16;
+          const cx = cw * 0.72 + pointerX * 18;
+          const cy = ch * 0.5 + pointerY * 14;
           for (let i = 0; i < 3; i++) {
-            const yOff = (i - 1) * 44 + Math.sin(t + i) * 7;
             ctx.beginPath();
-            ctx.ellipse(cx, cy + yOff, 140 - i * 12, 42 - i * 3, Math.sin(t * 0.4) * 0.08, 0, Math.PI * 2);
+            ctx.ellipse(cx, cy + (i - 1) * 42 + Math.sin(t + i) * 6, 150 - i * 14, 44 - i * 3, 0.08, 0, Math.PI * 2);
             ctx.strokeStyle = currentTheme === 'light'
-              ? (i === 1 ? 'rgba(24,119,242,0.34)' : 'rgba(5,150,105,0.28)')
-              : (i === 1 ? 'rgba(56,189,248,0.40)' : 'rgba(16,185,129,0.30)');
-            ctx.lineWidth = 1.6;
+              ? 'rgba(24,119,242,0.18)'
+              : 'rgba(56,189,248,0.22)';
+            ctx.lineWidth = 1.4;
             ctx.stroke();
           }
         }
@@ -155,109 +165,71 @@
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-        camera.position.set(0, 0.4, 8.2);
-
-        const ambient = new THREE.AmbientLight(0xffffff, currentTheme === 'light' ? 1.1 : 0.45);
-        scene.add(ambient);
-        const keyLight = new THREE.DirectionalLight(0x1877F2, 2.2);
-        keyLight.position.set(5, 6, 5);
-        scene.add(keyLight);
-        const rimLight = new THREE.DirectionalLight(0x10B981, 1.8);
-        rimLight.position.set(-5, -3, 3);
-        scene.add(rimLight);
+        camera.position.set(0, 0.2, 8.6);
 
         const group = new THREE.Group();
         group.position.set(2.3, 0.1, 0);
         scene.add(group);
 
-        const plates = [];
-        const colors = [0x10B981, 0x38BDF8, 0x1877F2];
-        for (let i = 0; i < 3; i++) {
-          const geo = new THREE.OctahedronGeometry(1.45 - i * 0.1, 0);
-          geo.scale(1.25, 0.18, 1.25);
-          const mat = new THREE.MeshPhysicalMaterial({
-            color: colors[i],
-            transparent: true,
-            opacity: currentTheme === 'light' ? 0.34 : 0.28,
-            roughness: 0.15,
-            metalness: 0.55,
-            clearcoat: 1,
-          });
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.position.y = (i - 1) * 0.72;
-          const wire = new THREE.LineSegments(
-            new THREE.EdgesGeometry(geo),
-            new THREE.LineBasicMaterial({ color: colors[i], transparent: true, opacity: 0.65 })
-          );
-          mesh.add(wire);
-          group.add(mesh);
-          plates.push(mesh);
+        const pCount = 110;
+        const pPos = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount; i++) {
+          pPos[i * 3] = (Math.random() - 0.5) * 14;
+          pPos[i * 3 + 1] = (Math.random() - 0.5) * 8;
+          pPos[i * 3 + 2] = (Math.random() - 0.5) * 6 - 1.5;
         }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        const pMat = new THREE.PointsMaterial({ color: currentTheme === 'light' ? 0x1877F2 : 0x38BDF8, size: 0.045, transparent: true, opacity: currentTheme === 'light' ? 0.28 : 0.42 });
+        const particles = new THREE.Points(pGeo, pMat);
+        scene.add(particles);
 
-        const ringGeo = new THREE.TorusGeometry(2.35, 0.024, 12, 96);
-        const ringMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.56 });
+        const ringGeo = new THREE.TorusGeometry(2.6, 0.018, 12, 88);
+        const ringMat = new THREE.MeshBasicMaterial({ color: currentTheme === 'light' ? 0x1877F2 : 0x38BDF8, transparent: true, opacity: currentTheme === 'light' ? 0.20 : 0.28 });
         const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.rotation.x = Math.PI * 0.38;
         group.add(ring);
 
-        const beaconGeo = new THREE.SphereGeometry(0.11, 20, 20);
-        const beaconA = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0x10B981 }));
-        beaconA.position.set(2.35, 0, 0);
-        ring.add(beaconA);
-        const beaconB = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0x1877F2 }));
-        beaconB.position.set(-2.35, 0, 0);
-        ring.add(beaconB);
+        const ring2Geo = new THREE.TorusGeometry(3.2, 0.012, 12, 88);
+        const ring2Mat = new THREE.MeshBasicMaterial({ color: 0x10B981, transparent: true, opacity: currentTheme === 'light' ? 0.16 : 0.22 });
+        const ring2 = new THREE.Mesh(ring2Geo, ring2Mat);
+        ring2.rotation.x = Math.PI * 0.52;
+        ring2.rotation.y = 0.28;
+        group.add(ring2);
 
-        const nodeCount = 90;
-        const positions = new Float32Array(nodeCount * 3);
-        for (let i = 0; i < nodeCount; i++) {
-          positions[i * 3] = (Math.random() - 0.5) * 14;
-          positions[i * 3 + 1] = (Math.random() - 0.5) * 8;
-          positions[i * 3 + 2] = (Math.random() - 0.5) * 8 - 1;
-        }
-        const ptsGeo = new THREE.BufferGeometry();
-        ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-        const ptsMat = new THREE.PointsMaterial({ color: 0x60A5FA, size: 0.045, transparent: true, opacity: 0.55 });
-        const points = new THREE.Points(ptsGeo, ptsMat);
-        scene.add(points);
+        onThreeThemeChange = function (t) {
+          pMat.color.setHex(t === 'light' ? 0x1877F2 : 0x38BDF8);
+          pMat.opacity = t === 'light' ? 0.28 : 0.42;
+          ringMat.color.setHex(t === 'light' ? 0x1877F2 : 0x38BDF8);
+          ringMat.opacity = t === 'light' ? 0.20 : 0.28;
+          ring2Mat.opacity = t === 'light' ? 0.16 : 0.22;
+        };
 
         function resize() {
-          const w = canvas.offsetWidth || window.innerWidth;
-          const h = canvas.offsetHeight || window.innerHeight;
+          const w = heroEl.offsetWidth || window.innerWidth;
+          const h = heroEl.offsetHeight || window.innerHeight;
           renderer.setSize(w, h, false);
           camera.aspect = w / h;
-          group.visible = w >= 900;
           camera.updateProjectionMatrix();
         }
         resize();
         window.addEventListener('resize', resize);
 
-        onThreeThemeChange = function (theme) {
-          const isLight = theme === 'light';
-          ambient.intensity = isLight ? 1.15 : 0.45;
-          plates.forEach(function (m) { m.material.opacity = isLight ? 0.36 : 0.26; });
-          ptsMat.color.setHex(isLight ? 0x1877F2 : 0x60A5FA);
-          ptsMat.opacity = isLight ? 0.42 : 0.6;
-        };
-
         let t = 0;
         function animate() {
           if (heroVisible) {
-            t += 0.01;
-            group.rotation.y += (pointerX * 0.45 - group.rotation.y + t * 0.22) * 0.04;
-            group.rotation.x += (pointerY * 0.25 - group.rotation.x + 0.16) * 0.04;
-            plates.forEach(function (m, i) {
-              m.position.y = (i - 1) * 0.72 + Math.sin(t * 1.4 + i * 0.9) * 0.09;
-            });
-            ring.rotation.z = t * 0.28;
-            points.rotation.y = t * 0.04;
-            camera.position.z = 8.2 - scrollFactor * 2.2;
+            t += 0.008;
+            ring.rotation.z = t * 0.45;
+            ring2.rotation.z = -t * 0.32;
+            group.rotation.y += (pointerX * 0.25 - group.rotation.y) * 0.05;
+            group.rotation.x += (pointerY * 0.14 - group.rotation.x) * 0.05;
+            particles.rotation.y = t * 0.05;
             renderer.render(scene, camera);
           }
           if (!reducedMotion) window.requestAnimationFrame(animate);
         }
-        animate();
         threeStarted = true;
+        animate();
         return true;
       } catch (_err) {
         return false;
@@ -272,383 +244,568 @@
   }
   init3DScene();
 
-  /* ─── 4. Scroll Progress, Parallax, Kinetic Words & Mobile Float ─── */
-  const scrollProgress = document.getElementById('scrollProgress');
+  /* ─── 5. Hero 3D Product Diorama Step Controller ─── */
+  const heroKanban = document.getElementById('heroKanban');
+  const heroRevPill = document.getElementById('heroRevPill');
+  const heroDealScore = document.getElementById('heroDealScore');
+  const heroDealMeta = document.getElementById('heroDealMeta');
+  const heroWaStatus = document.getElementById('heroWaStatus');
+  const heroPayToast = document.getElementById('heroPayToast');
+  const heroStepBtns = document.querySelectorAll('[data-hero-step]');
+  const heroWaBubbles = document.querySelectorAll('[data-wa-step]');
+  const heroToggleBtn = document.getElementById('heroStageToggle');
+
+  const HERO_STATES = [
+    { rev: 'Hoy: $0', score: '45%', meta: 'Audio recibido · 21:14', wa: 'Enviando audio...', toast: false },
+    { rev: 'Hoy: $0', score: '78%', meta: 'IA respondió en 1.2s', wa: 'Agente IA escribiendo...', toast: false },
+    { rev: 'Hoy: $0', score: '92%', meta: 'PDF enviado · Cita Jue 10am', wa: 'Cita y link enviados', toast: false },
+    { rev: 'Hoy: +$240', score: '100%', meta: 'Pago confirmado · Cerrado', wa: 'Cliente confirmado', toast: true },
+  ];
+
+  let heroStep = 0;
+  let heroPlaying = !reducedMotion;
+  let heroTimer = null;
+
+  function renderHeroStep(idx) {
+    heroStep = idx;
+    const st = HERO_STATES[idx];
+    if (heroKanban) heroKanban.setAttribute('data-step', String(idx));
+    if (heroRevPill) heroRevPill.textContent = st.rev;
+    if (heroDealScore) heroDealScore.textContent = st.score;
+    if (heroDealMeta) heroDealMeta.textContent = st.meta;
+    if (heroWaStatus) heroWaStatus.textContent = st.wa;
+    if (heroPayToast) heroPayToast.classList.toggle('is-shown', st.toast);
+
+    heroWaBubbles.forEach(function (b) {
+      b.classList.toggle('is-shown', Number(b.dataset.waStep) <= idx);
+    });
+    heroStepBtns.forEach(function (btn) {
+      const on = Number(btn.dataset.heroStep) === idx;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  function startHeroLoop() {
+    if (heroTimer) clearInterval(heroTimer);
+    if (!heroPlaying) return;
+    heroTimer = setInterval(function () {
+      renderHeroStep((heroStep + 1) % HERO_STATES.length);
+    }, 3200);
+  }
+
+  heroStepBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      renderHeroStep(Number(btn.dataset.heroStep));
+      startHeroLoop();
+    });
+  });
+
+  if (heroToggleBtn) {
+    heroToggleBtn.addEventListener('click', function () {
+      heroPlaying = !heroPlaying;
+      heroToggleBtn.textContent = heroPlaying ? 'Pausar' : 'Reanudar';
+      startHeroLoop();
+    });
+  }
+  renderHeroStep(0);
+  startHeroLoop();
+
+  /* ─── 6. Navbar, Scroll Progress, Kinetic Words & 3D Showcase Unfold ─── */
   const navbar = document.getElementById('navbar');
+  const scrollProgress = document.getElementById('scrollProgress');
   const waFloat = document.querySelector('.wa-float');
-  const parallaxTargets = document.querySelectorAll('[data-parallax-bg]');
-  const kineticTargets = document.querySelectorAll('[data-kinetic]');
-  let ticking = false;
+  const showcaseWin = document.getElementById('appShowcaseWindow');
+  const kinetics = document.querySelectorAll('[data-kinetic]');
 
-  function onScrollFrame() {
-    ticking = false;
-    const y = window.scrollY || 0;
-    const vh = window.innerHeight || 800;
-    const docH = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    if (scrollProgress && docH > 0) scrollProgress.style.width = Math.min(100, (y / docH) * 100) + '%';
-    if (navbar) navbar.classList.toggle('is-scrolled', y > 26);
-    if (waFloat) waFloat.classList.toggle('is-shown', y > 180);
+  function handleScroll() {
+    const sy = window.scrollY || 0;
+    const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    if (scrollProgress) scrollProgress.style.width = (sy / docH * 100) + '%';
+    if (navbar) navbar.classList.toggle('is-scrolled', sy > 36);
+    if (waFloat) waFloat.classList.toggle('is-visible', sy > 180);
     if (cookieBanner && !localStorage.getItem('sfCookieConsent')) {
-      cookieBanner.classList.toggle('is-visible', y > 360);
+      cookieBanner.classList.toggle('is-visible', sy > 360);
     }
-    if (reducedMotion) return;
 
-    parallaxTargets.forEach(function (el) {
-      const r = el.getBoundingClientRect();
-      if (r.bottom < -vh * 0.3 || r.top > vh * 1.3) return;
-      const p = Math.max(0, Math.min(1, (vh - r.top) / (vh + r.height)));
-      el.querySelectorAll('.plane-bg-media').forEach(function (m) {
-        m.style.setProperty('--scroll-y', ((p - 0.5) * 48).toFixed(1) + 'px');
-        m.style.setProperty('--scroll-zoom', (1.03 + p * 0.08).toFixed(3));
+    if (!reducedMotion) {
+      kinetics.forEach(function (el) {
+        const dir = Number(el.dataset.kinetic || 1);
+        el.style.setProperty('--kinetic-x', ((sy * 0.06) * dir).toFixed(1) + 'px');
       });
-    });
 
-    kineticTargets.forEach(function (w) {
-      const r = w.parentElement ? w.parentElement.getBoundingClientRect() : null;
-      if (!r || r.bottom < -vh * 0.3 || r.top > vh * 1.3) return;
-      const dir = parseFloat(w.getAttribute('data-kinetic') || '1');
-      const p = (vh - r.top) / (vh + r.height);
-      w.style.setProperty('--kinetic-x', ((p - 0.5) * 220 * dir).toFixed(1) + 'px');
-    });
+      if (showcaseWin) {
+        const r = showcaseWin.getBoundingClientRect();
+        const vh = window.innerHeight || 800;
+        const progress = Math.max(0, Math.min(1, 1 - (r.top - vh * 0.16) / (vh * 0.65)));
+        const rx = (1 - progress) * 7.5;
+        const sc = 0.96 + progress * 0.04;
+        showcaseWin.style.setProperty('--showcase-rx', rx.toFixed(2) + 'deg');
+        showcaseWin.style.setProperty('--showcase-sc', sc.toFixed(3));
+      }
+    }
   }
-  window.addEventListener('scroll', function () {
-    if (!ticking) { ticking = true; window.requestAnimationFrame(onScrollFrame); }
-  }, { passive: true });
-  onScrollFrame();
+  window.addEventListener('scroll', handleScroll, { passive: true });
+  handleScroll();
 
-  /* 3D Perspective Tilt on Desktop Cards */
-  if (!reducedMotion && finePointer) {
-    document.querySelectorAll('[data-tilt-3d]').forEach(function (el) {
-      el.addEventListener('mousemove', function (e) {
-        const r = el.getBoundingClientRect();
-        const px = (e.clientX - r.left) / r.width - 0.5;
-        const py = (e.clientY - r.top) / r.height - 0.5;
-        el.style.transform = 'perspective(1400px) rotateY(' + (px * 7).toFixed(2) + 'deg) rotateX(' + (-py * 5.5).toFixed(2) + 'deg)';
-      });
-      el.addEventListener('mouseleave', function () {
-        el.style.transform = '';
-      });
-    });
-  }
-
-  /* Scroll Reveals */
-  const revEls = document.querySelectorAll('[data-reveal]');
-  if ('IntersectionObserver' in window && !reducedMotion) {
-    const obs = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add('is-visible'); obs.unobserve(en.target); }
+  /* Reveal Observer */
+  const revealEls = document.querySelectorAll('[data-reveal]');
+  if ('IntersectionObserver' in window) {
+    const revObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          revObs.unobserve(entry.target);
+        }
       });
     }, { threshold: 0.12 });
-    revEls.forEach(function (el) { obs.observe(el); });
+    revealEls.forEach(function (el) { revObs.observe(el); });
   } else {
-    revEls.forEach(function (el) { el.classList.add('is-visible'); });
+    revealEls.forEach(function (el) { el.classList.add('is-visible'); });
   }
 
-  /* ─── 5. Mobile Drawer ─── */
+  /* ─── 7. Mobile Drawer ─── */
   const navBurger = document.getElementById('navBurger');
-  const drawerClose = document.getElementById('drawerClose');
   const mobileDrawer = document.getElementById('mobileDrawer');
-  function openDrawer() {
-    if (!mobileDrawer) return;
-    mobileDrawer.classList.add('is-open');
-    if (navBurger) navBurger.setAttribute('aria-expanded', 'true');
-    document.body.style.overflow = 'hidden';
-  }
+  const drawerClose = document.getElementById('drawerClose');
   window.closeMobileMenu = function () {
-    if (!mobileDrawer) return;
-    mobileDrawer.classList.remove('is-open');
+    if (mobileDrawer) mobileDrawer.classList.remove('is-open');
     if (navBurger) navBurger.setAttribute('aria-expanded', 'false');
-    document.body.style.overflow = '';
   };
-  if (navBurger) navBurger.addEventListener('click', openDrawer);
+  if (navBurger && mobileDrawer) {
+    navBurger.addEventListener('click', function () {
+      const open = mobileDrawer.classList.toggle('is-open');
+      navBurger.setAttribute('aria-expanded', String(open));
+    });
+  }
   if (drawerClose) drawerClose.addEventListener('click', window.closeMobileMenu);
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { window.closeMobileMenu(); closeExitPopup(); }
-  });
 
-  /* ─── 6. Hero Live 3D Device Flow (01–05) ─── */
-  const heroCards = document.querySelectorAll('.hero-step-card');
-  const heroPills = document.querySelectorAll('.stage-pill');
-  const heroScoreEl = document.getElementById('heroScoreChip');
-  const heroToggleBtn = document.getElementById('heroStageToggle');
-  const heroScores = ['SCORE 42/100', 'SCORE 68/100', 'SCORE 92/100', 'CITA CONFIRMADA', 'PAGO $240 USD'];
-  let heroStep = 0; let heroPlaying = true; let heroTimer = null;
-
-  function renderHeroStep(i) {
-    heroStep = i;
-    heroCards.forEach(function (c, idx) { c.classList.toggle('is-active', idx === i); c.classList.toggle('is-done', idx < i); });
-    heroPills.forEach(function (p, idx) {
-      p.classList.toggle('is-active', idx === i);
-      p.setAttribute('aria-selected', idx === i ? 'true' : 'false');
-    });
-    if (heroScoreEl) heroScoreEl.textContent = heroScores[i] || 'SCORE 92/100';
-  }
-  function startHeroTimer() {
-    if (heroTimer) clearInterval(heroTimer);
-    heroTimer = setInterval(function () { if (heroPlaying) renderHeroStep((heroStep + 1) % heroCards.length); }, 2500);
-  }
-  if (heroCards.length) {
-    renderHeroStep(0); startHeroTimer();
-    heroPills.forEach(function (p) {
-      p.addEventListener('click', function () { renderHeroStep(parseInt(p.getAttribute('data-hero-step') || '0', 10)); startHeroTimer(); });
-    });
-    heroCards.forEach(function (c, idx) {
-      c.addEventListener('click', function () { renderHeroStep(idx); startHeroTimer(); });
-    });
-    if (heroToggleBtn) {
-      heroToggleBtn.addEventListener('click', function () { heroPlaying = !heroPlaying; heroToggleBtn.textContent = heroPlaying ? 'Pausar' : 'Reanudar'; });
-    }
-  }
-
-  /* ─── 7. Interactive Before / After 3D Morph ─── */
-  const morphStage = document.getElementById('morphStage');
-  const morphBtns = document.querySelectorAll('.morph-btn');
-  const MORPH_DATA = {
-    chaos: [
-      { tag: 'SIN RESPUESTA', big: '47 sin leer', desc: 'Leads pagados esperando horas en un solo celular.' },
-      { tag: 'AUDIO PERDIDO', big: '3h 14m', desc: 'Demora promedio que enfría la compra antes de empezar.' },
-      { tag: 'DESCONTROL', big: '0 datos', desc: 'Si un asesor se va, se lleva el historial de clientes.' },
-    ],
-    control: [
-      { tag: 'IA ACTIVA 24/7', big: '0.9 seg', desc: 'Respuesta inmediata en texto, nota de voz e imagen.' },
-      { tag: 'CONVERSIÓN VIVA', big: '94 / 100', desc: 'Lead calificado, agendado y cobrado en el mismo chat.' },
-      { tag: 'EQUIPO ILIMITADO', big: '$0 / usuario', desc: 'Todo tu equipo con acceso PIN y CRM sincronizado.' },
-    ],
+  /* ─── 8. Before vs After Interactive Comparison ─── */
+  const COMPARE_DATA = {
+    chaos: {
+      eyebrow: 'El problema real',
+      title: 'WhatsApp · 1 solo celular',
+      pill: '47 sin leer',
+      chats: [
+        { name: 'Laura Gómez', msg: '"¿Cuánto cuesta el servicio?" · 19:40', badge: 'Sin leer', cls: 'bad' },
+        { name: 'Jorge Méndez', msg: 'Nota de voz (0:42) · 20:15', badge: 'Sin escuchar', cls: 'bad' },
+        { name: 'Ana Castillo', msg: '"Gracias, ya compré en otro lado" · 22:05', badge: 'Perdido', cls: 'bad' },
+      ],
+      metrics: [
+        { val: '3h 14m', lbl: 'Demora promedio en responder', desc: 'Cuando contestas, el cliente ya escribió a 3 competidores.' },
+        { val: '35%', lbl: 'Ventas que se enfrían cada mes', desc: 'Nadie da seguimiento a los mensajes viejos ni a los audios.' },
+        { val: '0 respaldo', lbl: 'Si un vendedor renuncia', desc: 'Se lleva el teléfono y el historial completo de tus clientes.' },
+      ],
+    },
+    control: {
+      eyebrow: 'Con SmartFlow Hub OS',
+      title: 'Tu mismo número + Equipo + IA',
+      pill: '0 pendientes',
+      chats: [
+        { name: 'Laura Gómez', msg: 'IA envió precio real + catálogo PDF · 19:40', badge: '1.1 seg', cls: 'good' },
+        { name: 'Jorge Méndez', msg: 'Audio transcrito + cita agendada · 20:15', badge: 'Confirmada', cls: 'good' },
+        { name: 'Ana Castillo', msg: 'Pago recibido por link en el chat · 21:18', badge: '+$240 USD', cls: 'good' },
+      ],
+      metrics: [
+        { val: '1.2 seg', lbl: 'Velocidad de respuesta 24/7', desc: 'Incluso noches, feriados y fines de semana.' },
+        { val: '100%', lbl: 'Historial seguro en tu CRM', desc: 'Cada chat, audio y cotización queda guardado para tu empresa.' },
+        { val: '$0', lbl: 'Por cada vendedor extra', desc: 'Agrega a todo tu equipo con acceso por PIN sin pagar por silla.' },
+      ],
+    },
   };
-  function renderMorph(mode) {
-    if (!morphStage || !MORP_EXISTS(mode)) return;
-    morphStage.setAttribute('data-mode', mode);
+
+  const compareStage = document.getElementById('compareStage');
+  const compareEyebrow = document.getElementById('compareEyebrow');
+  const comparePhoneTitle = document.getElementById('comparePhoneTitle');
+  const comparePhonePill = document.getElementById('comparePhonePill');
+  const comparePhoneChats = document.getElementById('comparePhoneChats');
+  const compareMetrics = document.getElementById('compareMetrics');
+  const morphBtns = document.querySelectorAll('.morph-btn');
+
+  function renderCompare(mode) {
+    const d = COMPARE_DATA[mode];
+    if (!d || !compareStage) return;
+    compareStage.setAttribute('data-mode', mode);
+    if (compareEyebrow) {
+      compareEyebrow.textContent = d.eyebrow;
+      compareEyebrow.classList.toggle('crimson', mode === 'chaos');
+      compareEyebrow.classList.toggle('emerald', mode === 'control');
+    }
+    if (comparePhoneTitle) comparePhoneTitle.textContent = d.title;
+    if (comparePhonePill) comparePhonePill.textContent = d.pill;
+    if (comparePhoneChats) {
+      comparePhoneChats.innerHTML = d.chats.map(function (c) {
+        return '<div class="cmp-row"><div><strong>' + c.name + '</strong><small>' + c.msg + '</small></div><span class="cmp-badge ' + c.cls + '">' + c.badge + '</span></div>';
+      }).join('');
+    }
+    if (compareMetrics) {
+      compareMetrics.innerHTML = d.metrics.map(function (m) {
+        return '<div class="cmp-metric-item"><div class="cmp-metric-val tabular">' + m.val + '</div><div class="cmp-metric-lbl">' + m.lbl + '</div><div class="cmp-metric-desc">' + m.desc + '</div></div>';
+      }).join('');
+    }
     morphBtns.forEach(function (b) {
-      const active = b.getAttribute('data-mode') === mode;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    const cards = morphStage.querySelectorAll('.morph-card');
-    MORPH_DATA[mode].forEach(function (item, idx) {
-      if (!cards[idx]) return;
-      cards[idx].querySelector('.morph-tag').textContent = item.tag;
-      cards[idx].querySelector('.morph-big').textContent = item.big;
-      cards[idx].querySelector('.morph-desc').textContent = item.desc;
+      const on = b.dataset.mode === mode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
     });
   }
-  function MORP_EXISTS(m) { return !!MORPH_DATA[m]; }
-  morphBtns.forEach(function (b) {
-    b.addEventListener('click', function () { renderMorph(b.getAttribute('data-mode')); });
-  });
+  morphBtns.forEach(function (b) { b.addEventListener('click', function () { renderCompare(b.dataset.mode); }); });
+  renderCompare('chaos');
 
-  /* ─── 8. 4-Scene Animated Product Console (#plataforma) ─── */
-  const consoleTabs = document.querySelectorAll('.console-tab');
-  const consoleScenes = document.querySelectorAll('.console-scene');
-  let consoleIdx = 0; let consoleTimer = null;
-  function showConsoleScene(i) {
-    consoleIdx = i;
-    consoleTabs.forEach(function (t, idx) {
-      t.classList.toggle('is-active', idx === i);
-      t.setAttribute('aria-selected', idx === i ? 'true' : 'false');
-    });
-    consoleScenes.forEach(function (s, idx) { s.classList.toggle('is-active', idx === i); });
-  }
-  function startConsoleAuto() {
-    if (consoleTimer) clearInterval(consoleTimer);
-    consoleTimer = setInterval(function () { showConsoleScene((consoleIdx + 1) % consoleScenes.length); }, 5500);
-  }
-  if (consoleTabs.length) {
-    consoleTabs.forEach(function (t, i) {
-      t.addEventListener('click', function () { showConsoleScene(i); startConsoleAuto(); });
-    });
-    startConsoleAuto();
-  }
-
-  /* ─── 9. Money Leak HUD (#fuga) ─── */
+  /* ─── 9. Revenue Leak Calculator ─── */
   const leakChats = document.getElementById('leakChats');
   const leakTicket = document.getElementById('leakTicket');
   const leakPct = document.getElementById('leakPct');
+  const leakMonthly = document.getElementById('leakMonthly');
+  const leakAnnual = document.getElementById('leakAnnual');
+  const leakRoi = document.getElementById('leakRoi');
+  const leakChatsVal = document.getElementById('leakChatsVal');
+  const leakTicketVal = document.getElementById('leakTicketVal');
+  const leakPctVal = document.getElementById('leakPctVal');
+
   function updateLeak() {
     if (!leakChats || !leakTicket || !leakPct) return;
-    const chats = parseInt(leakChats.value, 10) || 0;
-    const ticket = parseInt(leakTicket.value, 10) || 0;
-    const pct = parseInt(leakPct.value, 10) || 0;
-    const lostChats = Math.round(chats * 30 * (pct / 100));
-    const salesLost = Math.max(1, Math.round(lostChats * 0.22));
-    const monthly = salesLost * ticket;
-    document.getElementById('leakChatsVal').textContent = chats + '/día';
-    document.getElementById('leakTicketVal').textContent = formatUsd(ticket);
-    document.getElementById('leakPctVal').textContent = pct + '%';
-    document.getElementById('leakMonthly').innerHTML = formatUsd(monthly) + '<small>/mes</small>';
-    document.getElementById('leakAnnual').textContent = formatUsd(monthly * 12);
-    document.getElementById('leakRoi').textContent = Math.max(1, Math.round(monthly / 100)) + 'x ROI';
-    const scrim = document.getElementById('leakScrim');
-    if (scrim) scrim.style.setProperty('--leak-aura', Math.min(0.34, 0.12 + (monthly / 60000) * 0.22).toFixed(3));
+    const c = Number(leakChats.value);
+    const t = Number(leakTicket.value);
+    const p = Number(leakPct.value);
+    if (leakChatsVal) leakChatsVal.textContent = c + '/día';
+    if (leakTicketVal) leakTicketVal.textContent = formatUsd(t);
+    if (leakPctVal) leakPctVal.textContent = p + '%';
+
+    const lostMonthly = Math.round(c * 26 * (p / 100) * 0.25 * t);
+    const lostAnnual = lostMonthly * 12;
+    const roi = Math.max(1, Math.round(lostMonthly / 100));
+    if (leakMonthly) leakMonthly.innerHTML = formatUsd(lostMonthly) + '<small>/mes</small>';
+    if (leakAnnual) leakAnnual.textContent = formatUsd(lostAnnual);
+    if (leakRoi) leakRoi.textContent = roi + 'x ROI';
+    document.documentElement.style.setProperty('--leak-aura', Math.min(0.32, 0.1 + p / 260).toFixed(2));
   }
-  if (leakChats && leakTicket && leakPct) {
-    [leakChats, leakTicket, leakPct].forEach(function (el) { el.addEventListener('input', updateLeak); });
-    updateLeak();
+  [leakChats, leakTicket, leakPct].forEach(function (el) {
+    if (el) el.addEventListener('input', updateLeak);
+  });
+  updateLeak();
+
+  /* ─── 10. Widescreen 4-Tab App Showcase ─── */
+  const consoleTabs = document.querySelectorAll('.console-tab');
+  const consoleScenes = document.querySelectorAll('.console-scene');
+  const sbIcons = document.querySelectorAll('.sb-icon');
+  const appChromeRoute = document.getElementById('appChromeRoute');
+  let consoleIdx = 0;
+  let consoleTimer = null;
+
+  function setConsoleScene(idx) {
+    consoleIdx = idx;
+    consoleTabs.forEach(function (t, i) {
+      const on = i === idx;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    consoleScenes.forEach(function (s, i) {
+      s.classList.toggle('is-active', i === idx);
+      if (i === idx && appChromeRoute) appChromeRoute.textContent = s.dataset.route || '/hub';
+    });
+    sbIcons.forEach(function (ic, i) { ic.classList.toggle('is-active', i === idx); });
   }
 
-  /* ─── 10. Industry Simulator (#demo) ─── */
-  const SIM_DATA = {
+  function restartConsoleAuto() {
+    if (consoleTimer) clearInterval(consoleTimer);
+    if (reducedMotion) return;
+    consoleTimer = setInterval(function () {
+      setConsoleScene((consoleIdx + 1) % consoleScenes.length);
+    }, 6200);
+  }
+  consoleTabs.forEach(function (tab, idx) {
+    tab.addEventListener('click', function () {
+      setConsoleScene(idx);
+      restartConsoleAuto();
+    });
+  });
+  setConsoleScene(0);
+  restartConsoleAuto();
+
+  /* ─── 11. Interactive Industry Simulator (Plain Spanish) ─── */
+  const INDUSTRIES = {
     clinica: {
-      name: 'Clínica Aura', lead: 'Valeria Soto', channel: 'WhatsApp · 21:42', bg: 'assets/scene_clinica_pro.jpg',
-      scenarios: [
-        { btn: 'Audio precio', mediaTag: 'VOZ 0.9s', userText: '¿Precio limpieza dental y atienden sábado?', aiText: 'Hola Valeria. Limpieza $65 con valoración digital. Sábados 8:00–13:00. ¿Te aparto 9:30 o 11:00?', latency: '1.1 s', tool: 'consultar_catalogo', score: 78, stage: 'Calificado', logs: ['Audio transcrito en 0.9s', 'Precio real validado ($65)', 'Lead calificado en CRM'] },
-        { btn: 'Foto comprobante', mediaTag: 'VISIÓN IA', userText: 'Adjunto comprobante del adelanto ($25).', aiText: 'Confirmado Valeria. Cita agendada sábado 9:30 AM con recordatorio automático.', latency: '1.5 s', tool: 'verificar_pago', score: 96, stage: 'Agendado', logs: ['Visión IA leyó monto $25', 'Espacio bloqueado en Agenda', 'Recordatorio programado'] },
-        { btn: 'Objeción precio', mediaTag: 'GUARDRAILS', userText: 'Pensé que costaba menos, lo pienso.', aiText: 'Incluye valoración digital para evitar doble consulta. Puedes reservar con solo $25.', latency: '1.2 s', tool: 'playbook_objeciones', score: 72, stage: 'Seguimiento', logs: ['Intención: duda de precio', 'Reserva parcial ofrecida', 'Seguimiento en 24h'] },
+      title: 'Clínica Aura',
+      sub: 'WhatsApp · 21:42 · Fuera de horario',
+      img: 'assets/scene_clinica_pro.jpg',
+      lead: 'Valeria Soto',
+      initMsgs: [
+        { side: 'in', text: 'Hola, ¿cuánto cuesta la limpieza dental y tienen espacio esta semana?' },
+        { side: 'out', text: '¡Hola Valeria! La limpieza completa cuesta $45 USD. Tengo espacio jueves 10:00 AM o viernes 3:00 PM.' },
+      ],
+      action: 'Consultó tus precios reales',
+      latency: '1.1 seg',
+      stage: 'Interesada',
+      score: 78,
+      logs: ['Leyó tus precios reales sin inventar', 'Creó el contacto Valeria Soto en tu CRM', 'Ofreció horarios reales disponibles'],
+      prompts: [
+        { q: 'Agendar jueves 10am', reply: 'Listo Valeria, quedaste agendada para este jueves a las 10:00 AM. ¿Necesitas la ubicación?', action: 'Agendó en tu calendario', stage: 'Cita confirmada', score: 94, log: 'Reservó jueves 10:00 AM y programó recordatorio' },
+        { q: '¿Aceptan SINPE?', reply: 'Sí, puedes apartar tu espacio con SINPE Móvil o tarjeta. Te paso el link seguro ahora mismo.', action: 'Envió link de pago', stage: 'Listo para pagar', score: 96, log: 'Generó link público de cobro en el mismo chat' },
+        { q: 'Mandar audio de duda', reply: 'Escuché tu nota de voz. No duele nada y dura 40 minutos en total.', action: 'Transcribió nota de voz', stage: 'Calificada', score: 86, log: 'Convirtió el audio en texto en 0.9 segundos' },
       ],
     },
     inmobiliaria: {
-      name: 'Guanacaste Estates', lead: 'Diego Morales', channel: 'WhatsApp · 22:18', bg: 'assets/scene_inmobiliaria_pro.jpg',
-      scenarios: [
-        { btn: 'Financiamiento', mediaTag: 'VOZ 1.0s', userText: '¿Financiamiento directo en el lote de 500 m2?', aiText: 'Sí Diego: 7 años directo, prima 20% ($13,000), cuota ~$890/mes. ¿Vivienda o inversión?', latency: '1.2 s', tool: 'rag_proyectos', score: 84, stage: 'Calificado', logs: ['Origen Instagram guardado', 'Condiciones RAG validadas', 'Asesor asignado'] },
-        { btn: 'Cotización PDF', mediaTag: 'PDF EN VIVO', userText: 'Para inversión. Mándeme el desglose formal.', aiText: 'Listo Diego, aquí va tu PDF con plano, tabla a 7 años y plusvalía. ¿Agendamos llamada?', latency: '1.7 s', tool: 'generar_cotizacion_pdf', score: 91, stage: 'Propuesta enviada', logs: ['PDF generado con logo', 'Kanban actualizado', 'Alerta de cierre enviada'] },
-        { btn: 'Agendar visita', mediaTag: 'AGENDA VIVA', userText: 'Puedo domingo 10 AM para ver el terreno.', aiText: 'Confirmado domingo 10:00 AM con Carlos Navarro. Ubicación enviada en este chat.', latency: '1.0 s', tool: 'agendar_cita', score: 95, stage: 'Visita agendada', logs: ['Disponibilidad validada', 'Recordatorio sábado 6 PM', 'Meta CAPI notificado'] },
+      title: 'Grupo Altura',
+      sub: 'WhatsApp · 20:18 · Lead de anuncio',
+      img: 'assets/scene_inmobiliaria_pro.jpg',
+      lead: 'Marco Delgado',
+      initMsgs: [
+        { side: 'in', text: 'Vi el anuncio del proyecto. ¿Me pasas precios y ubicación?' },
+        { side: 'out', text: '¡Hola Marco! Son unidades desde $118,000 USD con financiamiento disponible. ¿Buscas para vivir o invertir?' },
+      ],
+      action: 'Calificó presupuesto real',
+      latency: '1.2 seg',
+      stage: 'Calificando',
+      score: 72,
+      logs: ['Respondió al anuncio en 1.2 segundos', 'Validó precio real desde tus documentos', 'Movió el cliente a "Calificando" en CRM'],
+      prompts: [
+        { q: 'Quiero ver el brochure', reply: 'Aquí te envío el brochure PDF oficial con planos y amenidades.', action: 'Envió brochure PDF', stage: 'Interés alto', score: 88, log: 'Adjuntó PDF oficial desde tu biblioteca' },
+        { q: 'Ir el sábado', reply: 'Excelente Marco, te reservo recorrido el sábado a las 10:00 AM con asesor.', action: 'Agendó visita presencial', stage: 'Visita agendada', score: 95, log: 'Notificó al asesor de turno en el panel' },
+        { q: 'Tengo $80k', reply: 'Las unidades inician en $118,000 USD. Con ese monto cubres de sobra la prima y te asesoramos con el crédito.', action: 'Protegió precio mínimo', stage: 'Financiamiento', score: 84, log: 'No bajó el precio y ofreció financiamiento' },
       ],
     },
     retail: {
-      name: 'Usaditos Store', lead: 'Sofía Herrera', channel: 'WhatsApp · 19:54', bg: 'assets/scene_coexistente.jpg',
-      scenarios: [
-        { btn: 'Foto producto', mediaTag: 'VISIÓN IA', userText: '¿Algo parecido a esta chaqueta talla M?', aiText: 'Tenemos 2 opciones en talla M hoy ($34 y $42). ¿Te aparto alguna?', latency: '1.4 s', tool: 'buscar_catalogo_visual', score: 80, stage: 'Interesado', logs: ['Imagen analizada', 'Stock consultado en vivo', '2 opciones enviadas'] },
-        { btn: 'Pagar ya', mediaTag: 'LINK DE PAGO', userText: 'La de $42 con envío a Heredia.', aiText: 'Total $47 USD. Aquí tienes tu enlace seguro con tarjeta o PayPal para enviar hoy.', latency: '1.1 s', tool: 'crear_link_pago', score: 97, stage: 'Por cobrar', logs: ['Envío sumado (+$5)', 'Link único creado', 'Prioridad alta en CRM'] },
-        { btn: 'Horario tienda', mediaTag: 'COEXISTENCIA', userText: '¿Hasta qué hora abren hoy?', aiText: 'Hoy hasta 7:00 PM y mañana 9:00 AM–6:00 PM. Podemos apartarla 24 horas.', latency: '0.9 s', tool: 'consultar_horario', score: 74, stage: 'Seguimiento', logs: ['Horario en vivo', 'Visible en app móvil', 'Historial intacto'] },
+      title: 'Motos & Tienda Central',
+      sub: 'WhatsApp · 22:05 · Tienda cerrada',
+      img: 'assets/scene_coexistente.jpg',
+      lead: 'Sofía Herrera',
+      initMsgs: [
+        { side: 'in', text: '¿Tienen disponible casco talla M en negro mate?' },
+        { side: 'out', text: '¡Sí Sofía! Nos quedan 4 unidades en negro mate a $68 USD con envío gratis hoy.' },
+      ],
+      action: 'Consultó stock y precio',
+      latency: '0.9 seg',
+      stage: 'Interesada',
+      score: 82,
+      logs: ['Consultó tu catálogo real en tiempo real', 'Confirmó stock y precio exacto', 'Listo para enviar link de cobro'],
+      prompts: [
+        { q: 'Mandar foto comprobante', reply: 'Recibí tu comprobante por $68 USD y ya se lo pasé a bodega para despacho.', action: 'Verificó comprobante', stage: 'Venta cerrada', score: 100, log: 'Leyó la foto del pago y movió el trato a Vendidos' },
+        { q: 'Quiero pagar ya', reply: 'Aquí tienes tu link seguro para pagar con SINPE, transferencia o PayPal: $68 USD.', action: 'Creó link de pago', stage: 'Por pagar', score: 95, log: 'Link de pago generado en el chat' },
+        { q: '¿Cuánto tarda envío?', reply: 'Entregamos en 24h en área metropolitana y 48h en el resto del país.', action: 'Respondió política real', stage: 'Calificada', score: 85, log: 'Consultó tus reglas de envío' },
       ],
     },
     servicios: {
-      name: 'Norte Legal', lead: 'Andrés Vega', channel: 'WhatsApp · 23:06', bg: 'assets/scene_finale_bg.jpg',
-      scenarios: [
-        { btn: 'Consulta 11 PM', mediaTag: '24/7 ACTIVO', userText: 'Necesito constituir una sociedad esta semana.', aiText: 'En 5 días hábiles por $380 USD todo incluido. ¿Cuántos socios y actividad?', latency: '1.1 s', tool: 'calificar_lead', score: 88, stage: 'Calificado', logs: ['Atendido a las 23:06', 'Tarifa oficial entregada', 'Puntaje 88/100'] },
-        { btn: 'Requerimiento', mediaTag: 'EXTRACCIÓN IA', userText: '2 socios, consultoría tech. Urgente.', aiText: 'Datos guardados. Sesión apartada mañana 10:00 AM con la abogada titular.', latency: '1.3 s', tool: 'actualizar_crm', score: 94, stage: 'Alta prioridad', logs: ['Ficha CRM completada', 'Prioridad alta', 'Agenda bloqueada'] },
-        { btn: 'Auditoría IA', mediaTag: 'CALIDAD 98%', userText: 'Excelente, confirmo mañana 10:00 AM.', aiText: 'Confirmado Andrés. Te envío el checklist de documentos previos.', latency: '1.0 s', tool: 'auditoria_y_checklist', score: 98, stage: 'Agendado', logs: ['Calidad: 98/100', 'Checklist enviado', 'KPI guardado'] },
+      title: 'Estudio Legal & Contable',
+      sub: 'WhatsApp · 19:30 · Atención 24/7',
+      img: 'assets/scene_finale_bg.jpg',
+      lead: 'Ricardo Castro',
+      initMsgs: [
+        { side: 'in', text: 'Necesito cotización de contabilidad mensual para mi pyme.' },
+        { side: 'out', text: '¡Hola Ricardo! Nuestros planes para pyme inician en $180 USD/mes. ¿Cuántas facturas emites al mes?' },
+      ],
+      action: 'Filtró tipo de cliente',
+      latency: '1.3 seg',
+      stage: 'Calificado',
+      score: 80,
+      logs: ['Recopiló tamaño del negocio sin interrogatorio', 'Registró el prospecto en tu embudo CRM', 'Preparó propuesta PDF personalizada'],
+      prompts: [
+        { q: 'Emito 80 facturas', reply: 'Te conviene el Plan Pyme Plus de $240 USD/mes. Aquí te adjunto la propuesta formal en PDF.', action: 'Envió propuesta PDF', stage: 'Propuesta enviada', score: 92, log: 'Generó cotización con logo y precios' },
+        { q: 'Hablar con contador', reply: 'Listo Ricardo, pausé la IA y ya le avisé a nuestro contador para que continúe contigo aquí mismo.', action: 'Pasó a asesor humano', stage: 'En seguimiento', score: 90, log: 'Pausó IA y notificó al equipo por alerta' },
+        { q: 'Reunión mañana', reply: 'Perfecto, agendada llamada mañana a las 9:30 AM. Te llegará recordatorio automático.', action: 'Agendó llamada', stage: 'Cita confirmada', score: 95, log: 'Guardó reunión en Agenda Inteligente' },
       ],
     },
   };
 
-  let activeInd = 'clinica'; let activeSc = 0;
-  function renderSim(swap) {
-    const ind = SIM_DATA[activeInd];
-    const sc = ind.scenarios[activeSc] || ind.scenarios[0];
-    const bgImg = document.getElementById('simBackdropImg');
-    if (swap && bgImg && bgImg.getAttribute('src') !== ind.bg) {
-      bgImg.style.opacity = '0';
-      setTimeout(function () { bgImg.setAttribute('src', ind.bg); bgImg.style.opacity = ''; }, 220);
+  const simTabs = document.querySelectorAll('.sim-tab');
+  const simPaneTitle = document.getElementById('simPaneTitle');
+  const simPaneSub = document.getElementById('simPaneSub');
+  const simBackdropImg = document.getElementById('simBackdropImg');
+  const simMessages = document.getElementById('simMessages');
+  const simTriggers = document.getElementById('simTriggers');
+  const telLeadName = document.getElementById('telLeadName');
+  const telLatency = document.getElementById('telLatency');
+  const telAction = document.getElementById('telAction');
+  const telStage = document.getElementById('telStage');
+  const telScoreText = document.getElementById('telScoreText');
+  const telScoreBar = document.getElementById('telScoreBar');
+  const telLogs = document.getElementById('telLogs');
+
+  function updateSimTelemetry(data) {
+    if (telAction) telAction.textContent = data.action;
+    if (telStage) telStage.textContent = data.stage;
+    if (telScoreText) telScoreText.textContent = data.score + '/100';
+    if (telScoreBar) telScoreBar.style.width = data.score + '%';
+  }
+
+  function loadIndustry(key) {
+    const ind = INDUSTRIES[key];
+    if (!ind) return;
+    if (simPaneTitle) simPaneTitle.textContent = ind.title;
+    if (simPaneSub) simPaneSub.textContent = ind.sub;
+    if (simBackdropImg) simBackdropImg.src = ind.img;
+    if (telLeadName) telLeadName.textContent = ind.lead;
+    if (telLatency) telLatency.textContent = ind.latency;
+    updateSimTelemetry(ind);
+
+    if (simMessages) {
+      simMessages.innerHTML = ind.initMsgs.map(function (m) {
+        return '<div class="sim-bubble ' + m.side + '">' + m.text + '</div>';
+      }).join('');
     }
-    document.getElementById('simPaneTitle').textContent = ind.name;
-    document.getElementById('simPaneSub').textContent = ind.channel;
-    document.getElementById('telLeadName').textContent = ind.lead;
-    document.getElementById('telLatency').textContent = sc.latency;
-    document.getElementById('telTool').textContent = sc.tool;
-    document.getElementById('telStage').textContent = sc.stage;
-    document.getElementById('telScoreText').textContent = sc.score + '/100';
-    document.getElementById('telScoreBar').style.width = sc.score + '%';
-    document.getElementById('simMessages').innerHTML =
-      '<div class="sim-bubble user"><span class="sim-bubble-meta">' + ind.lead + '</span><span class="sim-media-tag">' + sc.mediaTag + '</span><div>' + sc.userText + '</div></div>' +
-      '<div class="sim-bubble ai"><span class="sim-bubble-meta">Agente IA · ' + sc.latency + '</span><div>' + sc.aiText + '</div></div>';
-    document.getElementById('telLogs').innerHTML = sc.logs.map(function (l) { return '<li><span class="ok">OK</span><span>' + l + '</span></li>'; }).join('');
-    const trig = document.getElementById('simTriggers');
-    trig.innerHTML = ind.scenarios.map(function (s, idx) {
-      return '<button type="button" class="sim-trigger-btn' + (idx === activeSc ? ' is-active' : '') + '" data-sc="' + idx + '">' + s.btn + '</button>';
-    }).join('');
-    trig.querySelectorAll('[data-sc]').forEach(function (b) {
-      b.addEventListener('click', function () { activeSc = parseInt(b.getAttribute('data-sc') || '0', 10); renderSim(false); });
+    if (telLogs) {
+      telLogs.innerHTML = ind.logs.map(function (l) { return '<li>' + l + '</li>'; }).join('');
+    }
+    if (simTriggers) {
+      simTriggers.innerHTML = '';
+      ind.prompts.forEach(function (p) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sim-q-btn';
+        btn.textContent = p.q;
+        btn.addEventListener('click', function () {
+          if (simMessages) {
+            const u = document.createElement('div');
+            u.className = 'sim-bubble in';
+            u.textContent = p.q;
+            const a = document.createElement('div');
+            a.className = 'sim-bubble out';
+            a.textContent = p.reply;
+            simMessages.appendChild(u);
+            simMessages.appendChild(a);
+            simMessages.scrollTop = simMessages.scrollHeight;
+          }
+          updateSimTelemetry(p);
+          if (telLogs) {
+            const li = document.createElement('li');
+            li.textContent = p.log;
+            telLogs.prepend(li);
+          }
+        });
+        simTriggers.appendChild(btn);
+      });
+    }
+    simTabs.forEach(function (t) {
+      const on = t.dataset.industry === key;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
     });
   }
-  document.querySelectorAll('.sim-tab').forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      activeInd = tab.getAttribute('data-industry') || 'clinica';
-      activeSc = 0;
-      document.querySelectorAll('.sim-tab').forEach(function (t) {
-        t.classList.toggle('is-active', t === tab);
-        t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
-      });
-      renderSim(true);
-    });
-  });
-  renderSim(false);
+  simTabs.forEach(function (t) { t.addEventListener('click', function () { loadIndustry(t.dataset.industry); }); });
+  loadIndustry('clinica');
 
-  /* ─── 11. Canonical Pricing Configurator (#precios) ─── */
-  const moduleRows = document.querySelectorAll('#calcModules .mod-row');
-  const packCards = document.querySelectorAll('.pack-card[data-pack]');
+  /* ─── 12. Canonical Modular Pricing Configurator ─── */
+  const modBtns = document.querySelectorAll('#calcModules .mod-row');
+  const packBtns = document.querySelectorAll('.pack-card');
+  const calcRawStrike = document.getElementById('calcRawStrike');
+  const calcTotal = document.getElementById('calcTotal');
+  const calcCapBadge = document.getElementById('calcCapBadge');
+  const calcSelectedText = document.getElementById('calcSelectedText');
+  const calcCtaBtn = document.getElementById('calcCtaBtn');
+  const calcFlowHint = document.getElementById('calcFlowHint');
+  const calcClearBtn = document.getElementById('calcClearBtn');
+
   const selectedKeys = new Set();
   let activePackKey = null;
 
   function renderPricing() {
-    let rawTotal = 0; const labels = [];
-    moduleRows.forEach(function (row) {
-      const k = row.getAttribute('data-key');
-      const on = selectedKeys.has(k);
-      row.classList.toggle('is-selected', on);
-      if (on) { rawTotal += parseInt(row.getAttribute('data-price') || '0', 10); labels.push(row.getAttribute('data-label') || k); }
+    let raw = 0;
+    const labels = [];
+    modBtns.forEach(function (btn) {
+      const on = selectedKeys.has(btn.dataset.key);
+      btn.classList.toggle('is-on', on);
+      if (on) {
+        raw += Number(btn.dataset.price || 0);
+        labels.push(btn.dataset.label);
+      }
     });
-    packCards.forEach(function (c) { c.classList.toggle('is-active', c.getAttribute('data-pack') === activePackKey); });
 
-    const totalEl = document.getElementById('calcTotal');
-    const strikeEl = document.getElementById('calcRawStrike');
-    const badgeEl = document.getElementById('calcCapBadge');
-    const sumEl = document.getElementById('calcSelectedText');
-    const ctaEl = document.getElementById('calcCtaBtn');
-    const noteEl = document.getElementById('calcFlowHint');
-    const resetEl = document.getElementById('calcClearBtn');
+    packBtns.forEach(function (p) {
+      p.classList.toggle('is-active', p.dataset.pack === activePackKey);
+    });
+
+    let finalPrice = Math.min(raw, PRICE_CAP_USD);
+    let strikePrice = raw > PRICE_CAP_USD ? raw : 0;
+    let badge = 'Tope $197/mes garantizado';
+    let ctaHref = CHECKOUT_BASE;
+    let ctaText = 'Crear mi CRM gratis';
+    let hint = 'Sin tarjeta. Listo en 60 segundos.';
 
     if (activePackKey && PACK_CONFIG[activePackKey]) {
-      const p = PACK_CONFIG[activePackKey];
-      strikeEl.style.display = 'block'; strikeEl.textContent = formatUsd(p.originalPrice) + '/mes';
-      totalEl.innerHTML = formatUsd(p.price) + ' <small>/mes</small>';
-      badgeEl.style.display = 'block'; badgeEl.textContent = p.label + ' (-15% SMARTFLOW15) · Ahorras ' + formatUsd(p.originalPrice - p.price) + '/mes';
-      sumEl.textContent = 'CRM Base gratis + ' + labels.join(' · ') + '.';
-      ctaEl.textContent = 'Activar ' + p.label + ' (' + formatUsd(p.price) + '/mes)';
-      ctaEl.href = CHECKOUT_BASE + '?pack=' + activePackKey + '&code=SMARTFLOW15';
-      noteEl.textContent = '15% de descuento ya aplicado en checkout.';
-      resetEl.style.display = 'block';
-      return;
+      const pack = PACK_CONFIG[activePackKey];
+      finalPrice = pack.price;
+      strikePrice = pack.originalPrice;
+      badge = 'SMARTFLOW15 aplicado (-15%)';
+      ctaHref = CHECKOUT_BASE + '?pack=' + activePackKey + '&code=SMARTFLOW15';
+      ctaText = 'Activar ' + pack.label;
+      hint = 'Incluye CRM gratis y usuarios ilimitados.';
+    } else if (selectedKeys.size > 0) {
+      ctaHref = CHECKOUT_BASE + '?tools=' + Array.from(selectedKeys).join(',');
+      ctaText = 'Empezar con este plan';
+      hint = 'Puedes activar o apagar módulos cuando quieras.';
+      if (raw > PRICE_CAP_USD) badge = 'Tope $197/mes aplicado (ahorras ' + formatUsd(raw - PRICE_CAP_USD) + ')';
     }
 
-    const capped = rawTotal > PRICE_CAP_USD;
-    const finalTotal = capped ? PRICE_CAP_USD : rawTotal;
-    strikeEl.style.display = capped ? 'block' : 'none'; strikeEl.textContent = formatUsd(rawTotal) + '/mes';
-    totalEl.innerHTML = formatUsd(finalTotal) + ' <small>/mes</small>';
-    badgeEl.style.display = capped ? 'block' : 'none'; badgeEl.textContent = 'Tope $197/mes garantizado · Ahorras ' + formatUsd(rawTotal - finalTotal) + '/mes';
-
-    if (labels.length === 0) {
-      sumEl.textContent = 'CRM Base con usuarios ilimitados incluido para siempre.';
-      ctaEl.textContent = 'Crear mi CRM gratis';
-      ctaEl.href = CHECKOUT_BASE;
-      noteEl.textContent = 'Sin tarjeta. Listo en 60 segundos.';
-      resetEl.style.display = 'none';
-    } else {
-      sumEl.textContent = 'CRM Base gratis + ' + labels.join(' · ') + '.';
-      ctaEl.textContent = 'Activar mi plan (' + formatUsd(finalTotal) + '/mes)';
-      ctaEl.href = CHECKOUT_BASE + '?tools=' + Array.from(selectedKeys).join(',');
-      noteEl.textContent = 'Ajusta o cancela tus módulos cuando quieras.';
-      resetEl.style.display = 'block';
+    if (calcRawStrike) {
+      calcRawStrike.textContent = formatUsd(strikePrice) + '/mes';
+      calcRawStrike.classList.toggle('is-visible', strikePrice > finalPrice);
     }
+    if (calcTotal) calcTotal.innerHTML = formatUsd(finalPrice) + ' <small>/mes</small>';
+    if (calcCapBadge) calcCapBadge.textContent = badge;
+    if (calcSelectedText) {
+      calcSelectedText.textContent = labels.length
+        ? 'CRM Gratis + ' + labels.join(' · ')
+        : 'CRM Base con usuarios ilimitados incluido para siempre.';
+    }
+    if (calcCtaBtn) {
+      calcCtaBtn.href = ctaHref;
+      calcCtaBtn.textContent = ctaText;
+    }
+    if (calcFlowHint) calcFlowHint.textContent = hint;
   }
-  moduleRows.forEach(function (r) {
-    r.addEventListener('click', function () {
-      const k = r.getAttribute('data-key'); activePackKey = null;
-      if (selectedKeys.has(k)) selectedKeys.delete(k); else selectedKeys.add(k);
+
+  modBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      activePackKey = null;
+      const key = btn.dataset.key;
+      if (selectedKeys.has(key)) selectedKeys.delete(key);
+      else selectedKeys.add(key);
       renderPricing();
     });
   });
-  packCards.forEach(function (c) {
-    c.addEventListener('click', function () {
-      const pk = c.getAttribute('data-pack'); if (!PACK_CONFIG[pk]) return;
-      activePackKey = pk; selectedKeys.clear();
-      PACK_CONFIG[pk].tools.forEach(function (k) { selectedKeys.add(k); });
+
+  packBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const pk = btn.dataset.pack;
+      const pack = PACK_CONFIG[pk];
+      if (!pack) return;
+      activePackKey = pk;
+      selectedKeys.clear();
+      pack.tools.forEach(function (t) { selectedKeys.add(t); });
       renderPricing();
     });
   });
-  document.getElementById('calcClearBtn').addEventListener('click', function () { activePackKey = null; selectedKeys.clear(); renderPricing(); });
+
+  if (calcClearBtn) {
+    calcClearBtn.addEventListener('click', function () {
+      activePackKey = null;
+      selectedKeys.clear();
+      renderPricing();
+    });
+  }
   renderPricing();
 
-  /* ─── 12. Exit-Intent Modal ─── */
+  /* ─── 13. Exit-Intent Popup ─── */
   const exitBackdrop = document.getElementById('exitBackdrop');
+  const exitCloseBtn = document.getElementById('exitCloseBtn');
   let exitShown = sessionStorage.getItem('sfExitShown') === '1';
-  window.closeExitPopup = function () { if (exitBackdrop) exitBackdrop.classList.remove('is-open'); };
-  document.getElementById('exitCloseBtn').addEventListener('click', window.closeExitPopup);
-  exitBackdrop.addEventListener('click', function (e) { if (e.target === exitBackdrop) window.closeExitPopup(); });
+
+  window.closeExitPopup = function () {
+    if (exitBackdrop) exitBackdrop.classList.remove('is-open');
+  };
+  if (exitCloseBtn) exitCloseBtn.addEventListener('click', window.closeExitPopup);
+  if (exitBackdrop) {
+    exitBackdrop.addEventListener('click', function (e) {
+      if (e.target === exitBackdrop) window.closeExitPopup();
+    });
+  }
   if (finePointer) {
-    document.addEventListener('mouseout', function (e) {
-      if (exitShown || e.clientY > 10 || e.relatedTarget) return;
-      exitShown = true; sessionStorage.setItem('sfExitShown', '1');
-      exitBackdrop.classList.add('is-open');
+    document.addEventListener('mouseleave', function (e) {
+      if (e.clientY <= 4 && !exitShown && (window.scrollY || 0) > 400) {
+        exitShown = true;
+        sessionStorage.setItem('sfExitShown', '1');
+        if (exitBackdrop) exitBackdrop.classList.add('is-open');
+      }
     });
   }
 })();

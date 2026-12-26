@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SmartFlow Hub OS — Plataforma Comercial 3D con WhatsApp Coexistente e IA</title>
-  <meta name="description" content="CRM gratis con usuarios ilimitados, WhatsApp Coexistente oficial y Agente IA 24/7 que escucha audios, analiza fotos, cotiza en PDF y cobra en el mismo chat." />
+  <title>SmartFlow Hub OS — Un solo WhatsApp para tu equipo + Agente IA 24/7 + CRM Gratis</title>
+  <meta name="description" content="Conecta tu mismo número de WhatsApp en 60 segundos. Un Agente IA escucha audios, analiza comprobantes, cotiza en PDF, agenda citas y cobra 24/7 mientras todo se ordena solo en tu CRM gratuito con usuarios ilimitados." />
   <link rel="canonical" href="https://hubos.smartflow-suite.com/" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="alternate icon" type="image/png" href="favicon.png" />
@@ -13,15 +13,15 @@
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="es_CR" />
   <meta property="og:site_name" content="SmartFlow Hub OS" />
-  <meta property="og:title" content="SmartFlow Hub OS — Vende en piloto automático por WhatsApp" />
-  <meta property="og:description" content="CRM gratis con usuarios ilimitados + WhatsApp Coexistente oficial + Agente IA 24/7. Tope máximo $197/mes." />
+  <meta property="og:title" content="SmartFlow Hub OS — Tu WhatsApp con equipo e IA que vende 24/7" />
+  <meta property="og:description" content="CRM gratis con usuarios ilimitados, WhatsApp multi-agente con tu mismo número y Agente IA 24/7. Tope máximo $197/mes." />
   <meta property="og:url" content="https://hubos.smartflow-suite.com/" />
   <meta property="og:image" content="https://hubos.smartflow-suite.com/assets/scene_hero_cinema.jpg" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="SmartFlow Hub OS — CRM Gratis + Agente IA para WhatsApp" />
-  <meta name="twitter:description" content="CRM gratis con usuarios ilimitados + WhatsApp Coexistente oficial y Agente IA 24/7." />
+  <meta name="twitter:title" content="SmartFlow Hub OS — CRM Gratis + WhatsApp Multi-Agente + IA" />
+  <meta name="twitter:description" content="Conecta tu mismo WhatsApp. Atiende, cotiza en PDF, agenda y cobra 24/7 con CRM gratis para todo tu equipo." />
   <meta name="twitter:image" content="https://hubos.smartflow-suite.com/assets/scene_hero_cinema.jpg" />
 
   <!-- JSON-LD -->
@@ -33,7 +33,7 @@
     "applicationCategory": "BusinessApplication",
     "operatingSystem": "Web",
     "url": "https://hubos.smartflow-suite.com/",
-    "description": "CRM gratis con usuarios ilimitados, WhatsApp Coexistente oficial, Agente IA 24/7, Auditor IA, Links de Pago, Cotizaciones PDF, Catálogo y Agenda Inteligente.",
+    "description": "CRM gratuito con usuarios ilimitados, WhatsApp multi-agente con tu mismo número oficial, Agente IA 24/7, Auditor IA, Links de Pago, Cotizaciones PDF, Catálogo y Agenda Inteligente.",
     "offers": {
       "@type": "AggregateOffer",
       "priceCurrency": "USD",
@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261226f" />
+  <link rel="stylesheet" href="styles.css?v=20261226h" />
   <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
 </head>
 <body>
@@ -69,11 +69,11 @@
       </a>
 
       <nav class="nav-links" aria-label="Navegación principal">
-        <a href="#caos-vs-control">Impacto</a>
-        <a href="#plataforma">En acción</a>
-        <a href="#demo">Simulador</a>
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#caos-vs-control">Antes y después</a>
+        <a href="#plataforma">Ver plataforma</a>
+        <a href="#demo">Pruébalo</a>
         <a href="#precios">Precios</a>
-        <a href="#faq">Dudas</a>
       </nav>
 
       <div class="nav-actions">
@@ -82,11 +82,11 @@
           <span data-theme-label>Claro</span>
         </button>
         <a href="https://hub.smartflow-suite.com/login" class="nav-login">Entrar</a>
-        <a href="https://hub.smartflow-suite.com/checkout" class="btn btn-primary btn-sm">Empezar gratis</a>
+        <a href="https://hub.smartflow-suite.com/checkout" class="btn btn-primary btn-sm">Crear CRM gratis</a>
       </div>
 
       <div class="nav-mobile-right">
-        <button type="button" class="theme-toggle" id="mobileThemeToggle" aria-label="Cambiar tema" style="padding:7px 10px;">
+        <button type="button" class="theme-toggle" id="mobileThemeToggle" aria-label="Cambiar tema">
           <span data-theme-label>Claro</span>
         </button>
         <button type="button" class="nav-burger" id="navBurger" aria-label="Abrir menú" aria-expanded="false">
@@ -100,20 +100,21 @@
     <button type="button" class="drawer-close" id="drawerClose" aria-label="Cerrar menú">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
     </button>
-    <a href="#caos-vs-control" class="drawer-link" onclick="closeMobileMenu()">Antes / Después</a>
-    <a href="#plataforma" class="drawer-link" onclick="closeMobileMenu()">En acción</a>
-    <a href="#demo" class="drawer-link" onclick="closeMobileMenu()">Simulador IA</a>
+    <a href="#como-funciona" class="drawer-link" onclick="closeMobileMenu()">Cómo funciona</a>
+    <a href="#caos-vs-control" class="drawer-link" onclick="closeMobileMenu()">Antes y después</a>
+    <a href="#plataforma" class="drawer-link" onclick="closeMobileMenu()">Ver plataforma</a>
+    <a href="#demo" class="drawer-link" onclick="closeMobileMenu()">Pruébalo en tu negocio</a>
     <a href="#precios" class="drawer-link" onclick="closeMobileMenu()">Precios</a>
-    <a href="#faq" class="drawer-link" onclick="closeMobileMenu()">Dudas</a>
+    <a href="#faq" class="drawer-link" onclick="closeMobileMenu()">Preguntas frecuentes</a>
     <div class="drawer-cta-group">
       <a href="https://hub.smartflow-suite.com/checkout" class="btn btn-primary btn-lg" onclick="closeMobileMenu()">Crear mi CRM gratis</a>
-      <a href="https://hub.smartflow-suite.com/login" class="btn btn-glass btn-lg" onclick="closeMobileMenu()">Entrar</a>
+      <a href="https://hub.smartflow-suite.com/login" class="btn btn-glass btn-lg" onclick="closeMobileMenu()">Ya tengo cuenta</a>
     </div>
   </div>
 
   <main id="mainContent">
     <!-- ═══════════════════════════════════════════════════════════════
-         ACTO I — HERO 3D WEBGL + FULL-HD RENDERS (DARK & LIGHT)
+         ACTO I — HERO 3D PRODUCT DIORAMA (3-SECOND CLARITY)
          ═══════════════════════════════════════════════════════════════ -->
     <section class="cine-act hero" id="inicio" data-parallax-bg>
       <div class="plane-bg" aria-hidden="true">
@@ -125,108 +126,224 @@
 
       <div class="container">
         <div class="hero-grid">
-          <div>
+          <div class="hero-copy">
             <div class="hero-kicker">
               <span class="live-dot"></span>
-              <span>CRM + IA + WhatsApp Coexistente Oficial</span>
+              <span>CRM Gratis + WhatsApp Multi-Agente + IA 24/7</span>
             </div>
 
             <h1>
-              Tu WhatsApp.<br />
-              En modo <span class="serif-em">imparable.</span>
+              Un solo WhatsApp para todo tu equipo. Un Agente IA que <span class="serif-em">vende 24/7.</span>
             </h1>
 
             <p class="hero-lead">
-              Escucha audios, analiza fotos, cotiza en PDF, agenda y cobra solo. Con tu mismo número y CRM gratis para todo tu equipo.
+              Conecta tu mismo número de WhatsApp en 60 segundos. Tu Agente IA escucha notas de voz, cotiza en PDF, agenda citas y cobra por ti — mientras todo se ordena solo en tu CRM gratuito.
             </p>
 
             <div class="hero-ctas">
               <a href="https://hub.smartflow-suite.com/checkout" class="btn btn-primary btn-lg">
-                Crear CRM gratis
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+                Crear mi CRM gratis
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
               </a>
-              <a href="#plataforma" class="btn btn-glass btn-lg">Ver en acción</a>
+              <a href="#como-funciona" class="btn btn-glass btn-lg">Ver cómo funciona</a>
             </div>
 
             <div class="hero-trust">
-              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>$0 vitalicio</span>
+              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>CRM $0 de por vida</span>
               <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>Usuarios ilimitados</span>
-              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>Sin tarjeta</span>
+              <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 6L9 17l-5-5"/></svg>Sin tarjeta de crédito</span>
             </div>
           </div>
 
-          <div class="stage-3d-wrap">
-            <div class="glass-3d device-3d-card" data-tilt-3d>
-              <div class="stream-head">
-                <div class="stream-id">
-                  <div class="stream-avatar">CS</div>
-                  <div>
-                    <div class="stream-name">Camila Solís</div>
-                    <div class="stream-sub">WhatsApp Coexistente</div>
-                  </div>
+          <!-- 3-Layer 3D Realistic Product Diorama -->
+          <div class="diorama-wrap">
+            <div class="diorama-3d" id="heroDiorama" data-tilt-3d>
+              <!-- Layer 2: Hub OS Desktop Mini-Window (CRM Pipeline) -->
+              <div class="diorama-crm glass-3d spotlight-card">
+                <div class="mac-bar">
+                  <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                  <div class="mac-url">hub.smartflow-suite.com</div>
+                  <div class="crm-rev-pill tabular" id="heroRevPill">Hoy: $0</div>
                 </div>
-                <div class="stream-score" id="heroScoreChip">SCORE 42/100</div>
-              </div>
-
-              <div class="stream-list">
-                <div class="hero-step-card is-active" data-hero-card="0">
-                  <div class="step-time">21:14</div>
-                  <div>
-                    <div class="step-label">Nota de voz</div>
-                    <div class="step-detail">
-                      <span class="mini-wave" aria-hidden="true"><span class="wave-bar" style="animation-delay:0s"></span><span class="wave-bar" style="animation-delay:.14s"></span><span class="wave-bar" style="animation-delay:.28s"></span></span>
-                      Audio recibido fuera de horario.
+                <div class="mini-crm-head">
+                  <span>Embudo de ventas en vivo</span>
+                  <span class="mini-crm-badge">Actualización automática</span>
+                </div>
+                <div class="mini-kanban" id="heroKanban" data-step="0">
+                  <div class="mini-col" data-col="nuevos">
+                    <div class="mini-col-title">Nuevos <i class="col-dot blue"></i></div>
+                    <div class="mini-slot">
+                      <div class="mini-deal ghost-deal">
+                        <strong>Daniel Mora</strong>
+                        <small>$140 · Consulta</small>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div class="hero-step-card" data-hero-card="1">
-                  <div class="step-time">21:14</div>
-                  <div><div class="step-label">Transcripción 0.9s</div><div class="step-detail">Pide precio y espacio esta semana.</div></div>
-                </div>
-                <div class="hero-step-card" data-hero-card="2">
-                  <div class="step-time">21:14</div>
-                  <div><div class="step-label">CRM actualizado</div><div class="step-detail">Puntaje 92/100 · Etapa Calificado.</div></div>
-                </div>
-                <div class="hero-step-card" data-hero-card="3">
-                  <div class="step-time">21:15</div>
-                  <div><div class="step-label">Cita + link pago</div><div class="step-detail">Jueves 10:00 AM confirmada en el chat.</div></div>
-                </div>
-                <div class="hero-step-card" data-hero-card="4">
-                  <div class="step-time">21:18</div>
-                  <div><div class="step-label">Venta cerrada</div><div class="step-detail">$240 USD verificados automáticamente.</div></div>
+                  <div class="mini-col" data-col="calificados">
+                    <div class="mini-col-title">Calificados <i class="col-dot cyan"></i></div>
+                    <div class="mini-slot">
+                      <div class="mini-deal ghost-deal">
+                        <strong>Sofía Vega</strong>
+                        <small>$320 · PDF enviado</small>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mini-col" data-col="cerrados">
+                    <div class="mini-col-title">Cerrados <i class="col-dot green"></i></div>
+                    <div class="mini-slot">
+                      <div class="mini-deal ghost-deal">
+                        <strong>Andrés Gil</strong>
+                        <small>$195 · Pagado</small>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Moving Hero Deal Card -->
+                  <div class="mini-hero-deal" id="heroMovingDeal">
+                    <div class="mini-deal-top">
+                      <strong>Camila Solís</strong>
+                      <span class="mini-deal-score" id="heroDealScore">45%</span>
+                    </div>
+                    <div class="mini-deal-meta" id="heroDealMeta">Audio recibido · 21:14</div>
+                    <div class="mini-deal-amt tabular">$240 USD</div>
+                  </div>
                 </div>
               </div>
 
-              <div class="stream-foot">
-                <div class="stage-step-pills" role="tablist" aria-label="Pasos en vivo">
-                  <button type="button" class="stage-pill is-active" role="tab" aria-selected="true" data-hero-step="0">01</button>
-                  <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="1">02</button>
-                  <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="2">03</button>
-                  <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="3">04</button>
-                  <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="4">05</button>
+              <!-- Layer 3: Floating Overlapping 3D WhatsApp Phone -->
+              <div class="diorama-phone glass-3d spotlight-card">
+                <div class="wa-phone-head">
+                  <div class="wa-avatar">CS</div>
+                  <div>
+                    <div class="wa-contact">Camila Solís</div>
+                    <div class="wa-status" id="heroWaStatus">En línea · Tu mismo número</div>
+                  </div>
+                  <span class="wa-ai-pill">IA activa</span>
                 </div>
-                <button type="button" class="stage-toggle-btn" id="heroStageToggle">Pausar</button>
+                <div class="wa-phone-body" id="heroPhoneBody">
+                  <div class="wa-bubble in is-shown" data-wa-step="0">
+                    <div class="wa-voice">
+                      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                      <span class="mini-wave" aria-hidden="true"><i style="animation-delay:0s"></i><i style="animation-delay:.12s"></i><i style="animation-delay:.26s"></i><i style="animation-delay:.08s"></i><i style="animation-delay:.2s"></i><i style="animation-delay:.32s"></i></span>
+                      <span class="mono" style="font-size:10px;">0:18</span>
+                    </div>
+                    <div class="wa-time">21:14</div>
+                  </div>
+                  <div class="wa-bubble out" data-wa-step="1">
+                    <div>¡Hola Camila! Escuché tu nota. El servicio cuesta <strong>$240 USD</strong> y tenemos espacio este jueves a las <strong>10:00 AM</strong>.</div>
+                    <div class="wa-time">21:14 · Respondido en 1.2s</div>
+                  </div>
+                  <div class="wa-bubble out pdf-msg" data-wa-step="2">
+                    <div class="wa-pdf-chip">
+                      <span class="pdf-icon">PDF</span>
+                      <div>
+                        <strong>Propuesta_Camila.pdf</strong>
+                        <small>$240 USD · Link de pago listo</small>
+                      </div>
+                    </div>
+                    <div class="wa-time">21:15 · Cita agendada</div>
+                  </div>
+                  <div class="wa-bubble in" data-wa-step="3">
+                    <div>¡Listo, ya pagué! Nos vemos el jueves.</div>
+                    <div class="wa-time">21:18</div>
+                  </div>
+                </div>
               </div>
+
+              <!-- Layer 3: Floating 3D Payment Confirmation Toast -->
+              <div class="diorama-toast" id="heroPayToast" aria-live="polite">
+                <div class="toast-icon">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M20 6L9 17l-5-5"/></svg>
+                </div>
+                <div>
+                  <div class="toast-kicker">PAGO CONFIRMADO</div>
+                  <div class="toast-val tabular">+$240 USD · Cerrado</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Diorama Playback Controls -->
+            <div class="diorama-controls">
+              <div class="stage-step-pills" role="tablist" aria-label="Pasos de la demostración">
+                <button type="button" class="stage-pill is-active" role="tab" aria-selected="true" data-hero-step="0">01 Audio</button>
+                <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="1">02 IA responde</button>
+                <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="2">03 PDF y cita</button>
+                <button type="button" class="stage-pill" role="tab" aria-selected="false" data-hero-step="3">04 Pagado</button>
+              </div>
+              <button type="button" class="stage-toggle-btn" id="heroStageToggle">Pausar</button>
             </div>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Metrics Ribbon -->
+    <!-- Trust Metrics Ribbon -->
     <div class="metrics-ribbon">
       <div class="container metrics-row">
-        <div><div class="metric-val">$0</div><div class="metric-label">CRM vitalicio</div></div>
-        <div><div class="metric-val">Ilimitados</div><div class="metric-label">Asesores</div></div>
-        <div><div class="metric-val">Meta API</div><div class="metric-label">Coexistencia</div></div>
-        <div><div class="metric-val">&lt; 2 seg</div><div class="metric-label">Respuesta IA</div></div>
-        <div><div class="metric-val">$197</div><div class="metric-label">Tope mensual</div></div>
-        <div><div class="metric-val">60 seg</div><div class="metric-label">Setup inicial</div></div>
+        <div><div class="metric-val">$0</div><div class="metric-label">CRM de por vida</div></div>
+        <div><div class="metric-val">Ilimitados</div><div class="metric-label">Usuarios gratis</div></div>
+        <div><div class="metric-val">Tu número</div><div class="metric-label">Conexión oficial Meta</div></div>
+        <div><div class="metric-val">&lt; 2 seg</div><div class="metric-label">Respuesta con IA</div></div>
+        <div><div class="metric-val">$197</div><div class="metric-label">Tope máximo mensual</div></div>
+        <div><div class="metric-val">60 seg</div><div class="metric-label">Para empezar hoy</div></div>
       </div>
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         ACTO II — ANTES VS DESPUÉS 3D MORPH + CALCULADORA DE FUGA
+         ACTO I.5 — ¿QUÉ ES SMARTFLOW HUB OS? EN 3 PASOS SIMPLES
+         ═══════════════════════════════════════════════════════════════ -->
+    <section class="cine-act steps-act" id="como-funciona">
+      <div class="scrim-aurora" aria-hidden="true"></div>
+      <div class="container">
+        <div class="section-center" data-reveal>
+          <div class="eyebrow">En 3 pasos simples</div>
+          <h2>Así funciona en tu negocio <span class="serif-em">desde el minuto uno.</span></h2>
+          <p>Sin cambiar de número, sin técnicos y sin cobrar por cada vendedor que agregues.</p>
+        </div>
+
+        <div class="steps-flow" data-reveal>
+          <div class="steps-beam" aria-hidden="true"><span class="steps-beam-pulse"></span></div>
+
+          <article class="step-card glass-3d spotlight-card">
+            <div class="step-top">
+              <span class="step-num">01</span>
+              <span class="step-icon blue">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+              </span>
+            </div>
+            <h3>Conectas tu mismo WhatsApp</h3>
+            <p>Escaneas un código oficial de Meta. Sigues usando tu app en el celular mientras todo tu equipo atiende en paralelo desde la computadora.</p>
+            <div class="step-foot-chip">App móvil + web al mismo tiempo</div>
+          </article>
+
+          <article class="step-card glass-3d spotlight-card">
+            <div class="step-top">
+              <span class="step-num">02</span>
+              <span class="step-icon cyan">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>
+              </span>
+            </div>
+            <h3>Tu Agente IA atiende y cotiza 24/7</h3>
+            <p>Subes tus precios o PDFs. La IA escucha notas de voz, lee fotos de comprobantes, responde dudas reales, agenda citas y envía links de pago.</p>
+            <div class="step-foot-chip">Cero respuestas inventadas</div>
+          </article>
+
+          <article class="step-card glass-3d spotlight-card">
+            <div class="step-top">
+              <span class="step-num">03</span>
+              <span class="step-icon green">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="6" height="16" rx="1.5"/><rect x="15" y="4" width="6" height="10" rx="1.5"/><path d="M9 9h6"/></svg>
+              </span>
+            </div>
+            <h3>Todo se ordena solo en tu CRM gratis</h3>
+            <p>Cada conversación queda guardada con su historial, etapa de venta y métricas por vendedor. Cero clientes olvidados y cero cobro por usuario.</p>
+            <div class="step-foot-chip">$0 de por vida · Equipo ilimitado</div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         ACTO II — ANTES VS DESPUÉS VISUAL + CALCULADORA DE FUGA
          ═══════════════════════════════════════════════════════════════ -->
     <section class="cine-act morph-act" id="caos-vs-control">
       <div class="scrim-crimson" id="leakScrim" aria-hidden="true"></div>
@@ -234,58 +351,56 @@
 
       <div class="container">
         <div class="section-center" data-reveal>
-          <div class="eyebrow crimson">De silencio a ventas</div>
-          <h2>Cambia el juego en <span class="serif-em">un clic.</span></h2>
-          <p>Alterna entre operar con el teléfono saturado o con SmartFlow Hub OS.</p>
+          <div class="eyebrow crimson" id="compareEyebrow">El problema real</div>
+          <h2>Lo que pasa hoy vs. con <span class="serif-em">SmartFlow.</span></h2>
+          <p>Compara cómo se siente atender en un solo teléfono saturado frente a operar con un sistema real.</p>
         </div>
 
         <div style="text-align:center;" data-reveal>
           <div class="morph-switch-bar" role="tablist" aria-label="Comparar antes y después">
-            <button type="button" class="morph-btn is-active" role="tab" aria-selected="true" data-mode="chaos">Sin SmartFlow</button>
-            <button type="button" class="morph-btn" role="tab" aria-selected="false" data-mode="control">Con SmartFlow</button>
+            <button type="button" class="morph-btn is-active" role="tab" aria-selected="true" data-mode="chaos">Sin SmartFlow (Hoy)</button>
+            <button type="button" class="morph-btn" role="tab" aria-selected="false" data-mode="control">Con SmartFlow Hub OS</button>
           </div>
         </div>
 
-        <div class="morph-stage" id="morphStage" data-mode="chaos" data-reveal>
-          <div class="glass-3d morph-card">
-            <div class="morph-tag">SIN RESPUESTA</div>
-            <div class="morph-big">47 sin leer</div>
-            <div class="morph-desc">Leads pagados esperando horas en un solo celular.</div>
+        <div class="compare-stage glass-3d spotlight-card" id="compareStage" data-mode="chaos" data-reveal>
+          <!-- Visual WhatsApp Phone -->
+          <div class="compare-phone-wrap">
+            <div class="compare-phone">
+              <div class="compare-phone-bar">
+                <span class="compare-phone-title" id="comparePhoneTitle">WhatsApp · 1 solo celular</span>
+                <span class="compare-phone-pill" id="comparePhonePill">47 sin leer</span>
+              </div>
+              <div class="compare-phone-chats" id="comparePhoneChats"></div>
+            </div>
           </div>
-          <div class="glass-3d morph-card">
-            <div class="morph-tag">AUDIO PERDIDO</div>
-            <div class="morph-big">3h 14m</div>
-            <div class="morph-desc">Demora promedio que enfría la compra antes de empezar.</div>
-          </div>
-          <div class="glass-3d morph-card">
-            <div class="morph-tag">DESCONTROL</div>
-            <div class="morph-big">0 datos</div>
-            <div class="morph-desc">Si un asesor se va, se lleva el historial de clientes.</div>
-          </div>
+
+          <!-- 3 Human Impact Metrics -->
+          <div class="compare-metrics" id="compareMetrics"></div>
         </div>
 
-        <!-- Compact Leak HUD -->
-        <div class="glass-3d leak-hud" id="fuga" data-reveal>
+        <!-- Calculadora de Fuga -->
+        <div class="glass-3d spotlight-card leak-hud" id="fuga" data-reveal>
           <div>
-            <div class="eyebrow crimson" style="margin-bottom:10px;">Fuga estimada</div>
+            <div class="eyebrow crimson" style="margin-bottom:10px;">¿Cuánto pierdes por responder tarde?</div>
             <div class="leak-num tabular" id="leakMonthly">$9,720<small>/mes</small></div>
             <div class="leak-mini-row">
-              <div><small>Anual</small><strong class="tabular" id="leakAnnual">$116,640</strong></div>
-              <div><small>Retorno</small><strong class="emerald tabular" id="leakRoi">97x ROI</strong></div>
+              <div><small>Pérdida anual</small><strong class="tabular" id="leakAnnual">$116,640</strong></div>
+              <div><small>Retorno estimado</small><strong class="emerald tabular" id="leakRoi">97x ROI</strong></div>
             </div>
             <a href="https://hub.smartflow-suite.com/checkout?pack=esencial&code=SMARTFLOW15" class="btn btn-contrast">Frenar esta fuga hoy</a>
           </div>
           <div class="slider-stack">
             <div class="slider-line">
-              <label for="leakChats"><span>Chats nuevos / día</span><span class="slider-val tabular" id="leakChatsVal">35/día</span></label>
+              <label for="leakChats"><span>Chats nuevos que recibes al día</span><span class="slider-val tabular" id="leakChatsVal">35/día</span></label>
               <input type="range" id="leakChats" class="sf-range" min="5" max="200" step="5" value="35" />
             </div>
             <div class="slider-line">
-              <label for="leakTicket"><span>Ticket promedio (USD)</span><span class="slider-val tabular" id="leakTicketVal">$120</span></label>
+              <label for="leakTicket"><span>Valor promedio de cada venta (USD)</span><span class="slider-val tabular" id="leakTicketVal">$120</span></label>
               <input type="range" id="leakTicket" class="sf-range" min="20" max="2000" step="10" value="120" />
             </div>
             <div class="slider-line">
-              <label for="leakPct"><span>% con demora o sin seguimiento</span><span class="slider-val tabular" id="leakPctVal">35%</span></label>
+              <label for="leakPct"><span>% de chats con demora o sin seguimiento</span><span class="slider-val tabular" id="leakPctVal">35%</span></label>
               <input type="range" id="leakPct" class="sf-range" min="10" max="70" step="5" value="35" />
             </div>
           </div>
@@ -294,7 +409,7 @@
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         ACTO III — 4 ESCENAS ANIMADAS DEL PRODUCTO (#plataforma)
+         ACTO III — WIDESCREEN INTERACTIVE APP SHOWCASE (SCROLL-3D)
          ═══════════════════════════════════════════════════════════════ -->
     <section class="cine-act console-act" id="plataforma">
       <div class="scrim-aurora" aria-hidden="true"></div>
@@ -302,112 +417,238 @@
 
       <div class="container">
         <div class="section-center" data-reveal>
-          <div class="eyebrow">Míralo funcionar</div>
-          <h2>Cuatro motores. <span class="serif-em">Cero</span> fricción.</h2>
-          <p>Toca cada escena para ver cómo SmartFlow Hub OS atiende, califica y cobra.</p>
+          <div class="eyebrow">Explora el sistema por dentro</div>
+          <h2>Todo tu equipo comercial en <span class="serif-em">una sola pantalla.</span></h2>
+          <p>Haz clic en cada herramienta para ver exactamente qué hace por tu negocio.</p>
         </div>
 
-        <div class="console-tabs" role="tablist" aria-label="Escenas animadas de la plataforma">
-          <button type="button" class="console-tab is-active" role="tab" aria-selected="true">01 Coexistencia</button>
-          <button type="button" class="console-tab" role="tab" aria-selected="false">02 Voz y Visión</button>
-          <button type="button" class="console-tab" role="tab" aria-selected="false">03 PDF y Cobro</button>
-          <button type="button" class="console-tab" role="tab" aria-selected="false">04 Equipo y Auditor</button>
+        <div class="console-tabs" role="tablist" aria-label="Herramientas de la plataforma">
+          <button type="button" class="console-tab is-active" role="tab" aria-selected="true" data-console-idx="0">
+            <span class="tab-label">WhatsApp para todo tu equipo</span>
+            <span class="tab-progress"><i></i></span>
+          </button>
+          <button type="button" class="console-tab" role="tab" aria-selected="false" data-console-idx="1">
+            <span class="tab-label">Agente IA 24/7 (Voz y Fotos)</span>
+            <span class="tab-progress"><i></i></span>
+          </button>
+          <button type="button" class="console-tab" role="tab" aria-selected="false" data-console-idx="2">
+            <span class="tab-label">Cotizador PDF y Cobros</span>
+            <span class="tab-progress"><i></i></span>
+          </button>
+          <button type="button" class="console-tab" role="tab" aria-selected="false" data-console-idx="3">
+            <span class="tab-label">CRM Kanban y Auditor IA</span>
+            <span class="tab-progress"><i></i></span>
+          </button>
         </div>
 
-        <div class="glass-3d console-stage" data-reveal>
-          <!-- Escena 1 -->
-          <div class="console-scene is-active">
-            <div class="scene-copy">
-              <div class="eyebrow emerald">Sincronización oficial</div>
-              <h3>Mismo número. Doble potencia.</h3>
-              <p>Tu app de WhatsApp Business sigue viva en tu teléfono mientras todo el equipo y la IA operan desde el Hub.</p>
-              <a href="https://hub.smartflow-suite.com/checkout?tools=hasMultiAgent" class="btn btn-primary btn-sm">Activar Coexistencia</a>
-            </div>
-            <div class="scene-visual-box coex-visual">
-              <svg class="fiber-svg" viewBox="0 0 540 120" fill="none" aria-label="Sincronización Coexistente">
-                <path d="M126 60 H208" stroke="rgba(148,163,184,0.35)" stroke-width="2"/>
-                <path d="M332 60 H414" stroke="rgba(148,163,184,0.35)" stroke-width="2"/>
-                <path d="M126 60 H208" stroke="#10B981" stroke-width="3" class="fiber-pulse"/>
-                <path d="M332 60 H414" stroke="#1877F2" stroke-width="3" class="fiber-pulse"/>
-                <rect x="6" y="24" width="120" height="72" rx="18" fill="rgba(16,185,129,0.14)" stroke="#10B981"/>
-                <text x="66" y="57" text-anchor="middle" fill="currentColor" font-size="11.5" font-weight="700">Tu Celular</text>
-                <text x="66" y="74" text-anchor="middle" fill="#10B981" font-size="9.5" font-family="JetBrains Mono, monospace">APP VIVA</text>
-                <rect x="208" y="18" width="124" height="84" rx="22" fill="rgba(24,119,242,0.14)" stroke="#1877F2"/>
-                <text x="270" y="56" text-anchor="middle" fill="currentColor" font-size="12" font-weight="800">Meta Cloud</text>
-                <text x="270" y="75" text-anchor="middle" fill="#38BDF8" font-size="9.5" font-family="JetBrains Mono, monospace">OFICIAL</text>
-                <rect x="414" y="24" width="120" height="72" rx="18" fill="rgba(56,189,248,0.14)" stroke="#38BDF8"/>
-                <text x="474" y="57" text-anchor="middle" fill="currentColor" font-size="11.5" font-weight="700">Hub OS</text>
-                <text x="474" y="74" text-anchor="middle" fill="#38BDF8" font-size="9.5" font-family="JetBrains Mono, monospace">IA + CRM</text>
-              </svg>
-            </div>
-          </div>
-
-          <!-- Escena 2 -->
-          <div class="console-scene">
-            <div class="scene-copy">
-              <div class="eyebrow">IA Multimodal 24/7</div>
-              <h3>Escucha voz. Lee fotos. Agenda solo.</h3>
-              <p>Transcribe notas de voz en 0.9s, verifica comprobantes de pago y reserva en tu calendario sin inventar precios.</p>
-              <a href="https://hub.smartflow-suite.com/checkout?tools=hasMultiAgent,hasAiAgent" class="btn btn-primary btn-sm">Activar Agente IA</a>
-            </div>
-            <div class="scene-visual-box">
-              <div class="wave-stage" aria-hidden="true">
-                <i style="animation-delay:0s"></i><i style="animation-delay:.1s"></i><i style="animation-delay:.22s"></i><i style="animation-delay:.36s"></i><i style="animation-delay:.18s"></i><i style="animation-delay:.42s"></i><i style="animation-delay:.08s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:.14s"></i><i style="animation-delay:.26s"></i>
+        <div class="showcase-perspective">
+          <div class="app-window glass-3d spotlight-card" id="appShowcaseWindow">
+            <!-- macOS Header Bar -->
+            <div class="app-chrome">
+              <div class="mac-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="app-chrome-url">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                <span>hub.smartflow-suite.com</span>
+                <span class="app-chrome-route" id="appChromeRoute">/conversaciones</span>
               </div>
-              <div class="scan-card">
-                <div class="scan-line" aria-hidden="true"></div>
-                <div class="mono" style="font-size:10px;color:var(--emerald-2);font-weight:700;margin-bottom:4px;">COMPROBANTE DETECTADO</div>
-                <div style="font-size:18px;font-weight:800;">$65.00 USD · VERIFICADO</div>
-                <div style="font-size:12px;color:var(--ink-3);margin-top:2px;">Cita confirmada · Sábado 09:30 AM</div>
-              </div>
+              <div class="app-chrome-live"><span class="live-dot"></span><span>En vivo</span></div>
             </div>
-          </div>
 
-          <!-- Escena 3 -->
-          <div class="console-scene">
-            <div class="scene-copy">
-              <div class="eyebrow emerald">Cierre instantáneo</div>
-              <h3>Cotiza en PDF y cobra en el chat.</h3>
-              <p>Manda propuestas formales con tu logo y enlaces de pago con tarjeta o PayPal mientras el cliente sigue listo.</p>
-              <a href="https://hub.smartflow-suite.com/checkout?tools=hasQuotes,hasPaymentLinks" class="btn btn-primary btn-sm">Activar Cobros + PDF</a>
-            </div>
-            <div class="scene-visual-box">
-              <div class="pdf-pay-row">
-                <div class="mock-doc">
-                  <div class="mono" style="font-size:9.5px;color:var(--cobalt-2);font-weight:700;margin-bottom:10px;">PROPUESTA #1042</div>
-                  <div class="line"></div>
-                  <div class="line short"></div>
-                  <div class="line"></div>
-                  <div style="font-size:18px;font-weight:800;margin-top:14px;">$180 USD</div>
+            <div class="app-shell">
+              <!-- Sidebar Navigation Icons -->
+              <aside class="app-sidebar" aria-hidden="true">
+                <div class="sb-brand">S</div>
+                <div class="sb-icon is-active" data-sb="0" title="Bandeja">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                 </div>
-                <div class="mock-paid">
-                  <div class="mono" style="font-size:10px;color:var(--emerald-2);font-weight:700;margin-bottom:4px;">LINK PAGADO</div>
-                  <div style="font-size:28px;font-weight:800;color:var(--emerald-2);">+$180</div>
-                  <div style="font-size:11.5px;color:var(--ink-2);margin-top:4px;">Tarjeta / PayPal</div>
+                <div class="sb-icon" data-sb="1" title="Agente IA">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 2a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                </div>
+                <div class="sb-icon" data-sb="2" title="Cotizaciones y cobros">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+                </div>
+                <div class="sb-icon" data-sb="3" title="CRM y Auditor IA">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="6" height="18" rx="1"/><rect x="15" y="3" width="6" height="12" rx="1"/></svg>
+                </div>
+              </aside>
+
+              <!-- 4 Interactive Workspaces -->
+              <div class="app-workspaces">
+                <!-- Escena 1: Inbox Multi-Agente -->
+                <div class="console-scene is-active" data-route="/conversaciones">
+                  <div class="ws-inbox-grid">
+                    <div class="ws-chat-list">
+                      <div class="ws-pane-title">Bandeja compartida <span>3 activos</span></div>
+                      <div class="ws-chat-item is-selected">
+                        <div class="ws-avatar blue">CS</div>
+                        <div class="ws-chat-meta">
+                          <strong>Camila Solís</strong>
+                          <small>¿Tienen espacio el jueves?</small>
+                        </div>
+                        <span class="win-badge">23h 40m</span>
+                      </div>
+                      <div class="ws-chat-item">
+                        <div class="ws-avatar green">RM</div>
+                        <div class="ws-chat-meta">
+                          <strong>Roberto Méndez</strong>
+                          <small>Envié comprobante SINPE</small>
+                        </div>
+                        <span class="win-badge">21h 12m</span>
+                      </div>
+                      <div class="ws-chat-item">
+                        <div class="ws-avatar cyan">CN</div>
+                        <div class="ws-chat-meta">
+                          <strong>Clínica Norte</strong>
+                          <small>Perfecto, mándame el PDF</small>
+                        </div>
+                        <span class="win-badge">18h 05m</span>
+                      </div>
+                    </div>
+
+                    <div class="ws-chat-thread">
+                      <div class="ws-thread-head">
+                        <div><strong>Camila Solís</strong><small>+506 8842-1190 · WhatsApp oficial</small></div>
+                        <span class="ws-tag green">Asesor: Valeria</span>
+                      </div>
+                      <div class="ws-thread-msgs">
+                        <div class="ws-msg in">Hola, me interesa el paquete completo. ¿Tienen disponibilidad el jueves?</div>
+                        <div class="ws-msg out">¡Hola Camila! Sí, tenemos 10:00 AM y 2:30 PM. Te comparto el resumen y la confirmación aquí mismo.</div>
+                        <div class="ws-msg note">Nota interna: Valeria tomó la conversación. El Agente IA se pausó automáticamente.</div>
+                      </div>
+                    </div>
+
+                    <div class="ws-sync-panel">
+                      <div class="eyebrow emerald" style="margin-bottom:8px;">Mismo número oficial</div>
+                      <h3>Tu celular y todo tu equipo en paralelo.</h3>
+                      <p>Si respondes desde tu teléfono, el chat se actualiza en segundos y la IA cede el control.</p>
+                      <div class="sync-nodes">
+                        <div class="sync-node"><strong>Celular</strong><small>App viva</small></div>
+                        <span class="sync-link" aria-hidden="true"><i></i></span>
+                        <div class="sync-node active"><strong>Hub OS</strong><small>4 asesores</small></div>
+                      </div>
+                      <a href="https://hub.smartflow-suite.com/checkout?tools=hasMultiAgent" class="btn btn-primary btn-sm">Activar Multi-Agente</a>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Escena 2: Agente IA Multimodal -->
+                <div class="console-scene" data-route="/agente-ia">
+                  <div class="ws-ai-grid">
+                    <div class="ws-ai-left">
+                      <div class="ws-pane-title">Chat entrante <span>Fuera de horario · 22:18</span></div>
+                      <div class="ws-msg in">
+                        <div class="wa-voice">
+                          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                          <span class="mini-wave" aria-hidden="true"><i style="animation-delay:0s"></i><i style="animation-delay:.12s"></i><i style="animation-delay:.24s"></i><i style="animation-delay:.08s"></i><i style="animation-delay:.2s"></i></span>
+                          <span class="mono" style="font-size:10px;">0:18</span>
+                        </div>
+                      </div>
+                      <div class="ws-receipt-scan">
+                        <div class="scan-line" aria-hidden="true"></div>
+                        <div class="mono" style="font-size:9.5px;color:var(--emerald-2);font-weight:700;">FOTO DE COMPROBANTE ANALIZADA</div>
+                        <strong>Transferencia SINPE · $65.00 USD</strong>
+                        <small>Ref #883920 · Banco BAC · Válido</small>
+                      </div>
+                    </div>
+
+                    <div class="ws-ai-center">
+                      <div class="eyebrow" style="margin-bottom:8px;">IA Multimodal 24/7</div>
+                      <h3>Escucha audios, lee fotos y agenda sin dormir.</h3>
+                      <div class="wave-stage" aria-hidden="true">
+                        <i style="animation-delay:0s"></i><i style="animation-delay:.1s"></i><i style="animation-delay:.22s"></i><i style="animation-delay:.36s"></i><i style="animation-delay:.18s"></i><i style="animation-delay:.42s"></i><i style="animation-delay:.08s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:.14s"></i>
+                      </div>
+                      <p>Responde en menos de 2 segundos usando únicamente tus precios, PDFs y catálogo real.</p>
+                      <a href="https://hub.smartflow-suite.com/checkout?tools=hasMultiAgent,hasAiAgent" class="btn btn-primary btn-sm">Activar Agente IA</a>
+                    </div>
+
+                    <div class="ws-ai-right">
+                      <div class="ws-cal-card">
+                        <div class="mono" style="font-size:9.5px;color:var(--cobalt-2);font-weight:700;">CITA AGENDADA EN AUTOMÁTICO</div>
+                        <div class="ws-cal-day">Jueves 28</div>
+                        <div class="ws-cal-time">10:00 AM · Valoración inicial</div>
+                        <div class="ws-cal-check">Recordatorio automático programado</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Escena 3: Cotizador PDF y Cobros -->
+                <div class="console-scene" data-route="/cotizaciones-y-pagos">
+                  <div class="ws-pay-grid">
+                    <div class="ws-pdf-sheet">
+                      <div class="ws-pdf-top">
+                        <div>
+                          <span class="pdf-badge">PDF CON TU LOGO</span>
+                          <h4>Propuesta #1042</h4>
+                        </div>
+                        <div class="mono" style="font-size:10px;color:var(--ink-3);">Enviada por WhatsApp</div>
+                      </div>
+                      <div class="ws-pdf-rows">
+                        <div><span>Servicio Principal</span><strong class="tabular">$145</strong></div>
+                        <div><span>Materiales incluidos</span><strong class="tabular">$35</strong></div>
+                        <div class="ws-pdf-total"><span>Total a pagar</span><strong class="tabular">$180 USD</strong></div>
+                      </div>
+                    </div>
+
+                    <div class="ws-pay-card">
+                      <div class="eyebrow emerald" style="margin-bottom:6px;">Página de pago instantáneo</div>
+                      <div class="ws-pay-methods">
+                        <span class="pay-chip is-active">SINPE Móvil</span>
+                        <span class="pay-chip">Transferencia</span>
+                        <span class="pay-chip">PayPal</span>
+                      </div>
+                      <div class="ws-paid-banner">
+                        <span class="paid-check">✓</span>
+                        <div>
+                          <div class="mono" style="font-size:9.5px;color:var(--emerald-2);font-weight:700;">PAGO CONFIRMADO</div>
+                          <strong class="tabular">+$180.00 USD</strong>
+                        </div>
+                      </div>
+                      <p style="font-size:12.5px;color:var(--ink-2);margin-top:10px;">El cliente paga desde el mismo chat mientras sigue decidido a comprar.</p>
+                      <a href="https://hub.smartflow-suite.com/checkout?tools=hasQuotes,hasPaymentLinks" class="btn btn-primary btn-sm" style="margin-top:12px;">Activar Cotizador y Cobros</a>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Escena 4: CRM Kanban y Auditor IA -->
+                <div class="console-scene" data-route="/crm-y-auditor">
+                  <div class="ws-crm-grid">
+                    <div class="ws-kanban-full">
+                      <div class="ws-kb-col">
+                        <div class="ws-kb-head"><span>Nuevos</span><strong class="tabular">$680</strong></div>
+                        <div class="ws-kb-card"><strong>Carlos Ruiz</strong><small>$240 · Anuncio IG</small></div>
+                        <div class="ws-kb-card"><strong>Laura Peña</strong><small>$440 · Web</small></div>
+                      </div>
+                      <div class="ws-kb-col">
+                        <div class="ws-kb-head"><span>En cierre</span><strong class="tabular">$1,150</strong></div>
+                        <div class="ws-kb-card highlight"><strong>Clínica Norte</strong><small>$750 · PDF abierto</small></div>
+                        <div class="ws-kb-card"><strong>Diego Solano</strong><small>$400 · Cita hoy</small></div>
+                      </div>
+                      <div class="ws-kb-col">
+                        <div class="ws-kb-head green"><span>Vendidos</span><strong class="tabular">$2,480</strong></div>
+                        <div class="ws-kb-card paid"><strong>Camila Solís</strong><small>$240 · Pagado</small></div>
+                        <div class="ws-kb-card paid"><strong>Studio V</strong><small>$2,240 · Pagado</small></div>
+                      </div>
+                    </div>
+
+                    <div class="ws-auditor-card">
+                      <svg class="ring-svg" viewBox="0 0 100 100" aria-label="Calidad de atención 98 sobre 100">
+                        <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="8"/>
+                        <circle cx="50" cy="50" r="40" fill="none" stroke="#10B981" stroke-width="8" stroke-linecap="round" class="ring-arc" transform="rotate(-90 50 50)"/>
+                        <text x="50" y="54" text-anchor="middle" fill="currentColor" font-size="20" font-weight="800">98</text>
+                      </svg>
+                      <div class="mono" style="font-size:10px;color:var(--emerald-2);font-weight:700;margin-top:6px;">AUDITOR IA DE CALIDAD</div>
+                      <p style="font-size:12px;color:var(--ink-2);margin:6px 0 10px;">Detecta demoras, objeciones y oportunidades perdidas en cada vendedor.</p>
+                      <div class="pin-dots" aria-hidden="true">
+                        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+                        <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+                      </div>
+                      <div style="font-size:11px;color:var(--ink-3);margin-bottom:12px;">Acceso por PIN · $0 por usuario</div>
+                      <a href="https://hub.smartflow-suite.com/checkout?tools=hasQualityAuditor" class="btn btn-primary btn-sm">Activar Auditor IA</a>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          </div>
-
-          <!-- Escena 4 -->
-          <div class="console-scene">
-            <div class="scene-copy">
-              <div class="eyebrow">Escala sin pagar por silla</div>
-              <h3>Equipo por PIN + Auditor IA.</h3>
-              <p>Asigna accesos PIN individuales a todo tu equipo y audita automáticamente cada cierre con datos en vivo.</p>
-              <a href="https://hub.smartflow-suite.com/checkout?tools=hasQualityAuditor" class="btn btn-primary btn-sm">Activar Auditor IA</a>
-            </div>
-            <div class="scene-visual-box" style="text-align:center;">
-              <div class="pin-dots" aria-hidden="true">
-                <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
-                <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
-              </div>
-              <svg class="ring-svg" viewBox="0 0 100 100" aria-label="Calidad 98 sobre 100">
-                <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="8"/>
-                <circle cx="50" cy="50" r="40" fill="none" stroke="#10B981" stroke-width="8" stroke-linecap="round" class="ring-arc" transform="rotate(-90 50 50)"/>
-                <text x="50" y="54" text-anchor="middle" fill="currentColor" font-size="20" font-weight="800">98</text>
-              </svg>
-              <div class="mono" style="font-size:10px;color:var(--ink-3);margin-top:8px;">CALIDAD AUDITADA · $0/USUARIO</div>
             </div>
           </div>
         </div>
@@ -415,7 +656,7 @@
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         ACTO IV — SIMULADOR DE INDUSTRIAS FULL-BLEED (#demo)
+         ACTO IV — SIMULADOR POR INDUSTRIA (LENGUAJE 100% HUMANO)
          ═══════════════════════════════════════════════════════════════ -->
     <section class="cine-act sim-act" id="demo">
       <div class="plane-bg" aria-hidden="true">
@@ -424,42 +665,46 @@
       <div class="scrim-melt" aria-hidden="true"></div>
 
       <div class="container">
-        <div class="section-head" data-reveal style="max-width:640px;">
-          <div class="eyebrow">Simulador interactivo</div>
-          <h2>Elige tu rubro. <span class="serif-em">Pruébalo</span> ahora.</h2>
+        <div class="section-head" data-reveal style="max-width:660px;">
+          <div class="eyebrow">Pruébalo en tu industria</div>
+          <h2>Así respondería la IA en <span class="serif-em">tu negocio.</span></h2>
+          <p>Elige tu rubro y toca una pregunta real para ver cómo responde y actualiza tu CRM solo.</p>
         </div>
 
         <div class="sim-tabs" role="tablist" aria-label="Industrias">
-          <button type="button" class="sim-tab is-active" role="tab" aria-selected="true" data-industry="clinica">Clínica</button>
+          <button type="button" class="sim-tab is-active" role="tab" aria-selected="true" data-industry="clinica">Clínica / Salud</button>
           <button type="button" class="sim-tab" role="tab" aria-selected="false" data-industry="inmobiliaria">Inmobiliaria</button>
-          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-industry="retail">Retail</button>
-          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-industry="servicios">Servicios</button>
+          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-industry="retail">Tienda / Retail</button>
+          <button type="button" class="sim-tab" role="tab" aria-selected="false" data-industry="servicios">Servicios / Agencia</button>
         </div>
 
         <div class="sim-grid" data-reveal>
-          <div class="glass-3d sim-chat" data-tilt-3d>
+          <div class="glass-3d spotlight-card sim-chat" data-tilt-3d>
             <div class="sim-head">
               <div>
-                <div style="font-size:14px;font-weight:700;" id="simPaneTitle">Clínica Aura</div>
-                <div class="mono" style="font-size:10px;color:var(--emerald-2);" id="simPaneSub">WhatsApp · 21:42</div>
+                <div style="font-size:14.5px;font-weight:800;" id="simPaneTitle">Clínica Aura</div>
+                <div class="mono" style="font-size:10px;color:var(--emerald-2);" id="simPaneSub">WhatsApp · 21:42 · Fuera de horario</div>
               </div>
               <span class="brand-tag">IA EN VIVO</span>
             </div>
             <div class="sim-messages" id="simMessages"></div>
-            <div class="sim-triggers"><div class="sim-trigger-row" id="simTriggers"></div></div>
+            <div class="sim-triggers">
+              <div class="sim-trigger-label">Toca una pregunta de prueba:</div>
+              <div class="sim-trigger-row" id="simTriggers"></div>
+            </div>
           </div>
 
-          <div>
-            <div class="eyebrow" style="margin-bottom:14px;">Telemetría en vivo</div>
+          <div class="glass-3d spotlight-card sim-crm-box">
+            <div class="eyebrow emerald" style="margin-bottom:14px;">Lo que pasa automáticamente en tu CRM</div>
             <div class="tel-metrics">
-              <div><small>Contacto</small><strong id="telLeadName">Valeria Soto</strong></div>
-              <div><small>Latencia</small><strong class="emerald" id="telLatency">1.1 s</strong></div>
-              <div><small>Tool</small><strong class="cobalt mono" style="font-size:12px;" id="telTool">consultar_catalogo</strong></div>
-              <div><small>Etapa CRM</small><strong id="telStage">Calificado</strong></div>
+              <div><small>Cliente</small><strong id="telLeadName">Valeria Soto</strong></div>
+              <div><small>Velocidad de respuesta</small><strong class="emerald" id="telLatency">1.1 seg</strong></div>
+              <div><small>Acción automática</small><strong class="cobalt" style="font-size:13px;" id="telAction">Consultó tu catálogo real</strong></div>
+              <div><small>Etapa del cliente</small><strong id="telStage">Interesado</strong></div>
             </div>
-            <div style="margin-top:18px;">
-              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--ink-3);">
-                <span>SCORE</span><strong style="color:var(--ink);" id="telScoreText">78/100</strong>
+            <div style="margin-top:20px;">
+              <div style="display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:10.5px;color:var(--ink-3);margin-bottom:6px;">
+                <span>PROBABILIDAD DE CIERRE</span><strong style="color:var(--ink);" id="telScoreText">78/100</strong>
               </div>
               <div class="score-bar-track"><div class="score-bar-fill" id="telScoreBar" style="width:78%;"></div></div>
             </div>
@@ -471,15 +716,22 @@
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════
-         ACTO V — CONFIGURADOR MODULAR (#precios) — Sticky Activo
+         ACTO V — CONFIGURADOR DE PRECIOS MODULAR (#precios)
          ═══════════════════════════════════════════════════════════════ -->
     <section class="cine-act pricing-act" id="precios">
       <div class="scrim-aurora" aria-hidden="true"></div>
       <div class="container">
-        <div class="section-head" data-reveal style="max-width:680px;">
-          <div class="eyebrow emerald">Precios sin trampas</div>
-          <h2>Solo pagas lo que <span class="serif-em">usas.</span> Tope $197.</h2>
-          <p>CRM gratis siempre o -15% en paquetes con <strong class="mono">SMARTFLOW15</strong>.</p>
+        <div class="section-head" data-reveal style="max-width:700px;">
+          <div class="eyebrow emerald">Precios claros, sin sorpresas</div>
+          <h2>Empieza gratis. Suma solo <span class="serif-em">lo que necesites.</span></h2>
+          <p>Activa o apaga herramientas mes a mes. Usa <strong class="mono">SMARTFLOW15</strong> para ahorrar 15% en paquetes.</p>
+        </div>
+
+        <!-- 3-Step Pricing Clarity Strip -->
+        <div class="price-clarity-strip" data-reveal>
+          <div><span class="pc-num">1</span><strong>CRM $0 siempre</strong><small>Usuarios ilimitados sin tarjeta ni vencimiento.</small></div>
+          <div><span class="pc-num">2</span><strong>Módulos a la carta</strong><small>Paga únicamente las funciones que uses hoy.</small></div>
+          <div><span class="pc-num">3</span><strong>Tope máximo $197/mes</strong><small>Aunque actives todo y tengas 50 vendedores.</small></div>
         </div>
 
         <div class="pack-pills" data-reveal>
@@ -487,64 +739,64 @@
             <span class="pack-badge">SMARTFLOW15 · -15%</span>
             <span class="pack-name">Pack Esencial</span>
             <div class="pack-price-row"><span class="pack-price-now">$100</span><span class="pack-price-old">$118/mes</span></div>
-            <span class="pack-desc">CRM Gratis + WhatsApp + Agente IA 24/7.</span>
+            <span class="pack-desc">CRM Gratis + WhatsApp Multi-Agente + Agente IA 24/7.</span>
           </button>
           <button type="button" class="pack-card" data-pack="equipo">
             <span class="pack-badge">Más elegido · -15%</span>
             <span class="pack-name">Pack Equipo</span>
             <div class="pack-price-row"><span class="pack-price-now">$113</span><span class="pack-price-old">$133/mes</span></div>
-            <span class="pack-desc">Esencial + Panel Equipo + PDF.</span>
+            <span class="pack-desc">Todo lo de Esencial + Cotizaciones PDF con tu logo.</span>
           </button>
           <button type="button" class="pack-card" data-pack="completo">
             <span class="pack-badge">Todo incluido · -15%</span>
-            <span class="pack-name">Stack Completo</span>
+            <span class="pack-name">Todo Incluido</span>
             <div class="pack-price-row"><span class="pack-price-now">$167</span><span class="pack-price-old">$197/mes</span></div>
-            <span class="pack-desc">Todos los módulos + usuarios ilimitados.</span>
+            <span class="pack-desc">Los 7 módulos completos + usuarios ilimitados.</span>
           </button>
         </div>
 
         <div class="pricing-open-grid">
           <div class="mod-list" data-reveal>
             <div class="mod-row mod-base">
-              <div><div class="mod-title">CRM Base + Usuarios ilimitados</div><div class="mod-sub">Kanban, tareas y métricas en vivo</div></div>
+              <div><div class="mod-title">CRM Base + Usuarios ilimitados</div><div class="mod-sub">Embudo Kanban, tareas, notas y métricas por vendedor</div></div>
               <div class="mod-right"><div class="mod-price free">GRATIS</div></div>
             </div>
             <div id="calcModules">
-              <button type="button" class="mod-row" data-key="hasMultiAgent" data-price="69" data-label="WhatsApp Coexistente">
-                <div><div class="mod-title">WhatsApp Coexistente</div><div class="mod-sub">Multi-agente oficial + 300 créditos</div></div>
+              <button type="button" class="mod-row" data-key="hasMultiAgent" data-price="69" data-label="WhatsApp Multi-Agente">
+                <div><div class="mod-title">WhatsApp Multi-Agente</div><div class="mod-sub">Tu mismo número oficial en paralelo + 300 créditos</div></div>
                 <div class="mod-right"><div class="mod-price">$69 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
               <button type="button" class="mod-row" data-key="hasAiAgent" data-price="49" data-label="Agente IA 24/7">
-                <div><div class="mod-title">Agente IA 24/7</div><div class="mod-sub">Texto, voz, visión y agenda</div></div>
+                <div><div class="mod-title">Agente IA 24/7</div><div class="mod-sub">Responde texto, escucha audios, lee fotos y agenda</div></div>
                 <div class="mod-right"><div class="mod-price">$49 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
               <button type="button" class="mod-row" data-key="hasQualityAuditor" data-price="25" data-label="Auditor IA">
-                <div><div class="mod-title">Auditor IA</div><div class="mod-sub">Evalúa chats y cierres perdidos</div></div>
+                <div><div class="mod-title">Auditor IA</div><div class="mod-sub">Califica chats y alerta cierres perdidos</div></div>
                 <div class="mod-right"><div class="mod-price">$25 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
               <button type="button" class="mod-row" data-key="hasPaymentLinks" data-price="12" data-label="Links de Pago">
-                <div><div class="mod-title">Links de Pago</div><div class="mod-sub">Tarjeta o PayPal en el chat</div></div>
+                <div><div class="mod-title">Links de Pago</div><div class="mod-sub">Cobra por SINPE, transferencia o PayPal en el chat</div></div>
                 <div class="mod-right"><div class="mod-price">$12 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
               <button type="button" class="mod-row" data-key="hasQuotes" data-price="15" data-label="Cotizaciones PDF">
-                <div><div class="mod-title">Cotizaciones PDF</div><div class="mod-sub">Propuestas con tu logo</div></div>
+                <div><div class="mod-title">Cotizaciones PDF</div><div class="mod-sub">Genera propuestas formales con tu logo</div></div>
                 <div class="mod-right"><div class="mod-price">$15 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
               <button type="button" class="mod-row" data-key="hasCatalog" data-price="27" data-label="Catálogo">
-                <div><div class="mod-title">Catálogo</div><div class="mod-sub">Productos y precios para tu IA</div></div>
+                <div><div class="mod-title">Catálogo de productos</div><div class="mod-sub">Tus precios reales conectados al Agente IA</div></div>
                 <div class="mod-right"><div class="mod-price">$27 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
               <button type="button" class="mod-row" data-key="hasAgenda" data-price="20" data-label="Agenda Inteligente">
-                <div><div class="mod-title">Agenda Inteligente</div><div class="mod-sub">Citas y recordatorios</div></div>
+                <div><div class="mod-title">Agenda Inteligente</div><div class="mod-sub">Reserva citas y envía recordatorios automáticos</div></div>
                 <div class="mod-right"><div class="mod-price">$20 <span>/mes</span></div><span class="sf-switch" aria-hidden="true"></span></div>
               </button>
             </div>
           </div>
 
-          <aside class="glass-3d pricing-holo" data-reveal="d1">
+          <aside class="glass-3d spotlight-card pricing-holo" data-reveal="d1">
             <div class="eyebrow">Tu total mensual</div>
             <div class="calc-strike" id="calcRawStrike">$0/mes</div>
-            <div class="calc-total" id="calcTotal">$0 <small>/mes</small></div>
+            <div class="calc-total tabular" id="calcTotal">$0 <small>/mes</small></div>
             <div class="calc-badge" id="calcCapBadge">Tope $197/mes garantizado</div>
             <p class="calc-summary-text" id="calcSelectedText">CRM Base con usuarios ilimitados incluido para siempre.</p>
             <a href="https://hub.smartflow-suite.com/checkout" id="calcCtaBtn" class="btn btn-primary btn-lg">Crear mi CRM gratis</a>
@@ -558,13 +810,13 @@
     <!-- FAQ Conciso -->
     <section class="cine-act faq-act" id="faq">
       <div class="container faq-wrap" data-reveal>
-        <div class="eyebrow">Dudas rápidas</div>
+        <div class="eyebrow">Preguntas frecuentes</div>
         <h2>Respuestas directas.</h2>
-        <details class="faq-item"><summary>¿El CRM es gratis para siempre?<span class="faq-plus">+</span></summary><p>Sí. Pipeline, tareas, métricas y usuarios ilimitados cuestan $0 sin vencimiento.</p></details>
-        <details class="faq-item"><summary>¿Pierdo mi WhatsApp actual?<span class="faq-plus">+</span></summary><p>No. La coexistencia oficial de Meta mantiene tu app móvil funcionando al mismo tiempo.</p></details>
-        <details class="faq-item"><summary>¿La IA inventa precios?<span class="faq-plus">+</span></summary><p>No. Solo responde con tus reglas, documentos y catálogo real.</p></details>
-        <details class="faq-item"><summary>¿Qué pasa si activo todo?<span class="faq-plus">+</span></summary><p>El sistema aplica un tope automático de $197/mes (o $167 con Stack Completo y SMARTFLOW15).</p></details>
-        <details class="faq-item"><summary>¿Hay contratos anuales?<span class="faq-plus">+</span></summary><p>Cero contratos. Activas o apagas módulos mes a mes.</p></details>
+        <details class="faq-item"><summary>¿El CRM es gratis para siempre?<span class="faq-plus">+</span></summary><p>Sí. Tu embudo Kanban, tareas, historial y usuarios ilimitados cuestan $0 sin vencimiento ni tarjeta.</p></details>
+        <details class="faq-item"><summary>¿Voy a perder mi app de WhatsApp Business en el celular?<span class="faq-plus">+</span></summary><p>No. La conexión oficial de Meta mantiene tu app móvil funcionando al mismo tiempo que todo tu equipo atiende en el Hub.</p></details>
+        <details class="faq-item"><summary>¿El Agente IA inventa precios o descuentos?<span class="faq-plus">+</span></summary><p>Nunca. Solo responde usando los precios, documentos y catálogo que tú cargas. Si no sabe un dato, avisa a tu equipo.</p></details>
+        <details class="faq-item"><summary>¿Qué pasa si activo todas las herramientas?<span class="faq-plus">+</span></summary><p>Tu cuenta nunca supera $197/mes, sin importar cuántos vendedores agregues (o $167/mes con Todo Incluido y SMARTFLOW15).</p></details>
+        <details class="faq-item"><summary>¿Tengo que firmar contrato anual?<span class="faq-plus">+</span></summary><p>No. Activas o desactivas módulos mes a mes desde tu panel sin penalidades.</p></details>
       </div>
     </section>
 
@@ -576,11 +828,11 @@
       </div>
       <div class="scrim-melt" aria-hidden="true"></div>
       <div class="container finale-inner" data-reveal>
-        <div class="eyebrow">Empieza hoy</div>
-        <h2>Pon tu negocio en <span class="serif-em">modo pro.</span></h2>
-        <p>CRM gratis en 60 segundos. Sin tarjeta. Sin límites de equipo.</p>
+        <div class="eyebrow">Empieza hoy en 60 segundos</div>
+        <h2>Haz que tu WhatsApp <span class="serif-em">trabaje por ti.</span></h2>
+        <p>Crea tu CRM gratis hoy. Sin tarjeta, sin cambiar de número y sin límite de usuarios.</p>
         <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
-          <a href="https://hub.smartflow-suite.com/checkout" class="btn btn-primary btn-lg">Crear cuenta gratis</a>
+          <a href="https://hub.smartflow-suite.com/checkout" class="btn btn-primary btn-lg">Crear mi CRM gratis</a>
           <a href="https://wa.me/50661139919?text=Hola%2C%20quiero%20una%20demo%20de%20SmartFlow%20Hub%20OS" target="_blank" rel="noopener" class="btn btn-glass btn-lg">Hablar por WhatsApp</a>
         </div>
       </div>
@@ -594,8 +846,8 @@
         <span>SmartFlow Hub OS</span>
       </a>
       <div class="footer-links">
-        <a href="#plataforma">En acción</a>
-        <a href="#demo">Simulador</a>
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#plataforma">Plataforma</a>
         <a href="#precios">Precios</a>
         <a href="privacidad.html">Privacidad</a>
         <a href="terminos.html">Términos</a>
@@ -640,7 +892,7 @@
           <a href="https://hub.smartflow-suite.com/checkout?pack=equipo&code=SMARTFLOW15" class="btn btn-primary" onclick="closeExitPopup()">Elegir</a>
         </div>
         <div class="exit-pack-item">
-          <div class="mono" style="font-size:10px;color:var(--emerald-2);font-weight:700;">COMPLETO</div>
+          <div class="mono" style="font-size:10px;color:var(--emerald-2);font-weight:700;">TODO INCLUIDO</div>
           <div style="font-size:26px;font-weight:800;">$167/mes</div>
           <a href="https://hub.smartflow-suite.com/checkout?pack=completo&code=SMARTFLOW15" class="btn btn-glass" onclick="closeExitPopup()">Elegir</a>
         </div>
@@ -649,6 +901,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261226f"></script>
+  <script src="app.js?v=20261226h"></script>
 </body>
 </html>
