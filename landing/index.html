@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Condensed:wght@800;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261226x" />
+  <link rel="stylesheet" href="styles.css?v=20261226y" />
 </head>
 <body>
   <a href="#mainContent" class="skip-link">Saltar al contenido</a>
@@ -312,158 +312,336 @@
          ═══════════════════════════════════════════════════════════════ -->
     <section class="sheet-dark aurora-sheet" id="por-dentro">
       <div class="container">
-        <div class="dark-head-row" data-reveal>
+        <div class="dark-head-row flow-head" data-reveal>
           <div>
             <span class="tilt-badge dark">02 RECORRIDO REAL EN VIVO</span>
-            <h2 class="condensed-h2 white">DEL PRIMER WHATSAPP<br />AL CIERRE DE COMPRA.</h2>
+            <h2 class="condensed-h2 white">DE 1 WHATSAPP A UNA VENTA<br />CERRADA Y AUDITADA.</h2>
           </div>
-          <div class="journey-controls">
-            <button type="button" class="j-ctrl-btn is-playing" id="jPlayBtn" aria-pressed="true">⏸ Auto</button>
-            <button type="button" class="car-arrow" id="jPrev" aria-label="Paso anterior">←</button>
-            <button type="button" class="car-arrow" id="jNext" aria-label="Siguiente paso">→</button>
+          <div class="flow-biz-bar" role="tablist" aria-label="Ver recorrido según tu negocio">
+            <span class="flow-biz-label mono">Ver recorrido en:</span>
+            <button type="button" class="fv-biz-btn is-active" data-fbiz="clinica" role="tab" aria-selected="true">Clínica</button>
+            <button type="button" class="fv-biz-btn" data-fbiz="inmobiliaria" role="tab" aria-selected="false">Inmobiliaria</button>
+            <button type="button" class="fv-biz-btn" data-fbiz="retail" role="tab" aria-selected="false">Tienda / Autos</button>
+            <button type="button" class="fv-biz-btn" data-fbiz="servicios" role="tab" aria-selected="false">Servicios</button>
           </div>
         </div>
 
-        <!-- Interactive 5-Stage Real Lead Journey Pipeline -->
-        <div class="journey-wrap" id="leadJourney">
-          <div class="journey-rail">
-            <div class="jr-track" aria-hidden="true">
-              <span class="jr-fill" id="jrFill"></span>
-              <span class="jr-dot" id="jrDot">CS</span>
+        <!-- FotoVenta-Style Spatial Flow Cinema (1 → 4 → 3 with Luminous SVG Comets) -->
+        <div class="fv-cinema" id="flowCinema">
+          <!-- ROW 1: 1 Origin Lead → Glowing Curved Fibers → 4 Staggered Ascending Cards -->
+          <div class="fv-top-grid">
+            <!-- Left Origin Card: Viewfinder + Laser Scan -->
+            <div class="fv-origin">
+              <div class="fv-origin-card">
+                <span class="fv-corner tl" aria-hidden="true"></span>
+                <span class="fv-corner tr" aria-hidden="true"></span>
+                <span class="fv-corner bl" aria-hidden="true"></span>
+                <span class="fv-corner br-c" aria-hidden="true"></span>
+                <div class="fv-scan-line" aria-hidden="true"></div>
+
+                <div class="fv-orig-top mono">
+                  <span class="fv-dot-live"></span>
+                  <span>1 LEAD ENTRA · META ADS</span>
+                </div>
+
+                <div class="fv-orig-chat">
+                  <div class="fv-orig-av" id="fvOriginAv">CS</div>
+                  <div class="fv-orig-meta">
+                    <strong id="fvOriginName">Camila Solís</strong>
+                    <small class="mono">WhatsApp · 21:42</small>
+                  </div>
+                </div>
+
+                <div class="fv-orig-voice">
+                  <span class="fv-v-play">▶</span>
+                  <span class="mini-bars dark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                  <span class="mono fv-v-dur">0:14</span>
+                </div>
+                <p class="fv-orig-quote" id="fvOriginQuote">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</p>
+
+                <div class="fv-orig-pill mono">
+                  <span class="fv-shutter-dot"></span>
+                  1 MENSAJE ENTRA
+                </div>
+              </div>
+              <div class="fv-caption">
+                <strong class="mono">1 LEAD ENTRA A TU WHATSAPP</strong>
+                <small>Tu mismo número · Móvil + PC</small>
+              </div>
             </div>
-            <div class="jr-nodes" role="tablist" aria-label="Etapas del recorrido del lead">
-              <button type="button" class="jr-node is-active" data-jstep="0" role="tab" aria-selected="true">
-                <span class="jr-num mono">01</span>
-                <strong>Entra por WhatsApp</strong>
-                <small>Móvil + PC</small>
-              </button>
-              <button type="button" class="jr-node" data-jstep="1" role="tab" aria-selected="false">
-                <span class="jr-num mono">02</span>
-                <strong>Agente IA 24/7</strong>
-                <small>Audio 0.9s</small>
-              </button>
-              <button type="button" class="jr-node" data-jstep="2" role="tab" aria-selected="false">
-                <span class="jr-num mono">03</span>
-                <strong>Multi-Agente</strong>
-                <small>Valeria · PIN</small>
-              </button>
-              <button type="button" class="jr-node" data-jstep="3" role="tab" aria-selected="false">
-                <span class="jr-num mono">04</span>
-                <strong>Auditor IA</strong>
-                <small>Score 98/100</small>
-              </button>
-              <button type="button" class="jr-node" data-jstep="4" role="tab" aria-selected="false">
-                <span class="jr-num mono">05</span>
-                <strong>Compra cerrada</strong>
-                <small>CRM Ganado ✓</small>
-              </button>
+
+            <!-- Desktop Horizontal 1 → 4 SVG Glowing Connector -->
+            <div class="fv-horiz-wrap" aria-hidden="true">
+              <span class="fv-mid-label mono">4 MOTORES EN PARALELO</span>
+              <svg class="fv-svg-horiz" viewBox="0 0 130 320" preserveAspectRatio="none" fill="none">
+                <defs>
+                  <linearGradient id="sfTrailGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#5B5AF7"/>
+                    <stop offset="55%" stop-color="#38BDF8"/>
+                    <stop offset="100%" stop-color="#F8FAFC"/>
+                  </linearGradient>
+                  <filter id="sfTrailGlow" x="-40%" y="-40%" width="180%" height="180%">
+                    <feGaussianBlur stdDeviation="3.2" result="blur"/>
+                    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                  </filter>
+                </defs>
+                <!-- Guide paths -->
+                <path class="fv-branch is-active" data-fbranch="0" d="M 0 160 C 58 160, 68 48, 130 48"/>
+                <path class="fv-branch" data-fbranch="1" d="M 0 160 C 58 160, 68 122, 130 122"/>
+                <path class="fv-branch" data-fbranch="2" d="M 0 160 C 58 160, 68 198, 130 198"/>
+                <path class="fv-branch" data-fbranch="3" d="M 0 160 C 58 160, 68 272, 130 272"/>
+                <!-- Comet overlays -->
+                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0s" d="M 0 160 C 58 160, 68 48, 130 48"/>
+                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0.22s" d="M 0 160 C 58 160, 68 122, 130 122"/>
+                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0.44s" d="M 0 160 C 58 160, 68 198, 130 198"/>
+                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0.66s" d="M 0 160 C 58 160, 68 272, 130 272"/>
+                <!-- Pulsing origin node -->
+                <circle cx="4" cy="160" r="10" stroke="rgba(56,189,248,0.45)" stroke-width="1.5" class="animate-dot-glow"/>
+                <circle cx="4" cy="160" r="5" fill="#38BDF8" filter="url(#sfTrailGlow)"/>
+                <!-- Endpoint dots -->
+                <circle class="fv-end-dot is-active" data-fdot="0" cx="126" cy="48" r="4"/>
+                <circle class="fv-end-dot" data-fdot="1" cx="126" cy="122" r="2.6"/>
+                <circle class="fv-end-dot" data-fdot="2" cx="126" cy="198" r="2.6"/>
+                <circle class="fv-end-dot" data-fdot="3" cx="126" cy="272" r="2.6"/>
+              </svg>
+            </div>
+
+            <!-- Mobile-only 1 → 4 Downward Fan SVG -->
+            <svg class="fv-svg-mob-top" viewBox="0 0 260 64" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="sfMobTopGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#5B5AF7"/>
+                  <stop offset="100%" stop-color="#38BDF8"/>
+                </linearGradient>
+              </defs>
+              <path d="M 130 0 C 130 34, 36 28, 36 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 130 0 C 130 34, 98 28, 98 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 130 0 C 130 34, 162 28, 162 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 130 0 C 130 34, 224 28, 224 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0s" d="M 130 0 C 130 34, 36 28, 36 64"/>
+              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.2s" d="M 130 0 C 130 34, 98 28, 98 64"/>
+              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.4s" d="M 130 0 C 130 34, 162 28, 162 64"/>
+              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.6s" d="M 130 0 C 130 34, 224 28, 224 64"/>
+              <circle cx="130" cy="4" r="4" fill="#38BDF8" class="animate-dot-glow"/>
+            </svg>
+
+            <!-- Right 4 Staggered Ascending Visual Cards -->
+            <div class="fv-four-grid">
+              <!-- Card 0: 1:1 WhatsApp Coexistente -->
+              <div class="fv-card-col">
+                <button type="button" class="fv-card fv-c-sq is-active" data-fcard="0">
+                  <span class="fv-mini-tag red mono">● EN VIVO</span>
+                  <div class="fv-sync-vis">
+                    <span class="fv-dev">Móvil</span>
+                    <span class="fv-bridge">⇄</span>
+                    <span class="fv-dev">PC</span>
+                  </div>
+                  <div class="fv-c-bottom">
+                    <strong>Móvil + PC</strong>
+                    <span class="fv-pill-em mono">23h 59m</span>
+                  </div>
+                </button>
+                <div class="fv-caption">
+                  <strong class="mono">COEXISTENTE · 1:1</strong>
+                  <small>Mismo número oficial</small>
+                </div>
+              </div>
+
+              <!-- Card 1: 4:5 Crisp Light Contrast — Agente IA 24/7 -->
+              <div class="fv-card-col">
+                <button type="button" class="fv-card fv-c-45" data-fcard="1">
+                  <div class="fv-light-top mono">
+                    <span>★ 0.9 SEG</span>
+                    <span class="fv-light-chip">IA 24/7</span>
+                  </div>
+                  <div class="fv-ai-wave"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <p class="fv-ai-short" id="fvAiReplyShort">“$240 USD · Jueves 10 AM disponible”</p>
+                  <div class="fv-light-foot">
+                    <span>Catálogo real</span>
+                    <span class="fv-dark-pill">Verificado →</span>
+                  </div>
+                </button>
+                <div class="fv-caption">
+                  <strong class="mono">AGENTE IA · 0.9 SEG</strong>
+                  <small>Sin inventar datos</small>
+                </div>
+              </div>
+
+              <!-- Card 2: 9:16 Multi-Agente Team -->
+              <div class="fv-card-col">
+                <button type="button" class="fv-card fv-c-916" data-fcard="2">
+                  <span class="fv-top-warn mono">IA PAUSADA</span>
+                  <div class="fv-team-lead">
+                    <span class="fv-tl-av" id="fvAdvisorAv">VP</span>
+                    <strong id="fvAdvisorName">Valeria · PIN #04</strong>
+                    <small>Atendiendo en vivo</small>
+                  </div>
+                  <div class="fv-team-peers">
+                    <span>✓ Diego · PIN #02</span>
+                    <span>✓ Sofía · PIN #03</span>
+                  </div>
+                  <span class="fv-bottom-gold mono">Usuarios ∞ · $69/mes</span>
+                </button>
+                <div class="fv-caption">
+                  <strong class="mono">MULTI-AGENTE · PIN</strong>
+                  <small>Todo tu equipo unido</small>
+                </div>
+              </div>
+
+              <!-- Card 3: 9:16 Flagship — Auditor IA 98/100 -->
+              <div class="fv-card-col">
+                <button type="button" class="fv-card fv-c-916 fv-c-flagship" data-fcard="3">
+                  <span class="fv-flag-top mono">● 98/100</span>
+                  <div class="fv-ring-wrap">
+                    <svg viewBox="0 0 80 80" class="fv-ring-svg" aria-hidden="true">
+                      <circle cx="40" cy="40" r="33" stroke="rgba(255,255,255,0.14)" stroke-width="6" fill="none"/>
+                      <circle cx="40" cy="40" r="33" stroke="#10B981" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="207" stroke-dashoffset="6" transform="rotate(-90 40 40)"/>
+                    </svg>
+                    <span class="fv-ring-num tabular">98</span>
+                  </div>
+                  <div class="fv-aud-checks">
+                    <span>✓ Respuesta 42s</span>
+                    <span>✓ 0 leads perdidos</span>
+                    <span>✓ Cierre listo</span>
+                  </div>
+                  <span class="fv-flag-cta mono">Ver cierre abajo ↓</span>
+                </button>
+                <div class="fv-caption">
+                  <strong class="mono">AUDITOR IA · EN VIVO</strong>
+                  <small>Supervisa cada cierre</small>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div class="journey-stage">
-            <!-- Left Column: Live Progressive WhatsApp Chat -->
-            <div class="j-chat-pane" id="jChatPane">
-              <div class="j-scan-beam" aria-hidden="true"></div>
-              <div class="jc-head">
-                <div class="jc-av">CS</div>
-                <div class="jc-id">
-                  <strong>Camila Solís</strong>
-                  <div class="jc-chips">
-                    <span class="mono">Móvil + PC</span>
-                    <span class="mono jc-win">23h 59m</span>
-                  </div>
-                </div>
-                <span class="jc-owner mono" id="jChatOwner">Coexistente</span>
-              </div>
+          <!-- CONNECTOR ROW: 4 → 3 Downward Glowing Bézier Fibers + Floating Pill -->
+          <div class="fv-mid-connector">
+            <svg class="fv-svg-down" viewBox="0 0 1200 130" preserveAspectRatio="none" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="sfDownGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="#5B5AF7"/>
+                  <stop offset="55%" stop-color="#10B981"/>
+                  <stop offset="100%" stop-color="#FFFFFF"/>
+                </linearGradient>
+                <filter id="sfDownGlow" x="-20%" y="-40%" width="140%" height="180%">
+                  <feGaussianBlur stdDeviation="3" result="blur"/>
+                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+              <!-- Static dim guides -->
+              <path d="M 590 0 C 590 66, 195 48, 195 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 775 0 C 775 62, 600 50, 600 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 945 0 C 945 62, 600 50, 600 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 1110 0 C 1110 66, 1005 48, 1005 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <!-- Comet overlays -->
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.1s" d="M 590 0 C 590 66, 195 48, 195 126"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.35s" d="M 775 0 C 775 62, 600 50, 600 126"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.52s" d="M 945 0 C 945 62, 600 50, 600 126"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.7s" d="M 1110 0 C 1110 66, 1005 48, 1005 126"/>
+              <!-- 3 destination pulsing dots -->
+              <circle cx="195" cy="126" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0s"/>
+              <circle cx="600" cy="126" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0.25s"/>
+              <circle cx="1005" cy="126" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0.5s"/>
+            </svg>
 
-              <div class="jc-stream" id="jStream" aria-live="polite">
-                <div class="j-msg is-show is-current" data-jmsg="0">
-                  <div class="j-bubble in">
-                    <div class="j-voice">
-                      <span class="j-play">▶</span>
-                      <span class="mini-bars dark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-                      <span class="mono">0:14</span>
-                    </div>
-                    <p>“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</p>
-                  </div>
-                  <div class="j-pill sync mono">✓ Recibido al instante en tu celular y PC</div>
-                </div>
+            <svg class="fv-svg-mob-mid" viewBox="0 0 320 56" fill="none" aria-hidden="true">
+              <path d="M 90 0 C 90 32, 60 26, 60 56" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 160 0 L 160 56" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 230 0 C 230 32, 260 26, 260 56" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path class="animate-trail-shoot" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0s" d="M 90 0 C 90 32, 60 26, 60 56"/>
+              <path class="animate-trail-shoot" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.25s" d="M 160 0 L 160 56"/>
+              <path class="animate-trail-shoot" stroke="#5B5AF7" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.5s" d="M 230 0 C 230 32, 260 26, 260 56"/>
+            </svg>
 
-                <div class="j-msg" data-jmsg="1">
-                  <div class="j-pill ai mono">Audio transcrito en 0.9s · Catálogo verificado</div>
-                  <div class="j-bubble out">¡Hola Camila! El plan cuesta <strong>$240 USD</strong> y tenemos espacio este jueves 10:00 AM. ¿Te lo apartamos?</div>
-                </div>
-
-                <div class="j-msg" data-jmsg="2">
-                  <div class="j-bubble in">¡Sí! Quiero apartarlo hoy, ¿me atiende un asesor?</div>
-                  <div class="j-pill handoff mono">IA pausada · Valeria (PIN #04) tomó el chat</div>
-                  <div class="j-bubble out human">¡Hola Camila! Soy Valeria, aquí tienes la confirmación y el link para apartar.</div>
-                </div>
-
-                <div class="j-msg" data-jmsg="3">
-                  <div class="j-pill audit mono">Auditor IA: 98/100 · Respuesta 42s · Cero riesgos de fuga</div>
-                </div>
-
-                <div class="j-msg" data-jmsg="4">
-                  <div class="j-bubble in">Listo Valeria, ya confirmé el pago 🙌</div>
-                  <div class="j-won-banner mono">✓ COMPRA CONFIRMADA · +$240.00 USD · ARCHIVADO EN TU CRM</div>
-                </div>
-              </div>
-
-              <div class="jc-foot">
-                <span class="mono" id="jStepCount">Paso 1 de 5</span>
-                <button type="button" class="j-advance-btn" id="jStepNextBtn">Siguiente paso →</button>
-              </div>
+            <div class="fv-mid-pill mono">
+              <span class="fv-dot-live"></span>
+              TODO SINCRONIZADO HASTA EL CIERRE DE COMPRA
             </div>
+          </div>
 
-            <!-- Right Column: Story Banner + Animated CRM Kanban + Live Telemetry -->
-            <div class="j-os-pane">
-              <div class="j-story">
-                <span class="mono j-story-tag" id="jTag">PASO 01 · WHATSAPP COEXISTENTE</span>
-                <h3 id="jTitle">El lead entra y se sincroniza en Móvil + PC</h3>
-                <p id="jDesc">Camila envía una nota de voz. Tu app móvil sigue intacta mientras SmartFlow abre la ventana oficial de 24h y crea el lead automáticamente en tu CRM.</p>
-              </div>
-
-              <div class="j-kanban">
-                <div class="j-kb-head mono">
-                  <span>CRM KANBAN EN VIVO</span>
-                  <span>$0 · USUARIOS ILIMITADOS</span>
-                </div>
-                <div class="j-kb-cols">
-                  <div class="j-kb-col"><small>Nuevo</small><b id="jkC0" class="tabular">18</b></div>
-                  <div class="j-kb-col"><small>Calificado</small><b id="jkC1" class="tabular">9</b></div>
-                  <div class="j-kb-col"><small>En cierre</small><b id="jkC2" class="tabular">5</b></div>
-                  <div class="j-kb-col won"><small>Ganado ✓</small><b id="jkC3" class="tabular">6</b></div>
-                </div>
-                <div class="j-kb-rail">
-                  <div class="j-kb-slots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-                  <div class="j-lead-card" id="jLeadCard">
-                    <div class="jlc-top">
-                      <span class="jlc-av">CS</span>
-                      <span class="jlc-val mono">$240</span>
-                    </div>
-                    <strong>Camila Solís</strong>
-                    <span class="jlc-tag mono" id="jCardTag">Nuevo lead</span>
+          <!-- ROW 2: 3 Full-Size Live Result Previews (WhatsApp · White CRM Kanban · Auditor IA) -->
+          <div class="fv-three-grid" id="fvResults">
+            <!-- Preview 1: Dark Native WhatsApp Coexistente -->
+            <article class="fv-preview fv-prev-dark">
+              <div class="fv-prev-lbl mono">WHATSAPP COEXISTENTE · MÓVIL + PC</div>
+              <div class="fv-mock-shell">
+                <div class="fv-wa-head">
+                  <span class="fv-wa-av" id="fvLeadAv">CS</span>
+                  <div>
+                    <strong id="fvLeadName">Camila Solís</strong>
+                    <small class="mono">Meta Oficial · Ventana 23h 59m</small>
                   </div>
                 </div>
+                <div class="fv-wa-body">
+                  <div class="fv-wb in" id="fvLeadMsg1">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</div>
+                  <div class="fv-wb out" id="fvAiMsg">¡Hola Camila! El plan cuesta $240 USD y tenemos jueves 10:00 AM disponible.</div>
+                  <div class="fv-wb-pill mono" id="fvHandoff">IA pausada · Valeria (PIN #04)</div>
+                  <div class="fv-wb out human" id="fvHumanMsg">¡Soy Valeria! Aquí tienes la confirmación y tu link de apartado.</div>
+                  <div class="fv-wb in" id="fvPayMsg">Listo Valeria, ya confirmé el pago 🙌</div>
+                </div>
+                <div class="fv-mock-foot mono">✓ Móvil + PC sincronizado en vivo</div>
               </div>
+            </article>
 
-              <div class="j-metrics">
-                <div class="j-metric">
-                  <span class="mono">VELOCIDAD</span>
-                  <strong id="jMetSpeed" class="tabular">0.2 seg</strong>
+            <!-- Preview 2: Crisp Alabaster Light Contrast — CRM Kanban $0 -->
+            <article class="fv-preview fv-prev-light">
+              <div class="fv-prev-lbl mono">CRM KANBAN · $0 VITALICIO</div>
+              <div class="fv-mock-shell fv-shell-white">
+                <div class="fv-crm-head">
+                  <span class="fv-crm-av">SF</span>
+                  <div>
+                    <strong id="fvCrmHeader">Clínica Aura</strong>
+                    <small>Embudo automático · Usuarios ∞</small>
+                  </div>
+                  <span class="fv-crm-free mono">$0</span>
                 </div>
-                <div class="j-metric">
-                  <span class="mono">AUDITOR IA</span>
-                  <strong id="jMetAudit" class="tabular">Escaneando</strong>
-                  <div class="j-audit-meter" aria-hidden="true"><span id="jAuditBar"></span></div>
+                <div class="fv-crm-stages">
+                  <span class="mono">Nuevo</span>
+                  <span class="mono">En cierre</span>
+                  <span class="mono is-won">Ganado ✓</span>
                 </div>
-                <div class="j-metric">
-                  <span class="mono">CRM BASE $0</span>
-                  <strong id="jMetCrm">Creado</strong>
+                <div class="fv-crm-deal">
+                  <div class="fv-deal-top">
+                    <span class="fv-deal-badge mono">✓ COMPRA CERRADA</span>
+                    <strong class="tabular" id="fvCrmDeal">$240 USD</strong>
+                  </div>
+                  <strong class="fv-deal-lead" id="fvCrmLead">Camila Solís</strong>
+                  <p id="fvCrmService">Plan Limpieza + Blanqueamiento</p>
+                  <div class="fv-deal-meta mono">
+                    <span id="fvCrmOwner">Atendió: Valeria · PIN #04</span>
+                    <span>Respaldo 100%</span>
+                  </div>
                 </div>
+                <div class="fv-crm-foot mono">Historial 100% tuyo · Sin límite de asesores</div>
               </div>
-            </div>
+            </article>
+
+            <!-- Preview 3: Executive Dark — Auditor IA + Compra Confirmada -->
+            <article class="fv-preview fv-prev-dark">
+              <div class="fv-prev-lbl mono">AUDITOR IA + CONTROL · EN VIVO</div>
+              <div class="fv-mock-shell fv-shell-aud">
+                <div class="fv-aud-hero">
+                  <div class="fv-big-ring">
+                    <svg viewBox="0 0 96 96" aria-hidden="true">
+                      <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.12)" stroke-width="7" fill="none"/>
+                      <circle cx="48" cy="48" r="40" stroke="#10B981" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="6" transform="rotate(-90 48 48)"/>
+                    </svg>
+                    <div class="fv-br-txt"><strong class="tabular">98</strong><span class="mono">/100</span></div>
+                  </div>
+                  <div>
+                    <span class="mono fv-aud-kicker">CALIDAD COMERCIAL</span>
+                    <strong>Equipo auditado 24/7</strong>
+                    <small>Cero leads olvidados</small>
+                  </div>
+                </div>
+                <div class="fv-aud-bars">
+                  <div><span>Velocidad de respuesta</span><b class="mono">42 seg</b><div class="fv-bar"><i style="width:94%"></i></div></div>
+                  <div><span>Seguimiento oportuno</span><b class="mono">99%</b><div class="fv-bar"><i style="width:99%"></i></div></div>
+                  <div><span>Riesgo de fuga</span><b class="mono">0%</b><div class="fv-bar em"><i style="width:100%"></i></div></div>
+                </div>
+                <div class="fv-won-stamp mono" id="fvWonBadge">✓ COMPRA CONFIRMADA · +$240 USD</div>
+              </div>
+            </article>
           </div>
         </div>
 
@@ -858,6 +1036,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261226x"></script>
+  <script src="app.js?v=20261226y"></script>
 </body>
 </html>
