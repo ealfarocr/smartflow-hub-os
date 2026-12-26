@@ -187,7 +187,7 @@ button, input { font-family: inherit; }
 
 .hero-device-stage {
   position: relative; max-width: 1180px; margin: 0 auto;
-  padding-top: 6px; min-height: clamp(275px, 42vh, 455px);
+  padding-top: 6px; min-height: clamp(265px, 40vh, 450px);
   display: flex; flex-direction: column; align-items: center; justify-content: flex-end; z-index: 2;
 }
 .hero-glass-frame {
@@ -226,10 +226,11 @@ button, input { font-family: inherit; }
   display: flex; flex-direction: column; gap: clamp(5px, 0.9vh, 10px);
 }
 .ip-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 16px; background: rgba(255,255,255,0.88); color: #111216; }
-.ip-av { width: 28px; height: 28px; border-radius: 50%; background: #5B5AF7; color: #FFF; font-size: 10px; font-weight: 800; display: grid; place-items: center; }
+.ip-head > div { min-width: 0; }
+.ip-av { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; background: #5B5AF7; color: #FFF; font-size: 10px; font-weight: 800; display: grid; place-items: center; }
 .ip-head strong { display: block; font-size: 11px; line-height: 1.1; }
-.ip-head small { font-size: 9px; color: #525866; }
-.ip-badge { margin-left: auto; font-family: var(--f-mono); font-size: 8px; font-weight: 700; padding: 3px 6px; border-radius: 999px; background: #10B981; color: #FFF; }
+.ip-head small { display: block; font-size: 9px; color: #525866; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ip-badge { margin-left: auto; flex-shrink: 0; white-space: nowrap; font-family: var(--f-mono); font-size: 8px; font-weight: 700; padding: 3px 6px; border-radius: 999px; background: #10B981; color: #FFF; }
 .ip-chat { display: flex; flex-direction: column; gap: 7px; }
 .ip-msg { padding: 8px 10px; border-radius: 14px; font-size: 10.5px; line-height: 1.32; color: #111216; opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; transform: translateY(8px); transition: opacity 0.4s, max-height 0.4s, transform 0.4s, padding 0.3s; }
 .ip-msg.is-show { opacity: 1; max-height: 90px; padding-top: 8px; padding-bottom: 8px; transform: translateY(0); }
@@ -266,25 +267,25 @@ button, input { font-family: inherit; }
 .hw-pill { display: inline-block; margin-top: 6px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
 .hw-pill.green { background: #DCFCE7; color: #047857; }
 .hw-pill.blue { background: #E0E7FF; color: #3730A3; }
-.hw-lt { top: clamp(10px, 2.8vh, 52px); left: 4%; transform: rotate(-7deg); will-change: transform; }
-.hw-lb { top: clamp(114px, 20vh, 194px); left: 7%; transform: rotate(5deg); will-change: transform; }
-.hw-rt { top: clamp(10px, 2.8vh, 52px); right: 4%; transform: rotate(6deg); will-change: transform; }
-.hw-rb { top: clamp(114px, 20vh, 194px); right: 7%; transform: rotate(-5deg); will-change: transform; }
+.hw-lt { top: clamp(6px, 2vh, 42px); left: 2%; transform: rotate(-7deg); will-change: transform; }
+.hw-lb { top: clamp(98px, 15.5vh, 166px); left: 2%; transform: rotate(5deg); will-change: transform; }
+.hw-rt { top: clamp(6px, 2vh, 42px); right: 2%; transform: rotate(6deg); will-change: transform; }
+.hw-rb { top: clamp(98px, 15.5vh, 166px); right: 2%; transform: rotate(-5deg); will-change: transform; }
 @media (max-height: 760px) {
-  .hw { padding: 10px 14px; min-width: 148px; border-radius: 16px; }
-  .hw strong { font-size: 18px; }
-  .hw-lt { top: 8px; left: 3%; }
-  .hw-lb { top: 112px; left: 12%; }
-  .hw-rt { top: 8px; right: 3%; }
-  .hw-rb { top: 112px; right: 12%; }
+  .hw { padding: 9px 13px; min-width: 144px; border-radius: 16px; }
+  .hw strong { font-size: 17px; }
+  .hw-lt { top: 4px; left: 1.5%; }
+  .hw-lb { top: 102px; left: 1.5%; }
+  .hw-rt { top: 4px; right: 1.5%; }
+  .hw-rb { top: 102px; right: 1.5%; }
 }
 
 /* Breakout Foreground Headline Overlapping Phone — always fits above fold */
 .hero-mist { position: absolute; left: -10vw; right: -10vw; bottom: 0; height: clamp(130px, 20vh, 210px); background: var(--hero-mist); z-index: 4; pointer-events: none; }
-.hero-headline-front { position: relative; z-index: 5; text-align: center; margin-top: clamp(-118px, -13.5vh, -76px); pointer-events: none; }
+.hero-headline-front { position: relative; z-index: 5; text-align: center; margin-top: clamp(-136px, -16vh, -94px); pointer-events: none; }
 .hero-headline-front h1 {
   font-family: var(--f-disp); font-weight: 900; text-transform: uppercase;
-  font-size: clamp(2.15rem, min(6.7vw, 9vh), 6.4rem); line-height: 0.90; letter-spacing: -0.038em;
+  font-size: clamp(2.85rem, min(7.1vw, 12.2vh), 7rem); line-height: 0.87; letter-spacing: -0.042em;
   display: flex; flex-direction: column;
 }
 .h1-indigo { color: var(--hero-ink-1); will-change: transform; }

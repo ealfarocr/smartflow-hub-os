@@ -73,7 +73,7 @@
   /* ─── 3. Hero iPhone Live Chat Cycle ─── */
   const ipMsgs = document.querySelectorAll('[data-ip]');
   const ipStatus = document.getElementById('heroIpStatus');
-  const IP_STATUSES = ['Audio recibido · Coexistente', 'Agente IA respondió en 1.2s', 'Multi-Agente: Valeria activa', 'CRM + Auditor IA 98/100'];
+  const IP_STATUSES = ['Audio · Coexistente', 'Agente IA respondió en 1.2s', 'Valeria · Multi-Agente', 'CRM + Auditor IA 98/100'];
   let ipStep = 0;
   function renderIp(idx) {
     ipStep = idx;
