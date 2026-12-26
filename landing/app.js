@@ -453,7 +453,8 @@
       name: 'Camila Solís',
       biz: 'Clínica Aura',
       quote: '“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”',
-      aiShort: '“$240 USD · Jueves 10 AM disponible”',
+      aiShort: '“$240 · Jue 10 AM”',
+      photo: 'assets/scene_clinica_pro.jpg',
       advisorAv: 'VP',
       advisor: 'Valeria · PIN #04',
       aiMsg: '¡Hola Camila! El plan cuesta $240 USD y tenemos jueves 10:00 AM disponible.',
@@ -470,7 +471,8 @@
       name: 'Marco Delgado',
       biz: 'Grupo Altura',
       quote: '“Vi la torre sur, ¿cuál es la prima mínima y financiamiento?”',
-      aiShort: '“Prima desde $4,500 · Visita sábado”',
+      aiShort: '“$4,500 · Visita sáb”',
+      photo: 'assets/scene_inmobiliaria_pro.jpg',
       advisorAv: 'DR',
       advisor: 'Diego · PIN #02',
       aiMsg: '¡Hola Marco! Reserva desde $4,500 USD con financiamiento directo. ¿Agendamos visita?',
@@ -487,7 +489,8 @@
       name: 'Andrés Rojas',
       biz: 'Usaditos CR',
       quote: '“¿Todavía tienen la SUV 2022 y reciben mi carro como parte de pago?”',
-      aiShort: '“Sí · $1,850 reserva · Avalúo hoy”',
+      aiShort: '“$1,850 · Avalúo hoy”',
+      photo: 'assets/scene_coexistente.jpg',
       advisorAv: 'SM',
       advisor: 'Sofía · PIN #03',
       aiMsg: '¡Hola Andrés! Sigue disponible. Recibimos tu auto como prima y reservas con $1,850 USD.',
@@ -504,7 +507,8 @@
       name: 'Laura Pérez',
       biz: 'Estudio Nexo',
       quote: '“Necesito paquete web + campañas este mes, ¿me pasan precio real?”',
-      aiShort: '“$390 USD · Inicio inmediato”',
+      aiShort: '“$390 · Inicio hoy”',
+      photo: 'assets/scene_hero_cinema.jpg',
       advisorAv: 'VP',
       advisor: 'Valeria · PIN #04',
       aiMsg: '¡Hola Laura! El paquete mensual cuesta $390 USD e incluye arranque esta misma semana.',
@@ -557,6 +561,12 @@
       const el = document.getElementById(id);
       if (el) el.textContent = map[id];
     });
+    if (s.photo) {
+      ['fvPrevPhoto1', 'fvPrevPhoto2'].forEach(function (pid) {
+        const img = document.getElementById(pid);
+        if (img) img.src = s.photo;
+      });
+    }
   }
 
   let fvActiveIdx = 0;

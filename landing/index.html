@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Condensed:wght@800;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261226y" />
+  <link rel="stylesheet" href="styles.css?v=20261226z" />
 </head>
 <body>
   <a href="#mainContent" class="skip-link">Saltar al contenido</a>
@@ -330,9 +330,11 @@
         <div class="fv-cinema" id="flowCinema">
           <!-- ROW 1: 1 Origin Lead → Glowing Curved Fibers → 4 Staggered Ascending Cards -->
           <div class="fv-top-grid">
-            <!-- Left Origin Card: Viewfinder + Laser Scan -->
+            <!-- Left Origin Card: Real Photography + Viewfinder + Laser Scan -->
             <div class="fv-origin">
               <div class="fv-origin-card">
+                <img class="fv-bg-img" src="assets/fv_origin_hands.jpg" alt="Cliente enviando mensaje de WhatsApp desde su celular" />
+                <div class="fv-scrim" aria-hidden="true"></div>
                 <span class="fv-corner tl" aria-hidden="true"></span>
                 <span class="fv-corner tr" aria-hidden="true"></span>
                 <span class="fv-corner bl" aria-hidden="true"></span>
@@ -344,24 +346,12 @@
                   <span>1 LEAD ENTRA · META ADS</span>
                 </div>
 
-                <div class="fv-orig-chat">
-                  <div class="fv-orig-av" id="fvOriginAv">CS</div>
-                  <div class="fv-orig-meta">
-                    <strong id="fvOriginName">Camila Solís</strong>
-                    <small class="mono">WhatsApp · 21:42</small>
+                <div class="fv-orig-foot">
+                  <p class="fv-orig-quote" id="fvOriginQuote">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</p>
+                  <div class="fv-orig-pill mono">
+                    <span class="fv-shutter-dot"></span>
+                    1 MENSAJE ENTRA
                   </div>
-                </div>
-
-                <div class="fv-orig-voice">
-                  <span class="fv-v-play">▶</span>
-                  <span class="mini-bars dark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-                  <span class="mono fv-v-dur">0:14</span>
-                </div>
-                <p class="fv-orig-quote" id="fvOriginQuote">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</p>
-
-                <div class="fv-orig-pill mono">
-                  <span class="fv-shutter-dot"></span>
-                  1 MENSAJE ENTRA
                 </div>
               </div>
               <div class="fv-caption">
@@ -425,17 +415,14 @@
               <circle cx="130" cy="4" r="4" fill="#38BDF8" class="animate-dot-glow"/>
             </svg>
 
-            <!-- Right 4 Staggered Ascending Visual Cards -->
+            <!-- Right 4 Staggered Ascending Real-Photography Cards -->
             <div class="fv-four-grid">
               <!-- Card 0: 1:1 WhatsApp Coexistente -->
               <div class="fv-card-col">
                 <button type="button" class="fv-card fv-c-sq is-active" data-fcard="0">
+                  <img class="fv-bg-img pos-right" src="assets/scene_coexistente.jpg" alt="WhatsApp Coexistente sincronizado entre móvil y PC" />
+                  <div class="fv-scrim soft" aria-hidden="true"></div>
                   <span class="fv-mini-tag red mono">● EN VIVO</span>
-                  <div class="fv-sync-vis">
-                    <span class="fv-dev">Móvil</span>
-                    <span class="fv-bridge">⇄</span>
-                    <span class="fv-dev">PC</span>
-                  </div>
                   <div class="fv-c-bottom">
                     <strong>Móvil + PC</strong>
                     <span class="fv-pill-em mono">23h 59m</span>
@@ -450,14 +437,15 @@
               <!-- Card 1: 4:5 Crisp Light Contrast — Agente IA 24/7 -->
               <div class="fv-card-col">
                 <button type="button" class="fv-card fv-c-45" data-fcard="1">
-                  <div class="fv-light-top mono">
-                    <span>★ 0.9 SEG</span>
-                    <span class="fv-light-chip">IA 24/7</span>
+                  <div class="fv-light-photo">
+                    <img src="assets/fv_ai_studio_light.jpg" alt="Agente IA 24/7 respondiendo al instante" />
+                    <div class="fv-light-top mono">
+                      <span class="fv-lt-glass">★ 0.9 SEG</span>
+                      <span class="fv-light-chip">IA 24/7</span>
+                    </div>
                   </div>
-                  <div class="fv-ai-wave"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                  <p class="fv-ai-short" id="fvAiReplyShort">“$240 USD · Jueves 10 AM disponible”</p>
-                  <div class="fv-light-foot">
-                    <span>Catálogo real</span>
+                  <div class="fv-light-strip">
+                    <p class="fv-ai-short" id="fvAiReplyShort">“$240 · Jue 10 AM”</p>
                     <span class="fv-dark-pill">Verificado →</span>
                   </div>
                 </button>
@@ -470,17 +458,14 @@
               <!-- Card 2: 9:16 Multi-Agente Team -->
               <div class="fv-card-col">
                 <button type="button" class="fv-card fv-c-916" data-fcard="2">
+                  <img class="fv-bg-img pos-top" src="assets/fv_team_valeria.jpg" alt="Equipo comercial multi-agente atendiendo en paralelo" />
+                  <div class="fv-scrim" aria-hidden="true"></div>
                   <span class="fv-top-warn mono">IA PAUSADA</span>
-                  <div class="fv-team-lead">
-                    <span class="fv-tl-av" id="fvAdvisorAv">VP</span>
+                  <div class="fv-team-overlay">
                     <strong id="fvAdvisorName">Valeria · PIN #04</strong>
-                    <small>Atendiendo en vivo</small>
+                    <span class="fv-peer-line mono">✓ Diego · ✓ Sofía</span>
+                    <span class="fv-bottom-gold mono">Usuarios ∞ · $69/mes</span>
                   </div>
-                  <div class="fv-team-peers">
-                    <span>✓ Diego · PIN #02</span>
-                    <span>✓ Sofía · PIN #03</span>
-                  </div>
-                  <span class="fv-bottom-gold mono">Usuarios ∞ · $69/mes</span>
                 </button>
                 <div class="fv-caption">
                   <strong class="mono">MULTI-AGENTE · PIN</strong>
@@ -491,20 +476,15 @@
               <!-- Card 3: 9:16 Flagship — Auditor IA 98/100 -->
               <div class="fv-card-col">
                 <button type="button" class="fv-card fv-c-916 fv-c-flagship" data-fcard="3">
+                  <img class="fv-bg-img pos-exec" src="assets/scene_hero_cinema.jpg" alt="Supervisión comercial en tiempo real con Auditor IA" />
+                  <div class="fv-scrim emerald" aria-hidden="true"></div>
                   <span class="fv-flag-top mono">● 98/100</span>
-                  <div class="fv-ring-wrap">
-                    <svg viewBox="0 0 80 80" class="fv-ring-svg" aria-hidden="true">
-                      <circle cx="40" cy="40" r="33" stroke="rgba(255,255,255,0.14)" stroke-width="6" fill="none"/>
-                      <circle cx="40" cy="40" r="33" stroke="#10B981" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="207" stroke-dashoffset="6" transform="rotate(-90 40 40)"/>
-                    </svg>
-                    <span class="fv-ring-num tabular">98</span>
+                  <div class="fv-flag-overlay">
+                    <span class="fv-flag-k mono">AUDITOR IA</span>
+                    <strong class="tabular">98 / 100</strong>
+                    <small>Respuesta 42s · 0 fugas</small>
+                    <span class="fv-flag-cta mono">Ver cierre abajo ↓</span>
                   </div>
-                  <div class="fv-aud-checks">
-                    <span>✓ Respuesta 42s</span>
-                    <span>✓ 0 leads perdidos</span>
-                    <span>✓ Cierre listo</span>
-                  </div>
-                  <span class="fv-flag-cta mono">Ver cierre abajo ↓</span>
                 </button>
                 <div class="fv-caption">
                   <strong class="mono">AUDITOR IA · EN VIVO</strong>
@@ -561,7 +541,7 @@
 
           <!-- ROW 2: 3 Full-Size Live Result Previews (WhatsApp · White CRM Kanban · Auditor IA) -->
           <div class="fv-three-grid" id="fvResults">
-            <!-- Preview 1: Dark Native WhatsApp Coexistente -->
+            <!-- Preview 1: Dark Native WhatsApp Coexistente with Campaign Photo -->
             <article class="fv-preview fv-prev-dark">
               <div class="fv-prev-lbl mono">WHATSAPP COEXISTENTE · MÓVIL + PC</div>
               <div class="fv-mock-shell">
@@ -572,18 +552,21 @@
                     <small class="mono">Meta Oficial · Ventana 23h 59m</small>
                   </div>
                 </div>
+                <div class="fv-prev-photo">
+                  <img id="fvPrevPhoto1" src="assets/scene_clinica_pro.jpg" alt="Campaña real de WhatsApp" />
+                  <span class="fv-photo-chip mono">ANUNCIO META · CLICK A WHATSAPP</span>
+                </div>
                 <div class="fv-wa-body">
                   <div class="fv-wb in" id="fvLeadMsg1">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</div>
                   <div class="fv-wb out" id="fvAiMsg">¡Hola Camila! El plan cuesta $240 USD y tenemos jueves 10:00 AM disponible.</div>
                   <div class="fv-wb-pill mono" id="fvHandoff">IA pausada · Valeria (PIN #04)</div>
                   <div class="fv-wb out human" id="fvHumanMsg">¡Soy Valeria! Aquí tienes la confirmación y tu link de apartado.</div>
-                  <div class="fv-wb in" id="fvPayMsg">Listo Valeria, ya confirmé el pago 🙌</div>
                 </div>
                 <div class="fv-mock-foot mono">✓ Móvil + PC sincronizado en vivo</div>
               </div>
             </article>
 
-            <!-- Preview 2: Crisp Alabaster Light Contrast — CRM Kanban $0 -->
+            <!-- Preview 2: Crisp Alabaster Light Contrast — CRM Kanban $0 with Photo -->
             <article class="fv-preview fv-prev-light">
               <div class="fv-prev-lbl mono">CRM KANBAN · $0 VITALICIO</div>
               <div class="fv-mock-shell fv-shell-white">
@@ -600,11 +583,13 @@
                   <span class="mono">En cierre</span>
                   <span class="mono is-won">Ganado ✓</span>
                 </div>
-                <div class="fv-crm-deal">
-                  <div class="fv-deal-top">
-                    <span class="fv-deal-badge mono">✓ COMPRA CERRADA</span>
-                    <strong class="tabular" id="fvCrmDeal">$240 USD</strong>
-                  </div>
+                <div class="fv-crm-photo">
+                  <img id="fvPrevPhoto2" src="assets/scene_clinica_pro.jpg" alt="Cliente cerrado en CRM Kanban" />
+                  <div class="fv-crm-photo-scrim" aria-hidden="true"></div>
+                  <span class="fv-deal-badge mono">✓ COMPRA CERRADA</span>
+                  <strong class="fv-photo-price tabular" id="fvCrmDeal">$240 USD</strong>
+                </div>
+                <div class="fv-deal-info">
                   <strong class="fv-deal-lead" id="fvCrmLead">Camila Solís</strong>
                   <p id="fvCrmService">Plan Limpieza + Blanqueamiento</p>
                   <div class="fv-deal-meta mono">
@@ -616,14 +601,16 @@
               </div>
             </article>
 
-            <!-- Preview 3: Executive Dark — Auditor IA + Compra Confirmada -->
+            <!-- Preview 3: Executive Dark Full-Bleed — Auditor IA + Compra Confirmada -->
             <article class="fv-preview fv-prev-dark">
               <div class="fv-prev-lbl mono">AUDITOR IA + CONTROL · EN VIVO</div>
               <div class="fv-mock-shell fv-shell-aud">
+                <img class="fv-bg-img pos-center" id="fvPrevPhoto3" src="assets/ps_ai_crm_3d.jpg" alt="Panel Auditor IA en vivo" />
+                <div class="fv-scrim aud-deep" aria-hidden="true"></div>
                 <div class="fv-aud-hero">
                   <div class="fv-big-ring">
                     <svg viewBox="0 0 96 96" aria-hidden="true">
-                      <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.12)" stroke-width="7" fill="none"/>
+                      <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.18)" stroke-width="7" fill="none"/>
                       <circle cx="48" cy="48" r="40" stroke="#10B981" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="251" stroke-dashoffset="6" transform="rotate(-90 48 48)"/>
                     </svg>
                     <div class="fv-br-txt"><strong class="tabular">98</strong><span class="mono">/100</span></div>
@@ -1036,6 +1023,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261226y"></script>
+  <script src="app.js?v=20261226z"></script>
 </body>
 </html>
