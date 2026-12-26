@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { primaryActionMeta, accessStateLabel, hasResolvedAccess } from './accessActions';
+import { primaryActionMeta, accessStateLabel, hasResolvedAccess, hasDirectEmailAccess } from './accessActions';
 
 describe('La acción principal se muestra en lenguaje de negocio', () => {
   it('todas las claves del backend tienen una etiqueta clara', () => {
@@ -66,5 +66,60 @@ describe('Mientras el estado real no llegó, la fila no ofrece acciones de acces
       hasPinAccess: true,
       loginHandle: 'eduardopruebas',
     })).toBe(true);
+  });
+});
+
+describe('Usuarios activos con correo real (sin PIN)', () => {
+  it('detecta acceso directo por correo solo cuando está activo, tiene userId y correo real', () => {
+    expect(hasDirectEmailAccess({
+      status: 'active',
+      userId: 'uid-owner',
+      email: 'owner@negocio.com',
+    })).toBe(true);
+
+    expect(hasDirectEmailAccess({
+      status: 'active',
+      userId: 'uid-vendor',
+      email: 'vendedor.m1@t-1.usuarios.smartflow.internal',
+    })).toBe(false);
+
+    expect(hasDirectEmailAccess({
+      status: 'active',
+      userId: 'uid-no-email',
+      email: '   ',
+    })).toBe(false);
+
+    expect(hasDirectEmailAccess({
+      status: 'active',
+      userId: null,
+      email: 'owner@negocio.com',
+    })).toBe(false);
+
+    for (const status of ['pending', 'draft', 'prepared', 'suspended'] as const) {
+      expect(hasDirectEmailAccess({
+        status,
+        userId: 'uid-1',
+        email: 'owner@negocio.com',
+      })).toBe(false);
+    }
+  });
+
+  it('muestra "Acceso activo (Correo)" o "Acceso activo (Google)" para active-without-access con correo real', () => {
+    expect(accessStateLabel('active-without-access', { hasDirectEmail: true }))
+      .toBe('Acceso activo (Correo)');
+    expect(accessStateLabel('active-without-access', { hasDirectEmail: true, authProvider: 'google.com' }))
+      .toBe('Acceso activo (Google)');
+    expect(accessStateLabel('active-without-access', { hasDirectEmail: false }))
+      .toBe('Activo, sin acceso');
+  });
+
+  it('ofrece "Agregar PIN" neutral para usuarios con correo real y mantiene "Generar acceso" primario sin él', () => {
+    const directMeta = primaryActionMeta('generate', { hasDirectEmail: true });
+    expect(directMeta.label).toBe('Agregar PIN');
+    expect(directMeta.tone).toBe('neutral');
+
+    const vendorMeta = primaryActionMeta('generate', { hasDirectEmail: false });
+    expect(vendorMeta.label).toBe('Generar acceso');
+    expect(vendorMeta.tone).toBe('primary');
   });
 });

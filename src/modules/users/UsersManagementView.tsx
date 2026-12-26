@@ -9,8 +9,8 @@ import { httpsCallable, getFunctions } from 'firebase/functions';
 import { DeviceManagerModal } from './DeviceManagerModal';
 import { VendorAccessModal } from './VendorAccessModal';
 import type { VendorAccessData } from './vendorAccessHelpers';
-import { buildAccessLink, displayMemberEmail } from './vendorAccessHelpers';
-import { primaryActionMeta, accessStateLabel, hasResolvedAccess, type TenantAccessEntry } from './accessActions';
+import { buildAccessLink, displayMemberEmail, isInternalVendorEmail } from './vendorAccessHelpers';
+import { primaryActionMeta, accessStateLabel, hasResolvedAccess, hasDirectEmailAccess, type TenantAccessEntry } from './accessActions';
 import { formatLastSeen } from '@/utils/formatLastSeen';
 import { resolvePresenceStatus, resolveOperationalStatus } from '@/utils/presenceStatus';
 
@@ -419,35 +419,41 @@ Ningún Owner/Admin activo de este negocio puede generar este acceso.
     );
   };
 
-  const renderStatusBadge = (u: Row) => (
-    <div className="flex flex-col gap-1">
-      <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-tight w-max ${
-        u.status === 'active'
-          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400'
-          : u.status === 'pending'
-          ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400'
-          : u.status === 'draft'
-          ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-          : u.status === 'prepared'
-          ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400'
-          : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
-      }`}>
-        {accessLoaded && accessMap[u.id] ? accessStateLabel(accessMap[u.id].state) : (u.status === 'active' ? 'Acceso Activo' : u.status === 'pending' ? 'Pendiente' : u.status === 'draft' ? 'Borrador' : u.status === 'prepared' ? 'Preparado' : 'Suspendido')}
-      </span>
-      {presenceMap[u.userId] && (
-        <span className="text-[10px] text-slate-400 font-medium ml-1">
-          {/* "Vía: Email/Password" era engañoso para los vendedores por PIN:
-              su cuenta técnica interna usa un password aleatorio que NADIE
-              conoce ni puede usar (lo genera setVendorPin). Lo que realmente
-              usan para entrar es enlace + PIN + dispositivo reconocido, y eso
-              es lo único que un Owner necesita leer acá. */}
-          Vía: {accessMap[u.id]?.hasPinAccess
-            ? 'Código + dispositivo'
-            : presenceMap[u.userId].authProvider === 'google.com' ? 'Google SSO' : 'Correo y contraseña'}
+  const renderStatusBadge = (u: Row) => {
+    const directEmail = hasDirectEmailAccess(u);
+    const authProvider = presenceMap[u.userId]?.authProvider;
+    return (
+      <div className="flex flex-col gap-1">
+        <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-tight w-max ${
+          u.status === 'active'
+            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400'
+            : u.status === 'pending'
+            ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400'
+            : u.status === 'draft'
+            ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+            : u.status === 'prepared'
+            ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400'
+            : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+        }`}>
+          {accessLoaded && accessMap[u.id]
+            ? accessStateLabel(accessMap[u.id].state, { hasDirectEmail: directEmail, authProvider })
+            : (u.status === 'active' ? 'Acceso Activo' : u.status === 'pending' ? 'Pendiente' : u.status === 'draft' ? 'Borrador' : u.status === 'prepared' ? 'Preparado' : 'Suspendido')}
         </span>
-      )}
-    </div>
-  );
+        {presenceMap[u.userId] && (accessMap[u.id]?.hasPinAccess || !isInternalVendorEmail(u.email)) && (
+          <span className="text-[10px] text-slate-400 font-medium ml-1">
+            {/* "Vía: Email/Password" era engañoso para los vendedores por PIN:
+                su cuenta técnica interna usa un password aleatorio que NADIE
+                conoce ni puede usar (lo genera setVendorPin). Lo que realmente
+                usan para entrar es enlace + PIN + dispositivo reconocido, y eso
+                es lo único que un Owner necesita leer acá. */}
+            Vía: {accessMap[u.id]?.hasPinAccess
+              ? 'Código + dispositivo'
+              : authProvider === 'google.com' ? 'Google SSO' : 'Correo y contraseña'}
+          </span>
+        )}
+      </div>
+    );
+  };
 
   const renderLastActivity = (u: Row) => {
     const p = presenceMap[u.userId];
@@ -562,8 +568,11 @@ Ningún Owner/Admin activo de este negocio puede generar este acceso.
 
   const renderActions = (u: Row) => {
     const entry = accessMap[u.id];
+    const directEmail = hasDirectEmailAccess(u);
     const busy = generatingPinId === u.id || loadingAccessId === u.id;
-    const meta = hasResolvedAccess(entry) ? primaryActionMeta(entry.primaryAction) : null;
+    const meta = hasResolvedAccess(entry)
+      ? primaryActionMeta(entry.primaryAction, { hasDirectEmail: directEmail })
+      : null;
     // El toggle de desactivar/reactivar NO se repite cuando reactivar ya es la
     // acción principal — era una de las duplicidades que confundían.
     const showStatusToggle = u.status !== 'draft' && u.status !== 'prepared'

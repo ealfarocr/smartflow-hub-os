@@ -9,6 +9,8 @@
 // pone nombre, ícono y tono. Así no existe una segunda copia de las reglas
 // que pueda desincronizarse con el backend.
 
+import { isInternalVendorEmail } from './vendorAccessHelpers';
+
 /** Claves que devuelve el backend en `primaryAction`. */
 export type AccessActionKey =
   | 'generate'
@@ -60,7 +62,36 @@ const PRIMARY_ACTION_META: Record<AccessActionKey, PrimaryActionMeta> = {
   },
 };
 
-export function primaryActionMeta(key: AccessActionKey): PrimaryActionMeta {
+/**
+ * Indica si la persona es un usuario activo que entra directo con correo real
+ * (Correo y contraseña o Google SSO), sin depender de una credencial de PIN.
+ * No se apoya en `authProvider === 'password'` porque el tracker de presencia
+ * también cae en `'password'` para sesiones de custom token por PIN.
+ */
+export function hasDirectEmailAccess(member: {
+  status?: string;
+  userId?: string | null;
+  email?: string | null;
+}): boolean {
+  return (
+    member.status === 'active' &&
+    !!member.userId &&
+    !!member.email?.trim() &&
+    !isInternalVendorEmail(member.email)
+  );
+}
+
+export function primaryActionMeta(
+  key: AccessActionKey,
+  options?: { hasDirectEmail?: boolean }
+): PrimaryActionMeta {
+  if (key === 'generate' && options?.hasDirectEmail) {
+    return {
+      label: 'Agregar PIN',
+      hint: 'Opcional: crea también un código PIN para entrar rápido desde el teléfono',
+      tone: 'neutral',
+    };
+  }
   return PRIMARY_ACTION_META[key] || PRIMARY_ACTION_META.review;
 }
 
@@ -68,7 +99,15 @@ export function primaryActionMeta(key: AccessActionKey): PrimaryActionMeta {
  * Estado de acceso legible para el Owner — la columna "Acceso" de la lista.
  * Deliberadamente sin jerga: nada de membership/credential/hash/prepared.
  */
-export function accessStateLabel(state: string | undefined): string {
+export function accessStateLabel(
+  state: string | undefined,
+  options?: { hasDirectEmail?: boolean; authProvider?: string | null }
+): string {
+  if (state === 'active-without-access' && options?.hasDirectEmail) {
+    return options.authProvider === 'google.com'
+      ? 'Acceso activo (Google)'
+      : 'Acceso activo (Correo)';
+  }
   switch (state) {
     case 'no-access': return 'Sin acceso';
     case 'pending-first-login': return 'Acceso listo, sin usar';
