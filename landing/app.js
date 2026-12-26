@@ -376,6 +376,76 @@
   [leakChats, leakTicket, leakPct].forEach(function (el) { el.addEventListener('input', updateLeak); });
   updateLeak();
 
+  /* ─── 7b. Interactive Rainbow-Arc Ecosystem Inspector ─── */
+  const ECO_ITEMS = {
+    coexistente: {
+      badge: 'INCLUIDO EN MULTI-AGENTE · $69/MES',
+      title: 'WhatsApp Coexistente — Móvil + PC con tu mismo número',
+      desc: 'Sigue usando la app oficial en tu celular mientras tu equipo atiende en paralelo desde la computadora, sin cambiar de número ni perder historial.',
+    },
+    multiagente: {
+      badge: '$69/MES · USUARIOS ILIMITADOS',
+      title: 'Bandeja Multi-Agente para todo tu equipo',
+      desc: 'Tarifa fija mensual sin cobros por usuario extra. Asigna conversaciones, controla estados en vivo y evita que dos asesores contesten lo mismo.',
+    },
+    audios: {
+      badge: 'INCLUIDO EN AGENTE IA · $49/MES',
+      title: 'Audios IA — Transcripción instantánea en 0.9 seg',
+      desc: 'El Agente IA escucha las notas de voz de tus clientes, las entiende al instante y responde con precisión usando solo tu información real.',
+    },
+    agente: {
+      badge: '$49/MES · ATENCIÓN 24/7',
+      title: 'Agente IA 24/7 — Texto, voz e imágenes',
+      desc: 'Atiende y califica leads incluso fuera de horario usando únicamente tus documentos aprobados. Pausa automática cuando entra un asesor humano.',
+    },
+    hub: {
+      badge: 'CRM BASE $0 · MÓDULOS A LA CARTA',
+      title: 'SmartFlow Hub OS — Todo conectado en un solo lugar',
+      desc: 'Empieza gratis con tu CRM base ($0) y activa solo los módulos que tu operación necesita. Tope máximo $197/mes, sin cobros por usuario extra.',
+    },
+    auditor: {
+      badge: '$25/MES · CALIDAD COMERCIAL',
+      title: 'Auditor IA — Supervisión automática de cierres',
+      desc: 'Evalúa cada conversación de tus asesores, detecta demoras, objeciones sin responder y alertas de ventas en riesgo con puntaje en vivo.',
+    },
+    crm: {
+      badge: 'GRATIS DE POR VIDA · $0',
+      title: 'CRM Base Kanban — Historial 100% tuyo',
+      desc: 'Organiza cada lead por etapas, notas, tareas y métricas sin límite de usuarios ni vencimiento. Tu base comercial nunca se pierde.',
+    },
+    pin: {
+      badge: 'INCLUIDO EN MULTI-AGENTE',
+      title: 'Acceso por PIN personal y trazabilidad',
+      desc: 'Cada asesor entra con su propio PIN para saber exactamente quién respondió cada chat, quién movió la tarjeta y medir desempeño real.',
+    },
+    extras: {
+      badge: 'OPCIONALES · $12 A $27/MES',
+      title: 'Complementos cuando los necesites',
+      desc: 'Links de Pago ($12), Cotizaciones PDF ($15), Catálogo Visual ($27) y Agenda Inteligente ($20). Todo incluido en el tope máximo de $197/mes.',
+    },
+  };
+  const ecoTiles = document.querySelectorAll('.sq-tile[data-eco]');
+  const ecoPrice = document.getElementById('ecoPrice');
+  const ecoTitle = document.getElementById('ecoTitle');
+  const ecoDesc = document.getElementById('ecoDesc');
+  function selectEco(key) {
+    const item = ECO_ITEMS[key];
+    if (!item || !ecoPrice || !ecoTitle || !ecoDesc) return;
+    ecoTiles.forEach(function (t) {
+      const active = t.dataset.eco === key;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    ecoPrice.textContent = item.badge;
+    ecoTitle.textContent = item.title;
+    ecoDesc.textContent = item.desc;
+  }
+  ecoTiles.forEach(function (t) {
+    ['mouseenter', 'focus', 'click'].forEach(function (ev) {
+      t.addEventListener(ev, function () { selectEco(t.dataset.eco); });
+    });
+  });
+
   /* ─── 8. Arrakis 3D Perspective-Tilted Carousel ─── */
   const carCards = document.querySelectorAll('.car-card');
   const carDots = document.querySelectorAll('.cd');
