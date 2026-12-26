@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   SmartFlow Hub OS — $30,000 Cinema Motion Engine (Dark & Light)
-   60fps Inertia Scroll-Scrubbed Zooms/Pans/Parallax + 3D WebGL + Storyboard
+   SmartFlow Hub OS — PlayStation 3D WebGL Camera World Engine
+   Scroll-Flown Camera · Dynamic Section Lighting · Real 3D Hotspots
    Canonical pricing synced with src/modules/auth/checkoutPricing.ts
    ═══════════════════════════════════════════════════════════════════════ */
 (function () {
@@ -24,9 +24,10 @@
 
   function formatUsd(v) { return '$' + Math.round(v).toLocaleString('en-US'); }
 
-  /* ─── 1. Dark / Light Theme Controller ─── */
+  /* ─── 1. Dual Theme Controller (Midnight Dark ↔ Glacier White) ─── */
   let currentTheme = localStorage.getItem('sfLandingTheme') || 'dark';
-  let onThreeThemeChange = null;
+  let worldMode = 'chaos';
+  let onWorldVisualChange = null;
 
   function applyTheme(theme) {
     currentTheme = theme === 'light' ? 'light' : 'dark';
@@ -35,7 +36,7 @@
     document.querySelectorAll('[data-theme-label]').forEach(function (el) {
       el.textContent = currentTheme === 'dark' ? 'Claro' : 'Oscuro';
     });
-    if (typeof onThreeThemeChange === 'function') onThreeThemeChange(currentTheme);
+    if (typeof onWorldVisualChange === 'function') onWorldVisualChange();
   }
   applyTheme(currentTheme);
 
@@ -78,66 +79,122 @@
     if (cookieBanner) cookieBanner.classList.remove('is-visible');
   };
 
-  /* ─── 3. Three.js Volumetric 3D Atmosphere (+ Canvas 2D Fallback) ─── */
-  function init3DScene() {
-    const canvas = document.getElementById('threeCanvas');
-    const heroEl = document.getElementById('inicio');
-    if (!canvas || !heroEl) return;
+  /* ─── 3. PlayStation-Grade Fixed Full-Screen 3D WebGL Camera World ─── */
+  function initPsWorld() {
+    const canvas = document.getElementById('psWorldCanvas');
+    if (!canvas) return;
 
-    let heroVisible = true;
     let pointerX = 0; let pointerY = 0;
     if (finePointer) {
-      heroEl.addEventListener('mousemove', function (e) {
-        const r = heroEl.getBoundingClientRect();
-        pointerX = ((e.clientX - r.left) / r.width - 0.5) * 2;
-        pointerY = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      window.addEventListener('mousemove', function (e) {
+        pointerX = (e.clientX / window.innerWidth - 0.5) * 2;
+        pointerY = (e.clientY / window.innerHeight - 0.5) * 2;
       });
-    }
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (entries) { heroVisible = entries[0].isIntersecting; }).observe(heroEl);
     }
 
     let started = false;
-    function startThree() {
+    function startWebGL() {
       if (started || !window.THREE) return false;
       try {
         const THREE = window.THREE;
-        const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+        const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
         const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(44, 1, 0.1, 100);
-        camera.position.set(0, 0, 8.8);
+        const fog = new THREE.FogExp2(currentTheme === 'light' ? 0xF3F6FC : 0x02050D, 0.048);
+        scene.fog = fog;
 
-        const count = 130;
-        const pos = new Float32Array(count * 3);
-        for (let i = 0; i < count; i++) {
-          pos[i * 3] = (Math.random() - 0.5) * 16;
-          pos[i * 3 + 1] = (Math.random() - 0.5) * 9;
-          pos[i * 3 + 2] = (Math.random() - 0.5) * 7 - 1.5;
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 120);
+        camera.position.set(0, 1.8, 12.5);
+
+        const coreGroup = new THREE.Group();
+        coreGroup.position.set(3.2, 0.5, -2.5);
+        scene.add(coreGroup);
+
+        // Luminous infinite cyber-grid floor
+        const gridMat = new THREE.LineBasicMaterial({
+          color: currentTheme === 'light' ? 0x0066E0 : 0x0070F3,
+          transparent: true,
+          opacity: currentTheme === 'light' ? 0.16 : 0.24,
+        });
+        const grid = new THREE.GridHelper(64, 38, gridMat.color.getHex(), gridMat.color.getHex());
+        grid.position.y = -3.8;
+        if (Array.isArray(grid.material)) {
+          grid.material.forEach(function (m) { m.transparent = true; m.opacity = currentTheme === 'light' ? 0.14 : 0.22; });
+        } else {
+          grid.material.transparent = true;
+          grid.material.opacity = currentTheme === 'light' ? 0.14 : 0.22;
         }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        const mat = new THREE.PointsMaterial({ color: currentTheme === 'light' ? 0x1877F2 : 0x38BDF8, size: 0.055, transparent: true, opacity: currentTheme === 'light' ? 0.25 : 0.44 });
-        const pts = new THREE.Points(geo, mat);
-        scene.add(pts);
+        scene.add(grid);
 
-        const ring = new THREE.Mesh(
-          new THREE.TorusGeometry(3.2, 0.012, 10, 96),
-          new THREE.MeshBasicMaterial({ color: 0x10B981, transparent: true, opacity: currentTheme === 'light' ? 0.18 : 0.28 })
-        );
-        ring.position.set(2.4, 0, -1);
-        ring.rotation.x = Math.PI * 0.4;
-        scene.add(ring);
+        // Sculpted 3D wireframe octahedral core
+        const octGeo = new THREE.OctahedronGeometry(1.75, 0);
+        const octMat = new THREE.MeshBasicMaterial({ color: 0x00D4FF, wireframe: true, transparent: true, opacity: currentTheme === 'light' ? 0.30 : 0.42 });
+        const octMesh = new THREE.Mesh(octGeo, octMat);
+        coreGroup.add(octMesh);
 
-        onThreeThemeChange = function (t) {
-          mat.color.setHex(t === 'light' ? 0x1877F2 : 0x38BDF8);
-          mat.opacity = t === 'light' ? 0.25 : 0.44;
-          ring.material.opacity = t === 'light' ? 0.18 : 0.28;
-        };
+        // 3 concentric tilted energy torus rings
+        const ringMats = [
+          new THREE.MeshBasicMaterial({ color: 0x0070F3, transparent: true, opacity: 0.48 }),
+          new THREE.MeshBasicMaterial({ color: 0x00D4FF, transparent: true, opacity: 0.36 }),
+          new THREE.MeshBasicMaterial({ color: 0x00F5A0, transparent: true, opacity: 0.34 }),
+        ];
+        const rings = [
+          new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.022, 10, 96), ringMats[0]),
+          new THREE.Mesh(new THREE.TorusGeometry(3.45, 0.016, 10, 96), ringMats[1]),
+          new THREE.Mesh(new THREE.TorusGeometry(4.25, 0.012, 10, 96), ringMats[2]),
+        ];
+        rings[0].rotation.x = Math.PI * 0.36;
+        rings[1].rotation.x = Math.PI * 0.56; rings[1].rotation.y = 0.42;
+        rings[2].rotation.x = Math.PI * 0.25; rings[2].rotation.y = -0.35;
+        rings.forEach(function (r) { coreGroup.add(r); });
+
+        // 3 ascending 3D translucent Kanban monolith pillars
+        const pillarMat = new THREE.MeshBasicMaterial({ color: 0x0070F3, wireframe: true, transparent: true, opacity: currentTheme === 'light' ? 0.14 : 0.18 });
+        [1.4, 2.3, 3.2].forEach(function (h, i) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(0.75, h, 0.22), pillarMat);
+          p.position.set(-5.8 + i * 1.15, -3.8 + h / 2, -6.5);
+          scene.add(p);
+        });
+
+        // 340 warp depth particles
+        const pCount = 340;
+        const pPos = new Float32Array(pCount * 3);
+        for (let i = 0; i < pCount; i++) {
+          pPos[i * 3] = (Math.random() - 0.5) * 34;
+          pPos[i * 3 + 1] = (Math.random() - 0.5) * 18;
+          pPos[i * 3 + 2] = (Math.random() - 0.5) * 32 - 4;
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+        const pMat = new THREE.PointsMaterial({ color: 0x00D4FF, size: 0.075, transparent: true, opacity: currentTheme === 'light' ? 0.34 : 0.58 });
+        const particles = new THREE.Points(pGeo, pMat);
+        scene.add(particles);
+
+        const targetAccent = new THREE.Color(0x00D4FF);
+        const liveAccent = new THREE.Color(0x00D4FF);
+        const WAYPOINTS = [
+          { x: 0.0, y: 1.6, z: 12.2, cx: 3.2, cy: 0.4 },
+          { x: -1.6, y: 0.8, z: 9.8, cx: -2.2, cy: 0.2 },
+          { x: 1.8, y: 1.1, z: 8.6, cx: 2.8, cy: 0.6 },
+          { x: -0.6, y: 2.0, z: 11.4, cx: 1.4, cy: 0.1 },
+          { x: 0.0, y: 2.8, z: 13.8, cx: 0.0, cy: 0.4 },
+        ];
+
+        function updateColors() {
+          const isLight = currentTheme === 'light';
+          fog.color.setHex(isLight ? 0xF3F6FC : 0x02050D);
+          const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
+          mats.forEach(function (m) { m.opacity = isLight ? 0.14 : 0.22; });
+          pMat.opacity = isLight ? 0.34 : 0.58;
+          octMat.opacity = isLight ? 0.28 : 0.42;
+          pillarMat.opacity = isLight ? 0.12 : 0.18;
+        }
+        onWorldVisualChange = updateColors;
 
         function resize() {
-          const w = heroEl.offsetWidth || window.innerWidth;
-          const h = heroEl.offsetHeight || window.innerHeight;
+          const w = window.innerWidth;
+          const h = window.innerHeight;
           renderer.setSize(w, h, false);
           camera.aspect = w / h;
           camera.updateProjectionMatrix();
@@ -146,59 +203,96 @@
         window.addEventListener('resize', resize);
 
         let t = 0;
+        let smoothP = 0;
         function animate() {
-          if (heroVisible) {
-            t += 0.006;
-            pts.rotation.y = t * 0.06 + pointerX * 0.08;
-            pts.rotation.x = pointerY * 0.04;
-            ring.rotation.z = t * 0.35;
-            renderer.render(scene, camera);
+          t += 0.008;
+          const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          const rawP = Math.max(0, Math.min(1, (window.scrollY || 0) / docH));
+          smoothP += (rawP - smoothP) * 0.08;
+
+          // Determine live section lighting color
+          if (smoothP > 0.14 && smoothP < 0.36) {
+            targetAccent.setHex(worldMode === 'chaos' ? 0xFF2A54 : 0x00F5A0);
+          } else if (smoothP >= 0.36 && smoothP < 0.62) {
+            targetAccent.setHex(0x00D4FF);
+          } else if (smoothP >= 0.62) {
+            targetAccent.setHex(0x00F5A0);
+          } else {
+            targetAccent.setHex(0x0070F3);
           }
+          liveAccent.lerp(targetAccent, 0.04);
+          octMat.color.copy(liveAccent);
+          ringMats[0].color.copy(liveAccent);
+          pMat.color.copy(liveAccent);
+          pillarMat.color.copy(liveAccent);
+
+          // Scroll-flown camera interpolation
+          const scaled = smoothP * (WAYPOINTS.length - 1);
+          const i0 = Math.floor(scaled);
+          const i1 = Math.min(WAYPOINTS.length - 1, i0 + 1);
+          const f = scaled - i0;
+          const a = WAYPOINTS[i0];
+          const b = WAYPOINTS[i1];
+
+          camera.position.x = a.x + (b.x - a.x) * f + pointerX * 0.85;
+          camera.position.y = a.y + (b.y - a.y) * f - pointerY * 0.45;
+          camera.position.z = a.z + (b.z - a.z) * f;
+          camera.lookAt(0, -0.3, -2.5);
+
+          coreGroup.position.x = a.cx + (b.cx - a.cx) * f;
+          coreGroup.position.y = a.cy + (b.cy - a.cy) * f + Math.sin(t) * 0.22;
+
+          octMesh.rotation.y = t * 0.55;
+          octMesh.rotation.x = t * 0.28;
+          rings[0].rotation.z = t * 0.42;
+          rings[1].rotation.z = -t * 0.34;
+          rings[2].rotation.z = t * 0.22;
+
+          // Subtle infinite floor drift
+          grid.position.z = (t * 2.4) % 1.68;
+          particles.rotation.y = t * 0.04;
+
+          renderer.render(scene, camera);
           if (!reducedMotion) requestAnimationFrame(animate);
         }
         started = true;
         animate();
         return true;
-      } catch (_err) { return false; }
+      } catch (_err) {
+        return false;
+      }
     }
-    if (!startThree()) {
-      window.addEventListener('load', startThree);
-    }
+    if (!startWebGL()) window.addEventListener('load', startWebGL);
   }
-  init3DScene();
+  initPsWorld();
 
-  /* ─── 4. Smooth Mouse Depth on Floating Hero Stream ─── */
-  const heroFloat = document.getElementById('heroFloatStream');
+  /* ─── 4. Hero 3D Stage Tilt & Live HUD Step Cycle ─── */
+  const heroStage = document.getElementById('heroStage3d');
   const heroEl = document.getElementById('inicio');
-  if (finePointer && !reducedMotion && heroFloat && heroEl) {
+  if (finePointer && !reducedMotion && heroStage && heroEl) {
     heroEl.addEventListener('mousemove', function (e) {
       const r = heroEl.getBoundingClientRect();
       const px = (e.clientX - r.left) / r.width - 0.5;
       const py = (e.clientY - r.top) / r.height - 0.5;
-      heroFloat.style.transform = 'perspective(1200px) rotateY(' + (px * 7).toFixed(2) + 'deg) rotateX(' + (-py * 5).toFixed(2) + 'deg) translate3d(' + (px * 12).toFixed(1) + 'px,' + (py * 8).toFixed(1) + 'px,0)';
+      heroStage.style.transform = 'perspective(1300px) rotateY(' + (px * 8).toFixed(2) + 'deg) rotateX(' + (-py * 6).toFixed(2) + 'deg)';
     });
-    heroEl.addEventListener('mouseleave', function () { heroFloat.style.transform = ''; });
+    heroEl.addEventListener('mouseleave', function () { heroStage.style.transform = ''; });
   }
 
-  /* ─── 5. Hero Borderless Conversation Stream Loop ─── */
-  const heroBubbles = document.querySelectorAll('#heroFloatStream [data-hstep]');
+  const hudTags = document.querySelectorAll('[data-hud]');
   const heroDots = document.querySelectorAll('[data-hero-step]');
   const heroToggle = document.getElementById('heroStageToggle');
   let hStep = 0; let hPlaying = !reducedMotion; let hTimer = null;
 
   function setHeroStep(idx) {
     hStep = idx;
-    heroBubbles.forEach(function (el) {
-      el.classList.toggle('is-shown', Number(el.dataset.hstep) <= idx);
-    });
-    heroDots.forEach(function (d) {
-      d.classList.toggle('is-active', Number(d.dataset.heroStep) === idx);
-    });
+    hudTags.forEach(function (t) { t.classList.toggle('is-lit', Number(t.dataset.hud) === idx); });
+    heroDots.forEach(function (d) { d.classList.toggle('is-active', Number(d.dataset.heroStep) === idx); });
   }
   function startHeroLoop() {
     if (hTimer) clearInterval(hTimer);
     if (!hPlaying) return;
-    hTimer = setInterval(function () { setHeroStep((hStep + 1) % 4); }, 3000);
+    hTimer = setInterval(function () { setHeroStep((hStep + 1) % 3); }, 2800);
   }
   heroDots.forEach(function (d) {
     d.addEventListener('click', function () { setHeroStep(Number(d.dataset.heroStep)); startHeroLoop(); });
@@ -213,117 +307,32 @@
   setHeroStep(0);
   startHeroLoop();
 
-  /* ─── 6. 60fps Inertia Scroll-Scrubbed 3-Plane Cinema Engine ─── */
+  /* ─── 5. Navbar, Progress & Reveal Observer ─── */
   const navbar = document.getElementById('navbar');
   const scrollProgress = document.getElementById('scrollProgress');
   const waFloat = document.querySelector('.wa-float');
-  const scrollActs = document.querySelectorAll('[data-scroll-act]');
-  const kinetics = document.querySelectorAll('[data-kinetic]');
-
-  /* Storyboard Elements */
-  const storyTrack = document.getElementById('como-funciona');
-  const storyBgs = document.querySelectorAll('[data-sbg]');
-  const storyChapters = document.querySelectorAll('[data-chapter]');
-  const storyBtns = document.querySelectorAll('[data-sbtn]');
-  const storyBarFill = document.getElementById('storyBarFill');
-  const storyKinetic = document.getElementById('storyKinetic');
-  const STORY_WORDS = ['CONECTA', 'AUTOMÁTICO', 'SIN LÍMITES'];
-  let activeChapter = 0;
-
-  function setStoryChapter(idx) {
-    if (idx === activeChapter && storyChapters[idx]?.classList.contains('is-active')) return;
-    activeChapter = idx;
-    storyBgs.forEach(function (bg, i) { bg.classList.toggle('is-active', i === idx); });
-    storyChapters.forEach(function (ch, i) { ch.classList.toggle('is-active', i === idx); });
-    storyBtns.forEach(function (b, i) { b.classList.toggle('is-active', i === idx); });
-    if (storyBarFill) storyBarFill.style.width = ((idx + 1) / 3 * 100) + '%';
-    if (storyKinetic) storyKinetic.textContent = STORY_WORDS[idx] || 'SMARTFLOW';
-  }
-
-  storyBtns.forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      const idx = Number(btn.dataset.sbtn);
-      setStoryChapter(idx);
-      if (window.innerWidth >= 960 && storyTrack) {
-        const trackTop = storyTrack.getBoundingClientRect().top + window.scrollY;
-        const scrollable = Math.max(1, storyTrack.offsetHeight - window.innerHeight);
-        window.scrollTo({ top: trackTop + scrollable * (idx / 2.2 + 0.05), behavior: 'smooth' });
-      }
-    });
-  });
-
-  let smoothScroll = window.scrollY || 0;
-  function cinemaLoop() {
-    const targetY = window.scrollY || 0;
-    smoothScroll += (targetY - smoothScroll) * (reducedMotion ? 1 : 0.14);
-
+  window.addEventListener('scroll', function () {
+    const sy = window.scrollY || 0;
     const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    if (scrollProgress) scrollProgress.style.width = (targetY / docH * 100) + '%';
-    if (navbar) navbar.classList.toggle('is-scrolled', targetY > 36);
-    if (waFloat) waFloat.classList.toggle('is-visible', targetY > 180);
+    if (scrollProgress) scrollProgress.style.width = (sy / docH * 100) + '%';
+    if (navbar) navbar.classList.toggle('is-scrolled', sy > 36);
+    if (waFloat) waFloat.classList.toggle('is-visible', sy > 180);
     if (cookieBanner && !localStorage.getItem('sfCookieConsent')) {
-      cookieBanner.classList.toggle('is-visible', targetY > 360);
+      cookieBanner.classList.toggle('is-visible', sy > 360);
     }
+  }, { passive: true });
 
-    if (!reducedMotion) {
-      const vh = window.innerHeight || 900;
-      scrollActs.forEach(function (act) {
-        const bgPlane = act.querySelector('[data-plane="bg"]');
-        if (!bgPlane) return;
-        const img = bgPlane.querySelector('.plane-bg-img');
-        if (!img) return;
-        const r = act.getBoundingClientRect();
-        const progress = Math.max(0, Math.min(1, (vh - r.top) / (vh + r.height)));
-        const zFrom = Number(bgPlane.dataset.zoomFrom || 1.03);
-        const zTo = Number(bgPlane.dataset.zoomTo || 1.2);
-        const panMax = Number(bgPlane.dataset.panX || 0);
-        const zoom = zFrom + (zTo - zFrom) * progress;
-        const pan = panMax * (progress - 0.5);
-        const py = (progress - 0.5) * -10;
-        img.style.setProperty('--bg-zoom', zoom.toFixed(3));
-        img.style.setProperty('--bg-pan', pan.toFixed(1) + 'px');
-        img.style.setProperty('--bg-y', py.toFixed(2) + '%');
-      });
-
-      kinetics.forEach(function (el) {
-        const dir = Number(el.dataset.kinetic || 1);
-        el.style.setProperty('--kinetic-x', (smoothScroll * 0.055 * dir).toFixed(1) + 'px');
-      });
-
-      if (window.innerWidth >= 960 && storyTrack) {
-        const sr = storyTrack.getBoundingClientRect();
-        const total = Math.max(1, storyTrack.offsetHeight - vh);
-        if (sr.top <= 40 && sr.bottom >= vh - 40) {
-          const p = Math.max(0, Math.min(1, -sr.top / total));
-          if (storyBarFill) storyBarFill.style.width = (12 + p * 88).toFixed(1) + '%';
-          if (p < 0.34) setStoryChapter(0);
-          else if (p < 0.68) setStoryChapter(1);
-          else setStoryChapter(2);
-        }
-      }
-    }
-
-    if (!reducedMotion) requestAnimationFrame(cinemaLoop);
-  }
-  cinemaLoop();
-
-  /* Reveal Observer */
   const revealEls = document.querySelectorAll('[data-reveal]');
   if ('IntersectionObserver' in window) {
     const obs = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        if (e.isIntersecting) { e.target.classList.add('is-visible'); obs.unobserve(e.target); }
-      });
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('is-visible'); obs.unobserve(e.target); } });
     }, { threshold: 0.12 });
     revealEls.forEach(function (el) { obs.observe(el); });
-  } else {
-    revealEls.forEach(function (el) { el.classList.add('is-visible'); });
-  }
+  } else { revealEls.forEach(function (el) { el.classList.add('is-visible'); }); }
 
-  /* ─── 7. Mobile Drawer ─── */
+  /* ─── 6. Mobile Drawer ─── */
   const navBurger = document.getElementById('navBurger');
   const mobileDrawer = document.getElementById('mobileDrawer');
-  const drawerClose = document.getElementById('drawerClose');
   window.closeMobileMenu = function () {
     if (mobileDrawer) mobileDrawer.classList.remove('is-open');
     if (navBurger) navBurger.setAttribute('aria-expanded', 'false');
@@ -334,14 +343,56 @@
       navBurger.setAttribute('aria-expanded', String(open));
     });
   }
-  if (drawerClose) drawerClose.addEventListener('click', window.closeMobileMenu);
+  document.getElementById('drawerClose').addEventListener('click', window.closeMobileMenu);
 
-  /* ─── 8. Revenue Leak Calculator ─── */
+  /* ─── 7. World-State Switch (Chaos ↔ SmartFlow Control) ─── */
+  const WORLD_DATA = {
+    chaos: {
+      eyebrow: 'Estado crítico · Sin sistema',
+      k1: 'BANDEJA SATURADA', v1: '47', s1: 'Chats pagados sin leer en 1 solo celular',
+      k2: 'TIEMPO DE RESPUESTA', v2: '3h 14m', s2: 'Cuando contestas, ya compraron en otro lado',
+      k3: 'ÚLTIMO MENSAJE', v3: '“Ya compré”', s3: 'Audio de 0:42 sin escuchar toda la noche',
+    },
+    control: {
+      eyebrow: 'Estado óptimo · SmartFlow activo',
+      k1: 'CHATS PENDIENTES', v1: '0', s1: 'Todo tu equipo y la IA responden al instante',
+      k2: 'TIEMPO DE RESPUESTA', v2: '1.2 seg', s2: 'Atención 24/7 noches, domingos y feriados',
+      k3: 'ÚLTIMA ACCIÓN IA', v3: '+$240 USD', s3: 'Audio escuchado, PDF enviado y pago confirmado',
+    },
+  };
+  const worldBtns = document.querySelectorAll('.world-btn');
+  const worldReadout = document.getElementById('worldReadout');
+  const worldEyebrow = document.getElementById('worldEyebrow');
+
+  function setWorldMode(mode) {
+    worldMode = mode === 'control' ? 'control' : 'chaos';
+    const d = WORLD_DATA[worldMode];
+    worldReadout.setAttribute('data-world', worldMode);
+    worldEyebrow.textContent = d.eyebrow;
+    worldEyebrow.classList.toggle('crimson', worldMode === 'chaos');
+    worldEyebrow.classList.toggle('emerald', worldMode === 'control');
+    document.getElementById('wrK1').textContent = d.k1;
+    document.getElementById('wrV1').textContent = d.v1;
+    document.getElementById('wrS1').textContent = d.s1;
+    document.getElementById('wrK2').textContent = d.k2;
+    document.getElementById('wrV2').textContent = d.v2;
+    document.getElementById('wrS2').textContent = d.s2;
+    document.getElementById('wrK3').textContent = d.k3;
+    document.getElementById('wrV3').textContent = d.v3;
+    document.getElementById('wrS3').textContent = d.s3;
+    worldBtns.forEach(function (b) {
+      const on = b.dataset.world === worldMode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+  }
+  worldBtns.forEach(function (b) { b.addEventListener('click', function () { setWorldMode(b.dataset.world); }); });
+
+  /* ─── 8. Leak Calculator ─── */
   const leakChats = document.getElementById('leakChats');
   const leakTicket = document.getElementById('leakTicket');
   const leakPct = document.getElementById('leakPct');
   function updateLeak() {
-    if (!leakChats || !leakTicket || !leakPct) return;
     const c = Number(leakChats.value);
     const t = Number(leakTicket.value);
     const p = Number(leakPct.value);
@@ -352,16 +403,38 @@
     document.getElementById('leakMonthly').innerHTML = formatUsd(lostM) + '<small>/mes</small>';
     document.getElementById('leakAnnual').textContent = formatUsd(lostM * 12);
     document.getElementById('leakRoi').textContent = Math.max(1, Math.round(lostM / 100)) + 'x ROI';
-    document.documentElement.style.setProperty('--leak-aura', Math.min(0.36, 0.14 + p / 240).toFixed(2));
   }
-  [leakChats, leakTicket, leakPct].forEach(function (el) { if (el) el.addEventListener('input', updateLeak); });
+  [leakChats, leakTicket, leakPct].forEach(function (el) { el.addEventListener('input', updateLeak); });
   updateLeak();
 
-  /* ─── 9. Full-Bleed Industry Simulator ─── */
+  /* ─── 9. Explora SmartFlow por dentro en 3D + Hotspots ─── */
+  const expTabs = document.querySelectorAll('.exp-tab');
+  const expViews = document.querySelectorAll('[data-expview]');
+  const expBgs = document.querySelectorAll('[data-expbg]');
+  const hotspotText = document.getElementById('hotspotText');
+
+  function setExpView(idx) {
+    expTabs.forEach(function (t, i) {
+      const on = i === idx;
+      t.classList.toggle('is-active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    expViews.forEach(function (v, i) { v.classList.toggle('is-active', i === idx); });
+    expBgs.forEach(function (bg, i) { bg.classList.toggle('is-active', i === idx); });
+    if (hotspotText) hotspotText.innerHTML = 'Toca cualquier botón <strong>+</strong> sobre la vista para ver cómo funciona por dentro.';
+  }
+  expTabs.forEach(function (t) { t.addEventListener('click', function () { setExpView(Number(t.dataset.exp)); }); });
+
+  document.querySelectorAll('.hotspot').forEach(function (hs) {
+    hs.addEventListener('click', function () {
+      if (hotspotText) hotspotText.textContent = hs.dataset.tip || '';
+    });
+  });
+
+  /* ─── 10. Industry Simulator ─── */
   const INDUSTRIES = {
     clinica: {
-      word: 'CLÍNICA', title: 'Clínica Aura', sub: 'WhatsApp · 21:42 · Fuera de horario',
-      img: 'assets/scene_clinica_pro.jpg', lead: 'Valeria Soto', latency: '1.1 seg',
+      title: 'Clínica Aura', sub: 'WhatsApp · 21:42 · Fuera de horario', lead: 'Valeria Soto', latency: '1.1 seg',
       action: 'Consultó tus precios reales', stage: 'Interesada', score: 78,
       msgs: [
         { side: 'in', text: 'Hola, ¿cuánto cuesta la limpieza dental y tienen espacio esta semana?' },
@@ -375,12 +448,11 @@
       ],
     },
     inmobiliaria: {
-      word: 'INMUEBLES', title: 'Grupo Altura', sub: 'WhatsApp · 20:18 · Lead de anuncio',
-      img: 'assets/scene_inmobiliaria_pro.jpg', lead: 'Marco Delgado', latency: '1.2 seg',
+      title: 'Grupo Altura', sub: 'WhatsApp · 20:18 · Lead de anuncio', lead: 'Marco Delgado', latency: '1.2 seg',
       action: 'Calificó presupuesto real', stage: 'Calificando', score: 72,
       msgs: [
         { side: 'in', text: 'Vi el anuncio del proyecto. ¿Me pasas precios y ubicación?' },
-        { side: 'out', text: '¡Hola Marco! Unidades desde $118,000 USD con financiamiento. ¿Buscas para vivir o invertir?' },
+        { side: 'out', text: '¡Hola Marco! Unidades desde $118,000 USD con financiamiento. ¿Buscas vivir o invertir?' },
       ],
       logs: ['Respondió al anuncio en 1.2s', 'Validó precio real en tus documentos', 'Movió el cliente a Calificando'],
       prompts: [
@@ -390,8 +462,7 @@
       ],
     },
     retail: {
-      word: 'RETAIL', title: 'Tienda Central', sub: 'WhatsApp · 22:05 · Tienda cerrada',
-      img: 'assets/scene_coexistente.jpg', lead: 'Sofía Herrera', latency: '0.9 seg',
+      title: 'Tienda Central', sub: 'WhatsApp · 22:05 · Tienda cerrada', lead: 'Sofía Herrera', latency: '0.9 seg',
       action: 'Consultó stock y precio', stage: 'Interesada', score: 82,
       msgs: [
         { side: 'in', text: '¿Tienen casco talla M en negro mate?' },
@@ -405,25 +476,21 @@
       ],
     },
     servicios: {
-      word: 'SERVICIOS', title: 'Estudio Contable', sub: 'WhatsApp · 19:30 · Atención 24/7',
-      img: 'assets/scene_finale_bg.jpg', lead: 'Ricardo Castro', latency: '1.3 seg',
+      title: 'Estudio Contable', sub: 'WhatsApp · 19:30 · Atención 24/7', lead: 'Ricardo Castro', latency: '1.3 seg',
       action: 'Filtró tipo de cliente', stage: 'Calificado', score: 80,
       msgs: [
         { side: 'in', text: 'Necesito contabilidad mensual para mi pyme.' },
-        { side: 'out', text: '¡Hola Ricardo! Planes desde $180 USD/mes. ¿Cuántas facturas emites al mes?' },
+        { side: 'out', text: '¡Hola Ricardo! Planes desde $180 USD/mes. ¿Cuántas facturas emites?' },
       ],
       logs: ['Calificó tamaño del negocio', 'Registró el cliente en tu CRM', 'Listo para enviar propuesta PDF'],
       prompts: [
-        { q: 'Emito 80 facturas', reply: 'Te recomiendo el Plan Pyme Plus de $240 USD/mes. Te adjunto la propuesta PDF.', action: 'Envió propuesta PDF', stage: 'Propuesta enviada', score: 92, log: 'Generó cotización con logo' },
-        { q: 'Hablar con asesor', reply: 'Listo Ricardo, pausé la IA y ya le avisé al contador para que te atienda.', action: 'Pasó a humano', stage: 'En seguimiento', score: 90, log: 'Pausó IA y avisó al equipo' },
+        { q: 'Emito 80 facturas', reply: 'Te recomiendo el Plan Pyme Plus de $240 USD/mes. Te adjunto propuesta PDF.', action: 'Envió propuesta PDF', stage: 'Propuesta enviada', score: 92, log: 'Generó cotización con logo' },
+        { q: 'Hablar con asesor', reply: 'Listo Ricardo, pausé la IA y ya le avisé al contador.', action: 'Pasó a humano', stage: 'En seguimiento', score: 90, log: 'Pausó IA y avisó al equipo' },
         { q: 'Reunión mañana', reply: 'Agendada llamada mañana a las 9:30 AM con recordatorio automático.', action: 'Agendó llamada', stage: 'Cita confirmada', score: 95, log: 'Guardó reunión en Agenda' },
       ],
     },
   };
-
   const simTabs = document.querySelectorAll('.u-tab');
-  const simBg = document.getElementById('simBackdropImg');
-  const simKinetic = document.getElementById('simKinetic');
   const simMsgs = document.getElementById('simMessages');
   const simTriggers = document.getElementById('simTriggers');
   const telLogs = document.getElementById('telLogs');
@@ -440,12 +507,8 @@
     document.getElementById('simPaneSub').textContent = ind.sub;
     document.getElementById('telLeadName').textContent = ind.lead;
     document.getElementById('telLatency').textContent = ind.latency;
-    if (simKinetic) simKinetic.textContent = ind.word;
-    if (simBg) simBg.src = ind.img;
     setSimStats(ind);
-    simMsgs.innerHTML = ind.msgs.map(function (m) {
-      return '<div class="sim-bubble ' + m.side + '">' + m.text + '</div>';
-    }).join('');
+    simMsgs.innerHTML = ind.msgs.map(function (m) { return '<div class="sim-bubble ' + m.side + '">' + m.text + '</div>'; }).join('');
     telLogs.innerHTML = ind.logs.map(function (l) { return '<li>' + l + '</li>'; }).join('');
     simTriggers.innerHTML = '';
     ind.prompts.forEach(function (p) {
@@ -469,7 +532,7 @@
   simTabs.forEach(function (t) { t.addEventListener('click', function () { loadIndustry(t.dataset.industry); }); });
   loadIndustry('clinica');
 
-  /* ─── 10. Canonical Hairline Pricing Configurator ─── */
+  /* ─── 11. Canonical Pricing Configurator ─── */
   const modBtns = document.querySelectorAll('#calcModules .ledger-row');
   const packBtns = document.querySelectorAll('.pack-tab');
   const selectedKeys = new Set();
@@ -517,7 +580,6 @@
     cta.href = href; cta.textContent = ctaText;
     document.getElementById('calcFlowHint').textContent = hint;
   }
-
   modBtns.forEach(function (b) {
     b.addEventListener('click', function () {
       activePackKey = null;
@@ -539,7 +601,7 @@
   });
   renderPricing();
 
-  /* ─── 11. Exit-Intent Popup ─── */
+  /* ─── 12. Exit-Intent Popup ─── */
   const exitBackdrop = document.getElementById('exitBackdrop');
   let exitShown = sessionStorage.getItem('sfExitShown') === '1';
   window.closeExitPopup = function () { if (exitBackdrop) exitBackdrop.classList.remove('is-open'); };
