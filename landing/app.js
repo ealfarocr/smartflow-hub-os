@@ -73,7 +73,7 @@
   /* ─── 3. Hero iPhone Live Chat Cycle ─── */
   const ipMsgs = document.querySelectorAll('[data-ip]');
   const ipStatus = document.getElementById('heroIpStatus');
-  const IP_STATUSES = ['Enviando audio...', 'IA respondió en 1.2s', 'PDF y cita listos', 'Pago confirmado ✓'];
+  const IP_STATUSES = ['Audio recibido · Coexistente', 'Agente IA respondió en 1.2s', 'Multi-Agente: Valeria activa', 'CRM + Auditor IA 98/100'];
   let ipStep = 0;
   function renderIp(idx) {
     ipStep = idx;
@@ -328,9 +328,9 @@
     },
     control: {
       eyebrow: '[ CON SMARTFLOW HUB OS ACTIVO ]',
-      v1: '0', k1: 'Chats pendientes', s1: 'Todo tu equipo y la IA responden al instante.',
-      v2: '1.2 seg', k2: 'Velocidad 24/7', s2: 'Incluso noches, domingos y feriados.',
-      v3: '$0 extra', k3: 'Por cada vendedor', s3: 'Historial 100% guardado en tu empresa.',
+      v1: '0', k1: 'Chats sin leer', s1: 'Tu Agente IA y tu equipo multi-agente responden en paralelo.',
+      v2: '1.2 seg', k2: 'Agente IA 24/7', s2: 'Atiende texto y notas de voz en tu mismo WhatsApp coexistente.',
+      v3: '98/100', k3: 'Auditor IA + CRM', s3: 'Supervisa cada asesor en vivo con usuarios ilimitados por $0.',
     },
   };
   const worldBtns = document.querySelectorAll('.world-btn');
@@ -394,62 +394,62 @@
   carDots.forEach(function (d, i) { d.addEventListener('click', function () { setSlide(i); }); });
   setSlide(0);
 
-  /* ─── 9. Industry Simulator ─── */
+  /* ─── 9. Industry Simulator (5 Core Pillars Focus) ─── */
   const INDUSTRIES = {
     clinica: {
-      title: 'Clínica Aura', sub: 'WhatsApp · 21:42 · Fuera de horario', lead: 'Valeria Soto', latency: '1.1 seg',
-      action: 'Consultó tus precios reales', stage: 'Interesada', score: 78,
+      title: 'Clínica Aura', sub: 'WhatsApp Coexistente · 21:42 · Fuera de horario', lead: 'Valeria Soto', latency: '1.1 seg',
+      action: 'Agente IA respondió con info real', stage: 'Calificada en CRM', score: 86,
       msgs: [
-        { side: 'in', text: 'Hola, ¿cuánto cuesta la limpieza dental y tienen espacio esta semana?' },
-        { side: 'out', text: '¡Hola Valeria! Cuesta $45 USD. Tengo jueves 10:00 AM o viernes 3:00 PM.' },
+        { side: 'in', text: 'Hola, ¿cuánto cuesta la limpieza dental y atienden esta semana?' },
+        { side: 'out', text: '¡Hola Valeria! Cuesta $45 USD. ¿Te reservo con nuestra recepcionista?' },
       ],
-      logs: ['Leyó tus precios reales sin inventar', 'Creó el contacto en tu CRM', 'Ofreció horarios disponibles'],
+      logs: ['Agente IA atendió fuera de horario en 1.1s', 'Creó el contacto automáticamente en CRM gratis', 'Auditor IA calificó la atención: 96/100'],
       prompts: [
-        { q: 'Agendar jueves 10am', reply: 'Listo Valeria, quedaste agendada jueves 10:00 AM.', action: 'Agendó cita', stage: 'Cita confirmada', score: 94, log: 'Reservó jueves 10:00 AM con recordatorio' },
-        { q: '¿Aceptan SINPE?', reply: 'Sí, aparta tu espacio con SINPE o tarjeta desde este link.', action: 'Envió link de pago', stage: 'Por pagar', score: 96, log: 'Generó link seguro en el chat' },
-        { q: 'Mandar audio', reply: 'Escuché tu nota de voz. No duele nada y dura 40 minutos.', action: 'Transcribió audio', stage: 'Calificada', score: 86, log: 'Convirtió audio a texto en 0.9s' },
+        { q: 'Enviar nota de voz', reply: 'Escuché tu audio. La valoración no duele y dura 40 minutos.', action: 'Transcribió audio (0.9s)', stage: 'Interesada', score: 92, log: 'Agente IA convirtió nota de voz a texto al instante' },
+        { q: 'Pasar con asesora', reply: 'Listo Valeria, ya pausé la IA y conecté a Sofía desde el panel multi-agente.', action: 'Escaló a Multi-Agente', stage: 'Atención humana', score: 94, log: 'Pausó la IA y asignó chat a Sofía por PIN' },
+        { q: 'Revisar con Auditor IA', reply: 'Conversación auditada: respuesta cordial, dato exacto y sin demora.', action: 'Auditor IA calificó 98/100', stage: 'Lista para cierre', score: 98, log: 'Auditor IA marcó 0 riesgos de pérdida' },
       ],
     },
     inmobiliaria: {
-      title: 'Grupo Altura', sub: 'WhatsApp · 20:18 · Lead de anuncio', lead: 'Marco Delgado', latency: '1.2 seg',
-      action: 'Calificó presupuesto real', stage: 'Calificando', score: 72,
+      title: 'Grupo Altura', sub: 'WhatsApp Coexistente · 20:18 · Lead de anuncio', lead: 'Marco Delgado', latency: '1.2 seg',
+      action: 'Agente IA filtró presupuesto', stage: 'Calificando en CRM', score: 78,
       msgs: [
-        { side: 'in', text: 'Vi el anuncio del proyecto. ¿Me pasas precios?' },
-        { side: 'out', text: '¡Hola Marco! Unidades desde $118,000 USD con financiamiento.' },
+        { side: 'in', text: 'Vi el anuncio del proyecto. ¿Me pasas precios y financiamiento?' },
+        { side: 'out', text: '¡Hola Marco! Unidades desde $118,000 USD con financiamiento. ¿Buscas vivir o invertir?' },
       ],
-      logs: ['Respondió al anuncio en 1.2s', 'Validó precio real en documentos', 'Movió lead a Calificando'],
+      logs: ['Respondió al anuncio en 1.2s desde el mismo número', 'Creó oportunidad en embudo CRM Kanban gratis', 'Protegió el precio mínimo real de tus documentos'],
       prompts: [
-        { q: 'Ver brochure PDF', reply: 'Aquí te envío el brochure PDF oficial con planos.', action: 'Envió brochure PDF', stage: 'Interés alto', score: 88, log: 'Adjuntó PDF oficial' },
-        { q: 'Ir el sábado', reply: 'Listo Marco, te reservo recorrido sábado 10:00 AM.', action: 'Agendó visita', stage: 'Visita agendada', score: 95, log: 'Notificó al asesor de turno' },
-        { q: 'Tengo $80k', reply: 'Inician en $118,000 USD; con $80k cubres prima y te guiamos con crédito.', action: 'Protegió precio', stage: 'Financiamiento', score: 84, log: 'Ofreció crédito sin bajar precio' },
+        { q: 'Enviar audio desde el cel', reply: 'Ya escuché tu nota. El proyecto queda a 12 min de la ciudad.', action: 'Audio IA en Coexistente', stage: 'Interés alto', score: 89, log: 'App móvil sincronizada con la bandeja del equipo' },
+        { q: 'Pasar al vendedor', reply: 'Te paso con Carlos, ya tiene todo tu historial en su CRM sin que repitas nada.', action: 'Asignado en Multi-Agente', stage: 'Seguimiento', score: 94, log: 'Reasignado a Carlos con historial intacto' },
+        { q: 'Auditoría del chat', reply: 'Calificación 97/100: precio respetado, respuesta rápida y próximo paso claro.', action: 'Auditor IA validó 97/100', stage: 'Calificado', score: 97, log: 'Auditor IA verificó cumplimiento del guion' },
       ],
     },
     retail: {
-      title: 'Tienda Central', sub: 'WhatsApp · 22:05 · Cerrado', lead: 'Sofía Herrera', latency: '0.9 seg',
-      action: 'Consultó stock y precio', stage: 'Interesada', score: 82,
+      title: 'Tienda Central', sub: 'WhatsApp Coexistente · 22:05 · App + Equipo', lead: 'Sofía Herrera', latency: '0.9 seg',
+      action: 'Agente IA atendió 24/7', stage: 'Interesada en CRM', score: 84,
       msgs: [
-        { side: 'in', text: '¿Tienen casco talla M en negro mate?' },
-        { side: 'out', text: '¡Sí Sofía! Quedan 4 unidades a $68 USD con envío gratis.' },
+        { side: 'in', text: '¿Tienen disponible talla M en negro mate?' },
+        { side: 'out', text: '¡Sí Sofía! Quedan 4 unidades disponibles a $68 USD.' },
       ],
-      logs: ['Consultó catálogo real', 'Confirmó stock exacto', 'Preparó link de cobro'],
+      logs: ['Respondido sin perder la app de WhatsApp en el celular', 'Guardado automáticamente en CRM con historial', 'Listo para turno de Multi-Agente en la mañana'],
       prompts: [
-        { q: 'Foto comprobante', reply: 'Recibí tu comprobante por $68 USD. Ya salió a despacho.', action: 'Verificó pago', stage: 'Vendido', score: 100, log: 'Leyó foto y cerró venta' },
-        { q: 'Pagar ahora', reply: 'Aquí tienes tu link seguro SINPE / transferencia / PayPal.', action: 'Envió link', stage: 'Por pagar', score: 95, log: 'Link de cobro creado' },
-        { q: '¿Envío?', reply: '24h en área metropolitana y 48h al resto del país.', action: 'Política real', stage: 'Calificada', score: 85, log: 'Consultó tus reglas' },
+        { q: 'Responder desde celular', reply: 'Tu respuesta desde el teléfono se sincronizó y la IA se pausó sola.', action: 'WhatsApp Coexistente', stage: 'Control humano', score: 92, log: 'Sincronización instantánea app móvil ↔ Hub OS' },
+        { q: 'Cambiar de asesor', reply: 'Luis tomó el seguimiento con acceso por PIN sin costo adicional.', action: 'Multi-Agente por PIN', stage: 'En cierre', score: 95, log: 'Nuevo asesor asignado ($0 licencia extra)' },
+        { q: 'Ver nota del Auditor IA', reply: 'Puntaje 99/100: respondió en < 1 seg y mantuvo interés alto.', action: 'Auditor IA 99/100', stage: 'Lista para cierre', score: 99, log: 'Auditor IA destacó tiempo récord de respuesta' },
       ],
     },
     servicios: {
-      title: 'Estudio Contable', sub: 'WhatsApp · 19:30 · 24/7', lead: 'Ricardo Castro', latency: '1.3 seg',
-      action: 'Filtró cliente', stage: 'Calificado', score: 80,
+      title: 'Estudio Contable', sub: 'WhatsApp Coexistente · 19:30 · Atención 24/7', lead: 'Ricardo Castro', latency: '1.3 seg',
+      action: 'Agente IA calificó pyme', stage: 'Calificado en CRM', score: 82,
       msgs: [
         { side: 'in', text: 'Necesito contabilidad mensual para mi pyme.' },
-        { side: 'out', text: '¡Hola Ricardo! Planes desde $180 USD/mes. ¿Cuántas facturas emites?' },
+        { side: 'out', text: '¡Hola Ricardo! Planes desde $180 USD/mes. ¿Cuántas facturas emites al mes?' },
       ],
-      logs: ['Calificó negocio', 'Registró en CRM', 'Listo para propuesta PDF'],
+      logs: ['Calificación inicial hecha 100% por Agente IA', 'Prospecto organizado en tu CRM gratis vitalicio', 'Sin límites de socios o asistentes en Multi-Agente'],
       prompts: [
-        { q: 'Emito 80 facturas', reply: 'Te recomiendo Plan Pyme Plus ($240 USD/mes). Te adjunto PDF.', action: 'Envió PDF', stage: 'Propuesta', score: 92, log: 'Generó cotización con logo' },
-        { q: 'Hablar con asesor', reply: 'Listo, pausé la IA y avisé al contador.', action: 'Escaló a humano', stage: 'Seguimiento', score: 90, log: 'IA pausada automáticamente' },
-        { q: 'Reunión mañana', reply: 'Agendada llamada mañana 9:30 AM.', action: 'Agendó cita', stage: 'Confirmada', score: 95, log: 'Guardada en Agenda' },
+        { q: 'Nota de voz de 30s', reply: 'Escuché tu consulta: con 80 facturas te conviene el plan Pyme Plus.', action: 'Audio IA 24/7', stage: 'Calificado', score: 91, log: 'Audio transcrito y resumido en CRM' },
+        { q: 'Hablar con contador', reply: 'Pausé la IA y notifiqué al contador dentro de la bandeja multi-agente.', action: 'Escaló a Multi-Agente', stage: 'Seguimiento', score: 95, log: 'Traspaso limpio sin perder contexto' },
+        { q: 'Reporte del Auditor IA', reply: 'Auditoría: 96/100. Ninguna pregunta quedó sin responder.', action: 'Auditor IA 96/100', stage: 'En cierre', score: 96, log: 'Auditor IA cerró reporte de calidad' },
       ],
     },
   };

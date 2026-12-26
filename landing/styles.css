@@ -284,7 +284,7 @@ button, input { font-family: inherit; }
 .hero-headline-front { position: relative; z-index: 5; text-align: center; margin-top: clamp(-118px, -13.5vh, -76px); pointer-events: none; }
 .hero-headline-front h1 {
   font-family: var(--f-disp); font-weight: 900; text-transform: uppercase;
-  font-size: clamp(2.45rem, min(7.6vw, 9.8vh), 7.2rem); line-height: 0.89; letter-spacing: -0.04em;
+  font-size: clamp(2.15rem, min(6.7vw, 9vh), 6.4rem); line-height: 0.90; letter-spacing: -0.038em;
   display: flex; flex-direction: column;
 }
 .h1-indigo { color: var(--hero-ink-1); will-change: transform; }
@@ -633,6 +633,14 @@ button, input { font-family: inherit; }
 .config-grid { display: grid; grid-template-columns: 1fr; gap: 40px; align-items: start; }
 @media (min-width: 960px) { .config-grid { grid-template-columns: 1.35fr 0.72fr; gap: 56px; } }
 .ledger-row { width: 100%; text-align: left; background: none; border: none; color: var(--ink); display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.ledger-group-label {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; color: var(--indigo);
+  padding: 6px 0 8px; border-bottom: 1px solid var(--line);
+}
+.ledger-group-label.is-optional { color: var(--ink-3); margin-top: 22px; }
+.ledger-row.is-secondary { opacity: 0.72; padding: 13px 0; transition: opacity 0.2s; }
+.ledger-row.is-secondary:hover, .ledger-row.is-secondary.is-on { opacity: 1; }
+.ledger-row.is-secondary strong { font-size: 13.5px; }
 .ledger-row.is-base { cursor: default; }
 .ledger-row strong { display: block; font-size: 15px; font-weight: 700; }
 .ledger-row small { font-size: 12.5px; color: var(--ink-3); }
