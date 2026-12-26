@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Condensed:wght@800;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261226z" />
+  <link rel="stylesheet" href="styles.css?v=20261226za" />
 </head>
 <body>
   <a href="#mainContent" class="skip-link">Saltar al contenido</a>
@@ -318,21 +318,22 @@
             <h2 class="condensed-h2 white">DE 1 WHATSAPP A UNA VENTA<br />CERRADA Y AUDITADA.</h2>
           </div>
           <div class="flow-biz-bar" role="tablist" aria-label="Ver recorrido según tu negocio">
-            <span class="flow-biz-label mono">Ver recorrido en:</span>
+            <span class="flow-biz-label mono">Ejemplo abajo:</span>
             <button type="button" class="fv-biz-btn is-active" data-fbiz="clinica" role="tab" aria-selected="true">Clínica</button>
             <button type="button" class="fv-biz-btn" data-fbiz="inmobiliaria" role="tab" aria-selected="false">Inmobiliaria</button>
             <button type="button" class="fv-biz-btn" data-fbiz="retail" role="tab" aria-selected="false">Tienda / Autos</button>
             <button type="button" class="fv-biz-btn" data-fbiz="servicios" role="tab" aria-selected="false">Servicios</button>
+            <button type="button" class="fv-auto-btn is-playing mono" id="fvAutoBtn" aria-pressed="true">⏸ Auto</button>
           </div>
         </div>
 
-        <!-- FotoVenta-Style Spatial Flow Cinema (1 → 4 → 3 with Luminous SVG Comets) -->
+        <!-- Sequential 5-Step Light-Up Pure-Tech & AI Flow Cinema -->
         <div class="fv-cinema" id="flowCinema">
-          <!-- ROW 1: 1 Origin Lead → Glowing Curved Fibers → 4 Staggered Ascending Cards -->
-          <div class="fv-top-grid">
-            <!-- Left Origin Card: Real Photography + Viewfinder + Laser Scan -->
-            <div class="fv-origin">
-              <div class="fv-origin-card">
+          <!-- ROW 1: 5 Steps Connected Left → Right, Lighting Up One-by-One -->
+          <div class="fv-seq-flow" id="fvSeqFlow">
+            <!-- Step 01: Llega el Lead -->
+            <div class="fv-step-col is-lit" data-fcol="0">
+              <button type="button" class="fv-step-card is-lit" data-fstep="0">
                 <img class="fv-bg-img" src="assets/fv_origin_hands.jpg" alt="Cliente enviando mensaje de WhatsApp desde su celular" />
                 <div class="fv-scrim" aria-hidden="true"></div>
                 <span class="fv-corner tl" aria-hidden="true"></span>
@@ -340,163 +341,140 @@
                 <span class="fv-corner bl" aria-hidden="true"></span>
                 <span class="fv-corner br-c" aria-hidden="true"></span>
                 <div class="fv-scan-line" aria-hidden="true"></div>
-
-                <div class="fv-orig-top mono">
-                  <span class="fv-dot-live"></span>
-                  <span>1 LEAD ENTRA · META ADS</span>
+                <span class="fv-step-tag mono">● PASO 01</span>
+                <div class="fv-step-foot">
+                  <strong>Entra 1 mensaje</strong>
+                  <small>Texto o nota de voz</small>
                 </div>
-
-                <div class="fv-orig-foot">
-                  <p class="fv-orig-quote" id="fvOriginQuote">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</p>
-                  <div class="fv-orig-pill mono">
-                    <span class="fv-shutter-dot"></span>
-                    1 MENSAJE ENTRA
-                  </div>
-                </div>
-              </div>
+              </button>
               <div class="fv-caption">
-                <strong class="mono">1 LEAD ENTRA A TU WHATSAPP</strong>
-                <small>Tu mismo número · Móvil + PC</small>
+                <strong class="mono">01 · LLEGA EL LEAD</strong>
+                <small>Desde anuncio o web</small>
               </div>
             </div>
 
-            <!-- Desktop Horizontal 1 → 4 SVG Glowing Connector -->
-            <div class="fv-horiz-wrap" aria-hidden="true">
-              <span class="fv-mid-label mono">4 MOTORES EN PARALELO</span>
-              <svg class="fv-svg-horiz" viewBox="0 0 130 320" preserveAspectRatio="none" fill="none">
-                <defs>
-                  <linearGradient id="sfTrailGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#5B5AF7"/>
-                    <stop offset="55%" stop-color="#38BDF8"/>
-                    <stop offset="100%" stop-color="#F8FAFC"/>
-                  </linearGradient>
-                  <filter id="sfTrailGlow" x="-40%" y="-40%" width="180%" height="180%">
-                    <feGaussianBlur stdDeviation="3.2" result="blur"/>
-                    <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-                  </filter>
-                </defs>
-                <!-- Guide paths -->
-                <path class="fv-branch is-active" data-fbranch="0" d="M 0 160 C 58 160, 68 48, 130 48"/>
-                <path class="fv-branch" data-fbranch="1" d="M 0 160 C 58 160, 68 122, 130 122"/>
-                <path class="fv-branch" data-fbranch="2" d="M 0 160 C 58 160, 68 198, 130 198"/>
-                <path class="fv-branch" data-fbranch="3" d="M 0 160 C 58 160, 68 272, 130 272"/>
-                <!-- Comet overlays -->
-                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0s" d="M 0 160 C 58 160, 68 48, 130 48"/>
-                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0.22s" d="M 0 160 C 58 160, 68 122, 130 122"/>
-                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0.44s" d="M 0 160 C 58 160, 68 198, 130 198"/>
-                <path class="animate-trail-shoot" stroke="url(#sfTrailGrad)" filter="url(#sfTrailGlow)" stroke-width="2.6" stroke-linecap="round" style="animation-delay:0.66s" d="M 0 160 C 58 160, 68 272, 130 272"/>
-                <!-- Pulsing origin node -->
-                <circle cx="4" cy="160" r="10" stroke="rgba(56,189,248,0.45)" stroke-width="1.5" class="animate-dot-glow"/>
-                <circle cx="4" cy="160" r="5" fill="#38BDF8" filter="url(#sfTrailGlow)"/>
-                <!-- Endpoint dots -->
-                <circle class="fv-end-dot is-active" data-fdot="0" cx="126" cy="48" r="4"/>
-                <circle class="fv-end-dot" data-fdot="1" cx="126" cy="122" r="2.6"/>
-                <circle class="fv-end-dot" data-fdot="2" cx="126" cy="198" r="2.6"/>
-                <circle class="fv-end-dot" data-fdot="3" cx="126" cy="272" r="2.6"/>
+            <!-- Connector 0 → 1 -->
+            <div class="fv-bridge-wrap" data-fconn="0" aria-hidden="true">
+              <svg class="fv-bridge-svg" viewBox="0 0 40 24" fill="none">
+                <path class="fv-b-guide" d="M 2 12 H 34"/>
+                <path class="fv-b-comet" d="M 2 12 H 34" stroke="#38BDF8" stroke-width="2.6" stroke-linecap="round"/>
+                <circle class="fv-b-dot" cx="35" cy="12" r="3.2"/>
               </svg>
             </div>
 
-            <!-- Mobile-only 1 → 4 Downward Fan SVG -->
-            <svg class="fv-svg-mob-top" viewBox="0 0 260 64" fill="none" aria-hidden="true">
-              <defs>
-                <linearGradient id="sfMobTopGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#5B5AF7"/>
-                  <stop offset="100%" stop-color="#38BDF8"/>
-                </linearGradient>
-              </defs>
-              <path d="M 130 0 C 130 34, 36 28, 36 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path d="M 130 0 C 130 34, 98 28, 98 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path d="M 130 0 C 130 34, 162 28, 162 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path d="M 130 0 C 130 34, 224 28, 224 64" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0s" d="M 130 0 C 130 34, 36 28, 36 64"/>
-              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.2s" d="M 130 0 C 130 34, 98 28, 98 64"/>
-              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.4s" d="M 130 0 C 130 34, 162 28, 162 64"/>
-              <path class="animate-trail-shoot" stroke="url(#sfMobTopGrad)" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.6s" d="M 130 0 C 130 34, 224 28, 224 64"/>
-              <circle cx="130" cy="4" r="4" fill="#38BDF8" class="animate-dot-glow"/>
-            </svg>
-
-            <!-- Right 4 Staggered Ascending Real-Photography Cards -->
-            <div class="fv-four-grid">
-              <!-- Card 0: 1:1 WhatsApp Coexistente -->
-              <div class="fv-card-col">
-                <button type="button" class="fv-card fv-c-sq is-active" data-fcard="0">
-                  <img class="fv-bg-img pos-right" src="assets/scene_coexistente.jpg" alt="WhatsApp Coexistente sincronizado entre móvil y PC" />
-                  <div class="fv-scrim soft" aria-hidden="true"></div>
-                  <span class="fv-mini-tag red mono">● EN VIVO</span>
-                  <div class="fv-c-bottom">
-                    <strong>Móvil + PC</strong>
-                    <span class="fv-pill-em mono">23h 59m</span>
-                  </div>
-                </button>
-                <div class="fv-caption">
-                  <strong class="mono">COEXISTENTE · 1:1</strong>
-                  <small>Mismo número oficial</small>
+            <!-- Step 02: WhatsApp Coexistente (PURE TECH) -->
+            <div class="fv-step-col" data-fcol="1">
+              <button type="button" class="fv-step-card" data-fstep="1">
+                <img class="fv-bg-img" src="assets/fv_tech_coex.jpg" alt="Teléfono y laptop sincronizados por un puente de luz verde" />
+                <div class="fv-scrim soft" aria-hidden="true"></div>
+                <span class="fv-step-tag em mono">● PASO 02</span>
+                <div class="fv-step-foot">
+                  <strong>Móvil + PC</strong>
+                  <small>Mismo número · 23h 59m</small>
                 </div>
+              </button>
+              <div class="fv-caption">
+                <strong class="mono">02 · COEXISTENTE</strong>
+                <small>Sincronizado en vivo</small>
               </div>
+            </div>
 
-              <!-- Card 1: 4:5 Crisp Light Contrast — Agente IA 24/7 -->
-              <div class="fv-card-col">
-                <button type="button" class="fv-card fv-c-45" data-fcard="1">
-                  <div class="fv-light-photo">
-                    <img src="assets/fv_ai_studio_light.jpg" alt="Agente IA 24/7 respondiendo al instante" />
-                    <div class="fv-light-top mono">
-                      <span class="fv-lt-glass">★ 0.9 SEG</span>
-                      <span class="fv-light-chip">IA 24/7</span>
-                    </div>
+            <!-- Connector 1 → 2 -->
+            <div class="fv-bridge-wrap" data-fconn="1" aria-hidden="true">
+              <svg class="fv-bridge-svg" viewBox="0 0 40 24" fill="none">
+                <path class="fv-b-guide" d="M 2 12 H 34"/>
+                <path class="fv-b-comet" d="M 2 12 H 34" stroke="#818CF8" stroke-width="2.6" stroke-linecap="round"/>
+                <circle class="fv-b-dot" cx="35" cy="12" r="3.2"/>
+              </svg>
+            </div>
+
+            <!-- Step 03: Agente IA 24/7 (PURE AI NEURAL CORE, BRIGHT CONTRAST) -->
+            <div class="fv-step-col" data-fcol="2">
+              <button type="button" class="fv-step-card fv-step-light" data-fstep="2">
+                <div class="fv-ai-photo">
+                  <img src="assets/fv_tech_ai_brain.jpg" alt="Núcleo neuronal de Inteligencia Artificial respondiendo al instante" />
+                  <div class="fv-light-top mono">
+                    <span class="fv-lt-glass">PASO 03</span>
+                    <span class="fv-light-chip">0.9 SEG</span>
                   </div>
-                  <div class="fv-light-strip">
-                    <p class="fv-ai-short" id="fvAiReplyShort">“$240 · Jue 10 AM”</p>
-                    <span class="fv-dark-pill">Verificado →</span>
-                  </div>
-                </button>
-                <div class="fv-caption">
-                  <strong class="mono">AGENTE IA · 0.9 SEG</strong>
-                  <small>Sin inventar datos</small>
                 </div>
+                <div class="fv-light-strip">
+                  <strong class="fv-ai-title" id="fvAiReplyShort">$240 · Jue 10 AM</strong>
+                  <span class="fv-dark-pill">IA 24/7</span>
+                </div>
+              </button>
+              <div class="fv-caption">
+                <strong class="mono">03 · AGENTE IA 24/7</strong>
+                <small>Voz, texto e imagen</small>
               </div>
+            </div>
 
-              <!-- Card 2: 9:16 Multi-Agente Team -->
-              <div class="fv-card-col">
-                <button type="button" class="fv-card fv-c-916" data-fcard="2">
-                  <img class="fv-bg-img pos-top" src="assets/fv_team_valeria.jpg" alt="Equipo comercial multi-agente atendiendo en paralelo" />
-                  <div class="fv-scrim" aria-hidden="true"></div>
-                  <span class="fv-top-warn mono">IA PAUSADA</span>
-                  <div class="fv-team-overlay">
-                    <strong id="fvAdvisorName">Valeria · PIN #04</strong>
-                    <span class="fv-peer-line mono">✓ Diego · ✓ Sofía</span>
-                    <span class="fv-bottom-gold mono">Usuarios ∞ · $69/mes</span>
-                  </div>
-                </button>
-                <div class="fv-caption">
-                  <strong class="mono">MULTI-AGENTE · PIN</strong>
-                  <small>Todo tu equipo unido</small>
+            <!-- Connector 2 → 3 -->
+            <div class="fv-bridge-wrap" data-fconn="2" aria-hidden="true">
+              <svg class="fv-bridge-svg" viewBox="0 0 40 24" fill="none">
+                <path class="fv-b-guide" d="M 2 12 H 34"/>
+                <path class="fv-b-comet" d="M 2 12 H 34" stroke="#FBBF24" stroke-width="2.6" stroke-linecap="round"/>
+                <circle class="fv-b-dot" cx="35" cy="12" r="3.2"/>
+              </svg>
+            </div>
+
+            <!-- Step 04: Multi-Agente (HUMAN TEAM — ONLY STEP WITH A PERSON) -->
+            <div class="fv-step-col" data-fcol="3">
+              <button type="button" class="fv-step-card" data-fstep="3">
+                <img class="fv-bg-img pos-top" src="assets/fv_team_valeria.jpg" alt="Asesora comercial real tomando el chat en equipo multi-agente" />
+                <div class="fv-scrim" aria-hidden="true"></div>
+                <span class="fv-step-tag warn mono">● PASO 04</span>
+                <div class="fv-step-foot">
+                  <strong id="fvAdvisorName">Valeria · PIN #04</strong>
+                  <small>IA pausada · Usuarios ∞</small>
                 </div>
+              </button>
+              <div class="fv-caption">
+                <strong class="mono">04 · MULTI-AGENTE</strong>
+                <small>Equipo con PIN ($69/mes)</small>
               </div>
+            </div>
 
-              <!-- Card 3: 9:16 Flagship — Auditor IA 98/100 -->
-              <div class="fv-card-col">
-                <button type="button" class="fv-card fv-c-916 fv-c-flagship" data-fcard="3">
-                  <img class="fv-bg-img pos-exec" src="assets/scene_hero_cinema.jpg" alt="Supervisión comercial en tiempo real con Auditor IA" />
-                  <div class="fv-scrim emerald" aria-hidden="true"></div>
-                  <span class="fv-flag-top mono">● 98/100</span>
-                  <div class="fv-flag-overlay">
-                    <span class="fv-flag-k mono">AUDITOR IA</span>
-                    <strong class="tabular">98 / 100</strong>
-                    <small>Respuesta 42s · 0 fugas</small>
-                    <span class="fv-flag-cta mono">Ver cierre abajo ↓</span>
-                  </div>
-                </button>
-                <div class="fv-caption">
-                  <strong class="mono">AUDITOR IA · EN VIVO</strong>
-                  <small>Supervisa cada cierre</small>
+            <!-- Connector 3 → 4 -->
+            <div class="fv-bridge-wrap" data-fconn="3" aria-hidden="true">
+              <svg class="fv-bridge-svg" viewBox="0 0 40 24" fill="none">
+                <path class="fv-b-guide" d="M 2 12 H 34"/>
+                <path class="fv-b-comet" d="M 2 12 H 34" stroke="#10B981" stroke-width="2.6" stroke-linecap="round"/>
+                <circle class="fv-b-dot" cx="35" cy="12" r="3.2"/>
+              </svg>
+            </div>
+
+            <!-- Step 05: Auditor IA (PURE HOLOGRAPHIC AI RADAR SHIELD) -->
+            <div class="fv-step-col" data-fcol="4">
+              <button type="button" class="fv-step-card fv-step-flagship" data-fstep="4">
+                <img class="fv-bg-img" src="assets/fv_tech_auditor_ai.jpg" alt="Radar holográfico de Auditor IA supervisando calidad comercial" />
+                <div class="fv-scrim emerald" aria-hidden="true"></div>
+                <span class="fv-step-tag em mono">● PASO 05</span>
+                <div class="fv-step-foot">
+                  <strong class="tabular fv-score-big">98 / 100</strong>
+                  <small>0 leads perdidos</small>
                 </div>
+              </button>
+              <div class="fv-caption">
+                <strong class="mono">05 · AUDITOR IA</strong>
+                <small>Calidad y control 24/7</small>
               </div>
             </div>
           </div>
 
-          <!-- CONNECTOR ROW: 4 → 3 Downward Glowing Bézier Fibers + Floating Pill -->
-          <div class="fv-mid-connector">
-            <svg class="fv-svg-down" viewBox="0 0 1200 130" preserveAspectRatio="none" fill="none" aria-hidden="true">
+          <!-- Live Step-by-Step Narrator Bar -->
+          <div class="fv-narrator" id="fvNarrator" aria-live="polite">
+            <div class="fv-nar-copy">
+              <span class="mono fv-nar-badge" id="fvStepBadge">PASO 01 DE 05 · LLEGA EL LEAD</span>
+              <strong id="fvStepTitle">Un cliente te escribe o manda nota de voz por WhatsApp</strong>
+              <p id="fvStepDesc">Da igual si llegó desde un anuncio de Meta, tu web o referido: entra directo a tu mismo número oficial sin cambiar de chip.</p>
+            </div>
+            <button type="button" class="fv-nar-next" id="fvStepNext">Siguiente paso →</button>
+          </div>
+
+          <!-- CONNECTOR ROW: 5 → 3 Downward Glowing Bézier Fibers + Floating Pill -->
+          <div class="fv-mid-connector" id="fvMidConnector">
+            <svg class="fv-svg-down" viewBox="0 0 1200 116" preserveAspectRatio="none" fill="none" aria-hidden="true">
               <defs>
                 <linearGradient id="sfDownGrad" x1="0%" y1="0%" x2="0%" y2="100%">
                   <stop offset="0%" stop-color="#5B5AF7"/>
@@ -508,42 +486,43 @@
                   <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
                 </filter>
               </defs>
-              <!-- Static dim guides -->
-              <path d="M 590 0 C 590 66, 195 48, 195 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
-              <path d="M 775 0 C 775 62, 600 50, 600 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
-              <path d="M 945 0 C 945 62, 600 50, 600 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
-              <path d="M 1110 0 C 1110 66, 1005 48, 1005 126" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
-              <!-- Comet overlays -->
-              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.1s" d="M 590 0 C 590 66, 195 48, 195 126"/>
-              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.35s" d="M 775 0 C 775 62, 600 50, 600 126"/>
-              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.52s" d="M 945 0 C 945 62, 600 50, 600 126"/>
-              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.5" stroke-linecap="round" style="animation-delay:0.7s" d="M 1110 0 C 1110 66, 1005 48, 1005 126"/>
-              <!-- 3 destination pulsing dots -->
-              <circle cx="195" cy="126" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0s"/>
-              <circle cx="600" cy="126" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0.25s"/>
-              <circle cx="1005" cy="126" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0.5s"/>
+              <path d="M 110 0 C 110 62, 195 46, 195 112" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 355 0 C 355 62, 195 46, 195 112" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 600 0 L 600 112" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 845 0 C 845 62, 1005 46, 1005 112" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+              <path d="M 1090 0 C 1090 62, 1005 46, 1005 112" stroke="rgba(255,255,255,0.12)" stroke-width="1.2"/>
+
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.4" stroke-linecap="round" style="animation-delay:0s" d="M 110 0 C 110 62, 195 46, 195 112"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.4" stroke-linecap="round" style="animation-delay:0.25s" d="M 355 0 C 355 62, 195 46, 195 112"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.4" stroke-linecap="round" style="animation-delay:0.45s" d="M 600 0 L 600 112"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.4" stroke-linecap="round" style="animation-delay:0.65s" d="M 845 0 C 845 62, 1005 46, 1005 112"/>
+              <path class="animate-trail-shoot" stroke="url(#sfDownGrad)" filter="url(#sfDownGlow)" stroke-width="2.4" stroke-linecap="round" style="animation-delay:0.85s" d="M 1090 0 C 1090 62, 1005 46, 1005 112"/>
+
+              <circle cx="195" cy="112" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0s"/>
+              <circle cx="600" cy="112" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0.25s"/>
+              <circle cx="1005" cy="112" r="4" fill="#10B981" class="animate-dot-glow" style="animation-delay:0.5s"/>
             </svg>
 
-            <svg class="fv-svg-mob-mid" viewBox="0 0 320 56" fill="none" aria-hidden="true">
-              <path d="M 90 0 C 90 32, 60 26, 60 56" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path d="M 160 0 L 160 56" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path d="M 230 0 C 230 32, 260 26, 260 56" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
-              <path class="animate-trail-shoot" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0s" d="M 90 0 C 90 32, 60 26, 60 56"/>
-              <path class="animate-trail-shoot" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.25s" d="M 160 0 L 160 56"/>
-              <path class="animate-trail-shoot" stroke="#5B5AF7" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.5s" d="M 230 0 C 230 32, 260 26, 260 56"/>
+            <svg class="fv-svg-mob-mid" viewBox="0 0 320 52" fill="none" aria-hidden="true">
+              <path d="M 90 0 C 90 28, 60 24, 60 52" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 160 0 L 160 52" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path d="M 230 0 C 230 28, 260 24, 260 52" stroke="rgba(255,255,255,0.16)" stroke-width="1.3"/>
+              <path class="animate-trail-shoot" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0s" d="M 90 0 C 90 28, 60 24, 60 52"/>
+              <path class="animate-trail-shoot" stroke="#38BDF8" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.25s" d="M 160 0 L 160 52"/>
+              <path class="animate-trail-shoot" stroke="#5B5AF7" stroke-width="2.2" stroke-linecap="round" style="animation-delay:0.5s" d="M 230 0 C 230 28, 260 24, 260 52"/>
             </svg>
 
             <div class="fv-mid-pill mono">
               <span class="fv-dot-live"></span>
-              TODO SINCRONIZADO HASTA EL CIERRE DE COMPRA
+              RESULTADO EN VIVO · <span id="fvBizPillName">CLÍNICA AURA</span>
             </div>
           </div>
 
-          <!-- ROW 2: 3 Full-Size Live Result Previews (WhatsApp · White CRM Kanban · Auditor IA) -->
+          <!-- ROW 2: 3 Clean Unified Business Previews (ZERO Duplicate Photos!) -->
           <div class="fv-three-grid" id="fvResults">
-            <!-- Preview 1: Dark Native WhatsApp Coexistente with Campaign Photo -->
+            <!-- Preview 1: Pure Native WhatsApp Coexistente Chat -->
             <article class="fv-preview fv-prev-dark">
-              <div class="fv-prev-lbl mono">WHATSAPP COEXISTENTE · MÓVIL + PC</div>
+              <div class="fv-prev-lbl mono">1. WHATSAPP COEXISTENTE · MÓVIL + PC</div>
               <div class="fv-mock-shell">
                 <div class="fv-wa-head">
                   <span class="fv-wa-av" id="fvLeadAv">CS</span>
@@ -552,23 +531,20 @@
                     <small class="mono">Meta Oficial · Ventana 23h 59m</small>
                   </div>
                 </div>
-                <div class="fv-prev-photo">
-                  <img id="fvPrevPhoto1" src="assets/scene_clinica_pro.jpg" alt="Campaña real de WhatsApp" />
-                  <span class="fv-photo-chip mono">ANUNCIO META · CLICK A WHATSAPP</span>
-                </div>
                 <div class="fv-wa-body">
                   <div class="fv-wb in" id="fvLeadMsg1">“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</div>
                   <div class="fv-wb out" id="fvAiMsg">¡Hola Camila! El plan cuesta $240 USD y tenemos jueves 10:00 AM disponible.</div>
                   <div class="fv-wb-pill mono" id="fvHandoff">IA pausada · Valeria (PIN #04)</div>
                   <div class="fv-wb out human" id="fvHumanMsg">¡Soy Valeria! Aquí tienes la confirmación y tu link de apartado.</div>
+                  <div class="fv-wb in" id="fvPayMsg">Listo Valeria, ya confirmé el pago 🙌</div>
                 </div>
                 <div class="fv-mock-foot mono">✓ Móvil + PC sincronizado en vivo</div>
               </div>
             </article>
 
-            <!-- Preview 2: Crisp Alabaster Light Contrast — CRM Kanban $0 with Photo -->
+            <!-- Preview 2: Crisp Alabaster Light Contrast — CRM Kanban $0 (SINGLE Real Business Photo) -->
             <article class="fv-preview fv-prev-light">
-              <div class="fv-prev-lbl mono">CRM KANBAN · $0 VITALICIO</div>
+              <div class="fv-prev-lbl mono">2. CRM KANBAN · $0 VITALICIO</div>
               <div class="fv-mock-shell fv-shell-white">
                 <div class="fv-crm-head">
                   <span class="fv-crm-av">SF</span>
@@ -601,11 +577,11 @@
               </div>
             </article>
 
-            <!-- Preview 3: Executive Dark Full-Bleed — Auditor IA + Compra Confirmada -->
+            <!-- Preview 3: Holographic AI Auditor + Compra Confirmada -->
             <article class="fv-preview fv-prev-dark">
-              <div class="fv-prev-lbl mono">AUDITOR IA + CONTROL · EN VIVO</div>
+              <div class="fv-prev-lbl mono">3. AUDITOR IA + CONTROL · EN VIVO</div>
               <div class="fv-mock-shell fv-shell-aud">
-                <img class="fv-bg-img pos-center" id="fvPrevPhoto3" src="assets/ps_ai_crm_3d.jpg" alt="Panel Auditor IA en vivo" />
+                <img class="fv-bg-img pos-center" id="fvPrevPhoto3" src="assets/fv_tech_auditor_ai.jpg" alt="Radar de Auditor IA supervisando calidad comercial" />
                 <div class="fv-scrim aud-deep" aria-hidden="true"></div>
                 <div class="fv-aud-hero">
                   <div class="fv-big-ring">
@@ -1023,6 +999,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261226z"></script>
+  <script src="app.js?v=20261226za"></script>
 </body>
 </html>

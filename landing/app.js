@@ -446,17 +446,50 @@
     });
   });
 
-  /* ─── 8. FotoVenta-Style Spatial Kinetic Flow Cinema (1 → 4 → 3) ─── */
+  /* ─── 8. Sequential 5-Step Light-Up Pure-Tech & AI Flow Cinema ─── */
+  const FLOW_STEPS = [
+    {
+      badge: 'PASO 01 DE 05 · LLEGA EL LEAD',
+      title: 'Un cliente te escribe o manda nota de voz por WhatsApp',
+      desc: 'Da igual si llegó desde un anuncio de Meta, tu web o referido: entra directo a tu mismo número oficial sin cambiar de chip.',
+      next: 'Siguiente paso →',
+    },
+    {
+      badge: 'PASO 02 DE 05 · WHATSAPP COEXISTENTE',
+      title: 'Tu Móvil y tu PC se sincronizan al instante',
+      desc: 'Conservas tu app móvil normal en el celular mientras todo tu equipo abre el mismo número oficial en paralelo desde la computadora.',
+      next: 'Siguiente paso →',
+    },
+    {
+      badge: 'PASO 03 DE 05 · AGENTE IA 24/7',
+      title: 'La IA escucha audios en 0.9s y responde con datos reales',
+      desc: 'El motor de Inteligencia Artificial transcribe voz, entiende fotos y contesta usando únicamente tus precios y documentos verificados.',
+      next: 'Siguiente paso →',
+    },
+    {
+      badge: 'PASO 04 DE 05 · MULTI-AGENTE',
+      title: 'Tu asesor humano entra con su PIN y la IA se pausa sola',
+      desc: 'Solo aquí entra una persona de tu equipo: Valeria toma el chat para cerrar, con usuarios ilimitados por $69/mes fijos.',
+      next: 'Siguiente paso →',
+    },
+    {
+      badge: 'PASO 05 DE 05 · AUDITOR IA',
+      title: 'El radar de IA evalúa calidad y protege cada venta',
+      desc: 'Supervisa tiempos de respuesta, califica la atención con 98/100 y archiva el cierre automáticamente en tu CRM Base $0.',
+      next: '↻ Ver desde el paso 1',
+    },
+  ];
+
   const FLOW_SCENARIOS = {
     clinica: {
       av: 'CS',
       name: 'Camila Solís',
       biz: 'Clínica Aura',
-      quote: '“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”',
-      aiShort: '“$240 · Jue 10 AM”',
-      photo: 'assets/scene_clinica_pro.jpg',
-      advisorAv: 'VP',
+      bizUpper: 'CLÍNICA AURA',
+      aiShort: '$240 · Jue 10 AM',
       advisor: 'Valeria · PIN #04',
+      photo: 'assets/scene_clinica_pro.jpg',
+      leadMsg1: '“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”',
       aiMsg: '¡Hola Camila! El plan cuesta $240 USD y tenemos jueves 10:00 AM disponible.',
       handoff: 'IA pausada · Valeria (PIN #04)',
       humanMsg: '¡Soy Valeria! Aquí tienes la confirmación y tu link de apartado.',
@@ -470,11 +503,11 @@
       av: 'MD',
       name: 'Marco Delgado',
       biz: 'Grupo Altura',
-      quote: '“Vi la torre sur, ¿cuál es la prima mínima y financiamiento?”',
-      aiShort: '“$4,500 · Visita sáb”',
-      photo: 'assets/scene_inmobiliaria_pro.jpg',
-      advisorAv: 'DR',
+      bizUpper: 'GRUPO ALTURA',
+      aiShort: '$4,500 · Visita sáb',
       advisor: 'Diego · PIN #02',
+      photo: 'assets/scene_inmobiliaria_pro.jpg',
+      leadMsg1: '“Vi la torre sur, ¿cuál es la prima mínima y financiamiento?”',
       aiMsg: '¡Hola Marco! Reserva desde $4,500 USD con financiamiento directo. ¿Agendamos visita?',
       handoff: 'IA pausada · Diego (PIN #02)',
       humanMsg: '¡Hola Marco! Soy Diego, te comparto planos reales y el link de reserva.',
@@ -488,11 +521,11 @@
       av: 'AR',
       name: 'Andrés Rojas',
       biz: 'Usaditos CR',
-      quote: '“¿Todavía tienen la SUV 2022 y reciben mi carro como parte de pago?”',
-      aiShort: '“$1,850 · Avalúo hoy”',
-      photo: 'assets/scene_coexistente.jpg',
-      advisorAv: 'SM',
+      bizUpper: 'USADITOS CR',
+      aiShort: '$1,850 · Avalúo hoy',
       advisor: 'Sofía · PIN #03',
+      photo: 'assets/scene_coexistente.jpg',
+      leadMsg1: '“¿Todavía tienen la SUV 2022 y reciben mi carro como parte de pago?”',
       aiMsg: '¡Hola Andrés! Sigue disponible. Recibimos tu auto como prima y reservas con $1,850 USD.',
       handoff: 'IA pausada · Sofía (PIN #03)',
       humanMsg: '¡Hola Andrés! Soy Sofía, ya revisamos tus fotos y te envié el contrato de apartado.',
@@ -506,11 +539,11 @@
       av: 'LP',
       name: 'Laura Pérez',
       biz: 'Estudio Nexo',
-      quote: '“Necesito paquete web + campañas este mes, ¿me pasan precio real?”',
-      aiShort: '“$390 · Inicio hoy”',
-      photo: 'assets/scene_hero_cinema.jpg',
-      advisorAv: 'VP',
+      bizUpper: 'ESTUDIO NEXO',
+      aiShort: '$390 · Inicio hoy',
       advisor: 'Valeria · PIN #04',
+      photo: 'assets/scene_hero_cinema.jpg',
+      leadMsg1: '“Necesito paquete web + campañas este mes, ¿me pasan precio real?”',
       aiMsg: '¡Hola Laura! El paquete mensual cuesta $390 USD e incluye arranque esta misma semana.',
       handoff: 'IA pausada · Valeria (PIN #04)',
       humanMsg: '¡Soy Valeria! Ya te dejé el resumen aprobado y el link seguro para activar.',
@@ -524,9 +557,16 @@
 
   const fvCinema = document.getElementById('flowCinema');
   const fvBizBtns = document.querySelectorAll('.fv-biz-btn[data-fbiz]');
-  const fvCards = document.querySelectorAll('.fv-card[data-fcard]');
-  const fvBranches = document.querySelectorAll('.fv-branch[data-fbranch]');
-  const fvDots = document.querySelectorAll('.fv-end-dot[data-fdot]');
+  const fvStepCols = document.querySelectorAll('.fv-step-col[data-fcol]');
+  const fvStepCards = document.querySelectorAll('.fv-step-card[data-fstep]');
+  const fvConns = document.querySelectorAll('.fv-bridge-wrap[data-fconn]');
+  const fvMidConn = document.getElementById('fvMidConnector');
+  const fvResults = document.getElementById('fvResults');
+  const fvStepBadge = document.getElementById('fvStepBadge');
+  const fvStepTitle = document.getElementById('fvStepTitle');
+  const fvStepDesc = document.getElementById('fvStepDesc');
+  const fvStepNext = document.getElementById('fvStepNext');
+  const fvAutoBtn = document.getElementById('fvAutoBtn');
 
   function setFlowBiz(key) {
     const s = FLOW_SCENARIOS[key];
@@ -537,15 +577,12 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     const map = {
-      fvOriginAv: s.av,
-      fvOriginName: s.name,
-      fvOriginQuote: s.quote,
       fvAiReplyShort: s.aiShort,
-      fvAdvisorAv: s.advisorAv,
       fvAdvisorName: s.advisor,
+      fvBizPillName: s.bizUpper,
       fvLeadAv: s.av,
       fvLeadName: s.name,
-      fvLeadMsg1: s.quote,
+      fvLeadMsg1: s.leadMsg1,
       fvAiMsg: s.aiMsg,
       fvHandoff: s.handoff,
       fvHumanMsg: s.humanMsg,
@@ -561,47 +598,100 @@
       const el = document.getElementById(id);
       if (el) el.textContent = map[id];
     });
-    if (s.photo) {
-      ['fvPrevPhoto1', 'fvPrevPhoto2'].forEach(function (pid) {
-        const img = document.getElementById(pid);
-        if (img) img.src = s.photo;
-      });
-    }
+    const img2 = document.getElementById('fvPrevPhoto2');
+    if (img2 && s.photo) img2.src = s.photo;
   }
 
-  let fvActiveIdx = 0;
+  let fvStepIdx = 0;
   let fvTimer = null;
-  function setActiveBranch(idx) {
-    fvActiveIdx = (idx + 4) % 4;
-    fvCards.forEach(function (c) { c.classList.toggle('is-active', Number(c.dataset.fcard) === fvActiveIdx); });
-    fvBranches.forEach(function (p) { p.classList.toggle('is-active', Number(p.dataset.fbranch) === fvActiveIdx); });
-    fvDots.forEach(function (d) {
-      const on = Number(d.dataset.fdot) === fvActiveIdx;
-      d.classList.toggle('is-active', on);
-      d.setAttribute('r', on ? '4' : '2.6');
+  let fvAutoOn = !reducedMotion;
+  let fvUserPaused = false;
+  let fvInView = false;
+
+  function setFlowStep(idx) {
+    fvStepIdx = (idx + FLOW_STEPS.length) % FLOW_STEPS.length;
+    const st = FLOW_STEPS[fvStepIdx];
+
+    fvStepCards.forEach(function (c) {
+      const ci = Number(c.dataset.fstep);
+      c.classList.toggle('is-lit', ci === fvStepIdx);
+      c.classList.toggle('is-done', ci < fvStepIdx);
     });
+    fvStepCols.forEach(function (col) {
+      const ci = Number(col.dataset.fcol);
+      col.classList.toggle('is-lit', ci === fvStepIdx);
+      col.classList.toggle('is-done', ci < fvStepIdx);
+    });
+    fvConns.forEach(function (cn) {
+      const ci = Number(cn.dataset.fconn);
+      cn.classList.toggle('is-lit', ci === fvStepIdx - 1);
+      cn.classList.toggle('is-done', ci < fvStepIdx - 1);
+    });
+
+    if (fvMidConn) fvMidConn.classList.toggle('is-lit', fvStepIdx === 4);
+    if (fvResults) fvResults.classList.toggle('is-lit', fvStepIdx === 4);
+    if (fvStepBadge) fvStepBadge.textContent = st.badge;
+    if (fvStepTitle) fvStepTitle.textContent = st.title;
+    if (fvStepDesc) fvStepDesc.textContent = st.desc;
+    if (fvStepNext) fvStepNext.textContent = st.next;
+  }
+
+  function syncFvAutoBtn() {
+    if (!fvAutoBtn) return;
+    fvAutoBtn.classList.toggle('is-playing', fvAutoOn);
+    fvAutoBtn.setAttribute('aria-pressed', fvAutoOn ? 'true' : 'false');
+    fvAutoBtn.textContent = fvAutoOn ? '⏸ Auto' : '▶ Auto';
+  }
+  function stopFvTimer() { if (fvTimer) { clearInterval(fvTimer); fvTimer = null; } }
+  function startFvTimer() {
+    stopFvTimer();
+    if (!fvAutoOn || !fvInView || reducedMotion) return;
+    fvTimer = setInterval(function () { setFlowStep(fvStepIdx + 1); }, 3200);
+  }
+  function pauseFvByUser() {
+    fvAutoOn = false;
+    fvUserPaused = true;
+    stopFvTimer();
+    syncFvAutoBtn();
   }
 
   fvBizBtns.forEach(function (b) {
     b.addEventListener('click', function () { setFlowBiz(b.dataset.fbiz); });
   });
-  fvCards.forEach(function (c) {
-    const idx = Number(c.dataset.fcard);
-    c.addEventListener('mouseenter', function () { setActiveBranch(idx); });
+  fvStepCards.forEach(function (c) {
     c.addEventListener('click', function () {
-      setActiveBranch(idx);
-      if (idx === 3) {
-        const res = document.getElementById('fvResults');
-        if (res) res.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
+      pauseFvByUser();
+      setFlowStep(Number(c.dataset.fstep));
     });
   });
-
-  if (fvCinema && !reducedMotion) {
-    fvTimer = setInterval(function () { setActiveBranch(fvActiveIdx + 1); }, 2600);
+  if (fvStepNext) {
+    fvStepNext.addEventListener('click', function () {
+      pauseFvByUser();
+      setFlowStep(fvStepIdx + 1);
+    });
   }
+  if (fvAutoBtn) {
+    fvAutoBtn.addEventListener('click', function () {
+      fvAutoOn = !fvAutoOn;
+      fvUserPaused = !fvAutoOn;
+      syncFvAutoBtn();
+      if (fvAutoOn) { fvInView = true; startFvTimer(); } else { stopFvTimer(); }
+    });
+  }
+  if (fvCinema && 'IntersectionObserver' in window) {
+    const fObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        fvInView = en.isIntersecting;
+        if (fvInView && !fvUserPaused && fvAutoOn) startFvTimer();
+        else if (!fvInView) stopFvTimer();
+      });
+    }, { threshold: 0.2 });
+    fObs.observe(fvCinema);
+  }
+
   setFlowBiz('clinica');
-  setActiveBranch(0);
+  syncFvAutoBtn();
+  setFlowStep(0);
 
   /* ─── 9. Industry Simulator (5 Core Pillars Focus) ─── */
   const INDUSTRIES = {
