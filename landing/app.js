@@ -1,12 +1,13 @@
 /* ═══════════════════════════════════════════════════════════════════════
-   SmartFlow Hub OS — Interactive Sales Letter Engine
-   Zero dependencies · Canonical pricing synced with checkoutPricing.ts
+   SmartFlow Hub OS — 60fps 3-Plane Cinema Motion & Interactive Engine
+   Canonical pricing synced 100% with src/modules/auth/checkoutPricing.ts
    ═══════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
 
   const CHECKOUT_BASE = 'https://hub.smartflow-suite.com/checkout';
   const PRICE_CAP_USD = 197;
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const PACK_CONFIG = {
     esencial: {
@@ -37,28 +38,194 @@
     },
   };
 
-  function formatUsd(value) {
-    return '$' + Math.round(value).toLocaleString('en-US');
+  function formatUsd(v) {
+    return '$' + Math.round(v).toLocaleString('en-US');
   }
 
-  /* ─── 1. Scroll Progress & Sticky Navbar ─── */
+  /* ─── 1. 60fps Scroll Parallax, Zoom & Kinetic Typography Engine ─── */
   const scrollProgress = document.getElementById('scrollProgress');
   const navbar = document.getElementById('navbar');
+  const cookieBanner = document.getElementById('cookieBanner');
+  const parallaxTargets = document.querySelectorAll('[data-parallax-bg]');
+  const kineticTargets = document.querySelectorAll('[data-kinetic]');
+  let scrollTicking = false;
 
-  function updateScrollUi() {
-    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
-    const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-    if (scrollProgress && docHeight > 0) {
-      scrollProgress.style.width = Math.min(100, (scrollTop / docHeight) * 100) + '%';
+  function applyScrollMotion() {
+    scrollTicking = false;
+    const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    const vh = window.innerHeight || 800;
+    const docH = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+
+    if (scrollProgress && docH > 0) {
+      scrollProgress.style.width = Math.min(100, (scrollY / docH) * 100) + '%';
     }
     if (navbar) {
-      navbar.classList.toggle('is-scrolled', scrollTop > 28);
+      navbar.classList.toggle('is-scrolled', scrollY > 30);
     }
-  }
-  window.addEventListener('scroll', updateScrollUi, { passive: true });
-  updateScrollUi();
+    if (cookieBanner && !localStorage.getItem('cookiesAccepted')) {
+      cookieBanner.classList.toggle('is-visible', scrollY > 380);
+    }
+    const waFloat = document.querySelector('.wa-float');
+    if (waFloat) {
+      waFloat.classList.toggle('is-shown', scrollY > 180);
+    }
 
-  /* ─── 2. Mobile Drawer ─── */
+    if (reducedMotion) return;
+
+    parallaxTargets.forEach(function (el) {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < -vh * 0.4 || rect.top > vh * 1.4) return;
+      const progress = (vh - rect.top) / (vh + rect.height);
+      const clamped = Math.max(0, Math.min(1, progress));
+      const panY = (clamped - 0.5) * 64;
+      const zoom = 1.04 + clamped * 0.10;
+      const media = el.querySelector('.plane-bg-media');
+      if (media) {
+        media.style.setProperty('--scroll-y', panY.toFixed(1) + 'px');
+        media.style.setProperty('--scroll-zoom', zoom.toFixed(3));
+      }
+    });
+
+    kineticTargets.forEach(function (word) {
+      const parent = word.parentElement;
+      if (!parent) return;
+      const rect = parent.getBoundingClientRect();
+      if (rect.bottom < -vh * 0.3 || rect.top > vh * 1.3) return;
+      const dir = parseFloat(word.getAttribute('data-kinetic') || '1');
+      const progress = (vh - rect.top) / (vh + rect.height);
+      const tx = (progress - 0.5) * 260 * dir;
+      word.style.setProperty('--kinetic-x', tx.toFixed(1) + 'px');
+    });
+  }
+
+  window.addEventListener('scroll', function () {
+    if (!scrollTicking) {
+      scrollTicking = true;
+      window.requestAnimationFrame(applyScrollMotion);
+    }
+  }, { passive: true });
+  applyScrollMotion();
+
+  /* ─── 2. Canvas 2D Luminous Silk Ribbon & Micro-Particle Field (Hero) ─── */
+  const canvas = document.getElementById('ambientCanvas');
+  if (canvas && !reducedMotion) {
+    const ctx = canvas.getContext('2d');
+    const heroSection = document.getElementById('inicio');
+    let cw = 0;
+    let ch = 0;
+    let heroVisible = true;
+    let t = 0;
+
+    function resizeCanvas() {
+      cw = canvas.width = canvas.offsetWidth || window.innerWidth;
+      ch = canvas.height = canvas.offsetHeight || window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    const particles = Array.from({ length: 44 }, function (_, i) {
+      return {
+        x: Math.random() * 1400,
+        y: Math.random() * 900,
+        r: 0.9 + Math.random() * 1.9,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: -0.14 - Math.random() * 0.24,
+        hue: i % 3 === 0 ? '16, 185, 129' : i % 3 === 1 ? '96, 165, 250' : '255, 255, 255',
+        alpha: 0.16 + Math.random() * 0.36,
+      };
+    });
+
+    if ('IntersectionObserver' in window && heroSection) {
+      new IntersectionObserver(function (entries) {
+        heroVisible = entries[0].isIntersecting;
+      }).observe(heroSection);
+    }
+
+    function drawAmbient() {
+      if (heroVisible && ctx && cw > 0 && ch > 0) {
+        t += 0.008;
+        ctx.clearRect(0, 0, cw, ch);
+
+        // Two ultra-subtle undulating silk light ribbons in midground
+        ctx.save();
+        for (let r = 0; r < 2; r++) {
+          ctx.beginPath();
+          const baseY = ch * (r === 0 ? 0.42 : 0.66);
+          for (let x = 0; x <= cw; x += 36) {
+            const y = baseY + Math.sin(x * 0.0032 + t + r * 2.1) * 46 + Math.cos(x * 0.0018 - t * 0.7) * 24;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          const grad = ctx.createLinearGradient(0, 0, cw, 0);
+          if (r === 0) {
+            grad.addColorStop(0, 'rgba(24,119,242,0)');
+            grad.addColorStop(0.5, 'rgba(96,165,250,0.16)');
+            grad.addColorStop(1, 'rgba(16,185,129,0)');
+          } else {
+            grad.addColorStop(0, 'rgba(16,185,129,0)');
+            grad.addColorStop(0.5, 'rgba(16,185,129,0.12)');
+            grad.addColorStop(1, 'rgba(24,119,242,0)');
+          }
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Floating luminous micro-particles
+        particles.forEach(function (p) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.y < -10) { p.y = ch + 10; p.x = Math.random() * cw; }
+          if (p.x < -10) p.x = cw + 10;
+          if (p.x > cw + 10) p.x = -10;
+          ctx.beginPath();
+          ctx.arc(p.x % cw, p.y, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(' + p.hue + ',' + p.alpha + ')';
+          ctx.fill();
+        });
+      }
+      window.requestAnimationFrame(drawAmbient);
+    }
+    window.requestAnimationFrame(drawAmbient);
+  }
+
+  /* ─── 3. 3D Perspective Micro-Tilt on Desktop HUDs ─── */
+  if (!reducedMotion && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+    document.querySelectorAll('[data-tilt]').forEach(function (el) {
+      el.addEventListener('mousemove', function (e) {
+        const rect = el.getBoundingClientRect();
+        const px = (e.clientX - rect.left) / rect.width - 0.5;
+        const py = (e.clientY - rect.top) / rect.height - 0.5;
+        el.style.transform =
+          'perspective(1100px) rotateY(' + (px * 5.2).toFixed(2) + 'deg) rotateX(' + (-py * 4.4).toFixed(2) + 'deg)';
+      });
+      el.addEventListener('mouseleave', function () {
+        el.style.transform = 'perspective(1100px) rotateY(0deg) rotateX(0deg)';
+      });
+    });
+  }
+
+  /* ─── 4. Cinematic Scroll Reveals ─── */
+  const revealEls = document.querySelectorAll('[data-cinema-reveal]');
+  if ('IntersectionObserver' in window && !reducedMotion) {
+    const revObs = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            revObs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+    );
+    revealEls.forEach(function (el) { revObs.observe(el); });
+  } else {
+    revealEls.forEach(function (el) { el.classList.add('is-visible'); });
+  }
+
+  /* ─── 5. Mobile Drawer ─── */
   const navBurger = document.getElementById('navBurger');
   const drawerClose = document.getElementById('drawerClose');
   const mobileDrawer = document.getElementById('mobileDrawer');
@@ -69,63 +236,19 @@
     if (navBurger) navBurger.setAttribute('aria-expanded', 'true');
     document.body.style.overflow = 'hidden';
   }
-
   window.closeMobileMenu = function () {
     if (!mobileDrawer) return;
     mobileDrawer.classList.remove('is-open');
     if (navBurger) navBurger.setAttribute('aria-expanded', 'false');
     document.body.style.overflow = '';
   };
-
   if (navBurger) navBurger.addEventListener('click', openMobileMenu);
   if (drawerClose) drawerClose.addEventListener('click', window.closeMobileMenu);
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
-      window.closeMobileMenu();
-      closeExitPopup();
-    }
+    if (e.key === 'Escape') { window.closeMobileMenu(); closeExitPopup(); }
   });
 
-  /* ─── 3. Scroll Reveals ─── */
-  const revealItems = document.querySelectorAll('[data-reveal]');
-  if ('IntersectionObserver' in window) {
-    const revealObserver = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            revealObserver.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -30px 0px' }
-    );
-    revealItems.forEach(function (el) { revealObserver.observe(el); });
-  } else {
-    revealItems.forEach(function (el) { el.classList.add('is-visible'); });
-  }
-
-  /* ─── 4. Editorial Letter Active Chapter Rail ─── */
-  const chapters = document.querySelectorAll('.letter-chapter[id]');
-  const railLinks = document.querySelectorAll('.rail-list a[data-chapter]');
-  if (chapters.length && railLinks.length && 'IntersectionObserver' in window) {
-    const chapterObserver = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting) {
-            const id = entry.target.id;
-            railLinks.forEach(function (link) {
-              link.classList.toggle('is-active', link.getAttribute('data-chapter') === id);
-            });
-          }
-        });
-      },
-      { rootMargin: '-25% 0px -55% 0px' }
-    );
-    chapters.forEach(function (ch) { chapterObserver.observe(ch); });
-  }
-
-  /* ─── 5. Hero Live OS Session Sequencer ─── */
+  /* ─── 6. Hero Live OS Stream Sequencer ─── */
   const heroCards = document.querySelectorAll('.hero-step-card');
   const heroPills = document.querySelectorAll('.stage-pill');
   const heroScoreEl = document.getElementById('heroScoreChip');
@@ -137,24 +260,21 @@
 
   function renderHeroStep(index) {
     heroStep = index;
-    heroCards.forEach(function (card, i) {
-      card.classList.toggle('is-active', i === index);
-      card.classList.toggle('is-done', i < index);
+    heroCards.forEach(function (c, i) {
+      c.classList.toggle('is-active', i === index);
+      c.classList.toggle('is-done', i < index);
     });
-    heroPills.forEach(function (pill, i) {
-      pill.classList.toggle('is-active', i === index);
+    heroPills.forEach(function (p, i) {
+      p.classList.toggle('is-active', i === index);
     });
-    if (heroScoreEl) {
-      heroScoreEl.textContent = heroScores[index] || 'SCORE 92/100';
-    }
+    if (heroScoreEl) heroScoreEl.textContent = heroScores[index] || 'SCORE 92/100';
   }
 
   function startHeroTimer() {
     if (heroTimer) clearInterval(heroTimer);
     heroTimer = setInterval(function () {
-      if (!heroPlaying) return;
-      renderHeroStep((heroStep + 1) % heroCards.length);
-    }, 2700);
+      if (heroPlaying) renderHeroStep((heroStep + 1) % heroCards.length);
+    }, 2600);
   }
 
   if (heroCards.length) {
@@ -162,13 +282,11 @@
     startHeroTimer();
     heroPills.forEach(function (pill) {
       pill.addEventListener('click', function () {
-        const idx = parseInt(pill.getAttribute('data-hero-step') || '0', 10);
-        renderHeroStep(idx);
+        renderHeroStep(parseInt(pill.getAttribute('data-hero-step') || '0', 10));
         startHeroTimer();
       });
     });
     heroCards.forEach(function (card, idx) {
-      card.style.cursor = 'pointer';
       card.addEventListener('click', function () {
         renderHeroStep(idx);
         startHeroTimer();
@@ -182,7 +300,7 @@
     }
   }
 
-  /* ─── 6. Calculadora de Fuga de Dinero (#fuga) ─── */
+  /* ─── 7. Money Leak Calculator (#fuga) ─── */
   const leakChats = document.getElementById('leakChats');
   const leakTicket = document.getElementById('leakTicket');
   const leakPct = document.getElementById('leakPct');
@@ -193,6 +311,7 @@
   const leakAnnualEl = document.getElementById('leakAnnual');
   const leakRoiEl = document.getElementById('leakRoi');
   const leakSubEl = document.getElementById('leakSub');
+  const leakScrim = document.getElementById('leakScrim');
 
   function updateLeakCalculator() {
     if (!leakChats || !leakTicket || !leakPct) return;
@@ -201,8 +320,8 @@
     const pct = parseInt(leakPct.value, 10) || 0;
 
     const monthlyChatsLost = Math.round(chats * 30 * (pct / 100));
-    const conservativeSalesLost = Math.max(1, Math.round(monthlyChatsLost * 0.22));
-    const monthlyLostUsd = conservativeSalesLost * ticket;
+    const salesLost = Math.max(1, Math.round(monthlyChatsLost * 0.22));
+    const monthlyLostUsd = salesLost * ticket;
     const annualLostUsd = monthlyLostUsd * 12;
     const roiMultiple = Math.max(1, Math.round(monthlyLostUsd / 100));
 
@@ -214,71 +333,61 @@
     if (leakRoiEl) leakRoiEl.textContent = roiMultiple + 'x retorno';
     if (leakSubEl) {
       leakSubEl.textContent =
-        'Equivale a ~' + conservativeSalesLost + ' ventas perdidas cada mes de ' + monthlyChatsLost + ' chats enfriados (tasa conservadora del 22%).';
+        '~' + salesLost + ' ventas perdidas al mes sobre ' + monthlyChatsLost + ' chats enfriados (tasa conservadora del 22%).';
+    }
+    if (leakScrim) {
+      const intensity = Math.min(0.36, 0.14 + (monthlyLostUsd / 60000) * 0.22);
+      leakScrim.style.setProperty('--leak-aura', intensity.toFixed(3));
     }
   }
 
   if (leakChats && leakTicket && leakPct) {
-    [leakChats, leakTicket, leakPct].forEach(function (input) {
-      input.addEventListener('input', updateLeakCalculator);
+    [leakChats, leakTicket, leakPct].forEach(function (inp) {
+      inp.addEventListener('input', updateLeakCalculator);
     });
     updateLeakCalculator();
   }
 
-  /* ─── 7. Simulador Interactivo del Agente IA (#demo) ─── */
+  /* ─── 8. Full-Bleed Scene-Switching AI Simulator (#demo) ─── */
   const SIM_DATA = {
     clinica: {
       name: 'Clínica Aura Dental',
       lead: 'Valeria Soto',
       channel: 'WhatsApp Coexistente · 21:42',
+      bg: 'assets/scene_clinica_pro.jpg',
       scenarios: [
         {
           btn: 'Nota de voz pidiendo precios',
-          mediaTag: 'NOTA DE VOZ · 00:09 · TRANSCRITA EN 0.9s',
-          userText: 'Hola, buenas noches. Quisiera saber el precio de la limpieza dental y si atienden los sábados por la mañana.',
-          aiText: 'Hola Valeria, buenas noches. La limpieza ultrasónica cuesta $65 e incluye valoración completa. Sí atendemos sábados de 8:00 a 13:00. ¿Te gustaría apartar espacio este sábado a las 9:30 o 11:00?',
+          mediaTag: 'AUDIO TRANSCRITO · 0.9s',
+          userText: 'Hola buenas noches, quisiera saber el precio de la limpieza dental y si atienden sábados por la mañana.',
+          aiText: 'Hola Valeria. La limpieza ultrasónica cuesta $65 e incluye valoración digital. Atendemos sábados de 8:00 a 13:00. ¿Te aparto espacio este sábado a las 9:30 o 11:00?',
           latency: '1.1 s',
           tool: 'consultar_catalogo',
           score: 78,
           stage: 'Calificado',
-          logs: [
-            'Audio descargado desde Meta webhook',
-            'Transcripción neural completada (0.9s)',
-            'Precio real validado en Catálogo ($65)',
-            'Lead calificado automáticamente en CRM',
-          ],
+          logs: ['Audio recibido vía Meta webhook', 'Transcripción neural en 0.9s', 'Precio real validado ($65 USD)', 'Lead calificado en CRM'],
         },
         {
-          btn: 'Foto de orden / comprobante',
-          mediaTag: 'IMAGEN ANALIZADA · VISION IA',
-          userText: 'Aquí le adjunto la foto del comprobante del adelanto para confirmar mi cita del sábado.',
-          aiText: 'Perfecto Valeria, comprobante verificado por $25 USD a nombre de Clínica Aura. Tu cita quedó confirmada para el sábado 9:30 AM. Te enviamos recordatorio automático 2 horas antes.',
+          btn: 'Foto de comprobante de pago',
+          mediaTag: 'VISIÓN IA · COMPROBANTE VERIFICADO',
+          userText: 'Aquí adjunto la foto del adelanto para confirmar mi cita del sábado.',
+          aiText: 'Perfecto Valeria, adelanto de $25 USD confirmado. Tu cita queda reservada para el sábado 9:30 AM con recordatorio automático 2 horas antes.',
           latency: '1.6 s',
           tool: 'verificar_pago + agenda',
           score: 96,
           stage: 'Agendado',
-          logs: [
-            'Visión IA leyó monto ($25 USD) y referencia',
-            'Coincidencia exacta con enlace de cobro',
-            'Bloque sábado 09:30 reservado en Agenda',
-            'Recordatorio automático programado',
-          ],
+          logs: ['Visión IA leyó monto y referencia', 'Coincidencia con enlace de cobro', 'Espacio sábado 09:30 bloqueado', 'Recordatorio programado'],
         },
         {
-          btn: 'Objeción: está muy caro',
-          mediaTag: 'DETECCIÓN DE OBJECIÓN · GUARDRAILS',
-          userText: 'Mmm, pensé que costaba menos. Voy a pensarlo y luego les escribo.',
-          aiText: 'Te entiendo totalmente. La ventaja de incluir la valoración y el diagnóstico digital en la misma sesión es que evitas pagar doble consulta después. Si deseas, también puedes reservar con solo $25 y cancelar el resto el día de tu cita.',
-          latency: '1.3 s',
+          btn: 'Objeción de precio',
+          mediaTag: 'GUARDRAILS · PLAYBOOK CONSULTIVO',
+          userText: 'Pensé que costaba menos, lo pienso y luego aviso.',
+          aiText: 'Te entiendo. Al incluir la valoración y el diagnóstico digital evitas pagar doble consulta. También puedes apartar con solo $25 y cancelar el resto el día de tu cita.',
+          latency: '1.2 s',
           tool: 'playbook_objeciones',
-          score: 71,
+          score: 72,
           stage: 'Seguimiento',
-          logs: [
-            'Intención detectada: duda de precio',
-            'Respuesta alineada a tono consultivo',
-            'Opción de reserva parcial ofrecida',
-            'Seguimiento automático en 24h activado',
-          ],
+          logs: ['Objeción de precio detectada', 'Tono empático aplicado', 'Reserva parcial ofrecida', 'Seguimiento en 24h activado'],
         },
       ],
     },
@@ -286,54 +395,40 @@
       name: 'Guanacaste Estates',
       lead: 'Diego Morales',
       channel: 'WhatsApp Coexistente · 22:18',
+      bg: 'assets/scene_inmobiliaria_pro.jpg',
       scenarios: [
         {
           btn: 'Pregunta por financiamiento',
           mediaTag: 'AUDIO TRANSCRITO · 00:11',
-          userText: 'Me interesa el lote de 500 m2 que vi en Instagram. ¿Tienen financiamiento directo sin banco?',
-          aiText: 'Hola Diego, sí tenemos financiamiento directo a 7 años con prima del 20% ($13,000) y cuota estimada de $890/mes. ¿Buscas el lote para construir pronto o como inversión?',
+          userText: 'Me interesa el lote de 500 m2 de Instagram. ¿Tienen financiamiento directo?',
+          aiText: 'Hola Diego, sí tenemos financiamiento directo a 7 años con prima del 20% ($13,000) y cuota estimada de $890/mes. ¿Buscas construir pronto o invertir?',
           latency: '1.2 s',
           tool: 'rag_proyectos + scoring',
           score: 84,
           stage: 'Calificado',
-          logs: [
-            'Atribución de anuncio Instagram guardada',
-            'Condiciones de lote 500 m2 leídas en RAG',
-            'Pregunta filtro de intención aplicada',
-            'Asignado a asesor inmobiliario senior',
-          ],
+          logs: ['Atribución de Instagram guardada', 'Condiciones de lote leídas en RAG', 'Pregunta filtro aplicada', 'Asesor senior notificado'],
         },
         {
           btn: 'Solicita cotización PDF',
           mediaTag: 'ACCIÓN COMERCIAL · PDF EN VIVO',
           userText: 'Para inversión. Mándeme el desglose formal por favor.',
-          aiText: 'Con gusto Diego. Aquí tienes tu propuesta formal en PDF con plano de ubicación, tabla de financiamiento a 7 años y proyección de plusvalía. ¿Agendamos videollamada de 15 minutos mañana?',
+          aiText: 'Aquí tienes tu propuesta formal en PDF con plano, tabla a 7 años y proyección de plusvalía. ¿Agendamos videollamada de 15 minutos mañana?',
           latency: '1.8 s',
           tool: 'generar_cotizacion_pdf',
           score: 91,
           stage: 'Propuesta enviada',
-          logs: [
-            'PDF generado con logo de la empresa',
-            'Desglose de prima y cuotas adjuntado',
-            'Etapa movida a Propuesta enviada',
-            'Alerta de alta intención enviada al cierre',
-          ],
+          logs: ['PDF generado con tu marca', 'Tabla de cuotas adjuntada', 'Etapa actualizada en Kanban', 'Alerta de cierre enviada'],
         },
         {
           btn: 'Agenda visita al proyecto',
           mediaTag: 'AGENDA INTELIGENTE · SINCRONIZADA',
           userText: 'Puedo el domingo a las 10 AM para conocer el terreno.',
-          aiText: 'Listo Diego, visita privada confirmada el domingo a las 10:00 AM con Carlos Navarro. Te comparto la ubicación exacta y confirmación en tu WhatsApp.',
+          aiText: 'Visita privada confirmada el domingo a las 10:00 AM con Carlos Navarro. Te comparto la ubicación exacta por este mismo chat.',
           latency: '1.0 s',
           tool: 'agendar_cita',
           score: 95,
           stage: 'Visita agendada',
-          logs: [
-            'Disponibilidad de Carlos Navarro validada',
-            'Evento creado con ubicación y notas IA',
-            'Recordatorio automático sábado 6:00 PM',
-            'Evento Lead enviado a Meta CAPI',
-          ],
+          logs: ['Disponibilidad validada', 'Evento creado con notas IA', 'Recordatorio sábado 6:00 PM', 'Evento enviado a Meta CAPI'],
         },
       ],
     },
@@ -341,54 +436,40 @@
       name: 'Usaditos Store',
       lead: 'Sofía Herrera',
       channel: 'WhatsApp Coexistente · 19:54',
+      bg: 'assets/scene_coexistente.jpg',
       scenarios: [
         {
           btn: 'Foto del producto que busca',
-          mediaTag: 'VISIÓN IA · BÚSQUEDA EN CATÁLOGO',
+          mediaTag: 'VISIÓN IA · CATÁLOGO EN VIVO',
           userText: '¿Tienen algo parecido a esta chaqueta en talla M?',
-          aiText: 'Hola Sofía, sí tenemos 2 opciones muy similares en talla M disponibles hoy mismo en tienda ($34 y $42 USD). Te envío los detalles y puedo apartarte la que prefieras.',
+          aiText: 'Hola Sofía, sí tenemos 2 opciones similares en talla M disponibles hoy ($34 y $42 USD). Puedo apartarte la que prefieras.',
           latency: '1.5 s',
           tool: 'buscar_catalogo_visual',
           score: 80,
           stage: 'Interesado',
-          logs: [
-            'Imagen analizada: categoría y color',
-            'Stock real consultado en Catálogo',
-            '2 coincidencias exactas enviadas',
-            'Registro creado en CRM sin intervención',
-          ],
+          logs: ['Imagen analizada: categoría y color', 'Stock real consultado', '2 coincidencias enviadas', 'Lead guardado en CRM'],
         },
         {
           btn: 'Quiere pagar ahora mismo',
           mediaTag: 'LINK DE PAGO · COBRO DIRECTO',
-          userText: 'Me quedo con la de $42. ¿Cómo pago para envío a Heredia?',
-          aiText: 'Excelente elección Sofía. Con envío a Heredia el total es $47 USD. Aquí tienes tu enlace de pago seguro con tarjeta o PayPal: al confirmarse preparamos tu paquete hoy.',
+          userText: 'Me quedo con la de $42. ¿Cómo pago con envío a Heredia?',
+          aiText: 'Con envío a Heredia el total es $47 USD. Aquí tienes tu enlace seguro con tarjeta o PayPal para despachar hoy mismo.',
           latency: '1.1 s',
           tool: 'crear_link_pago',
           score: 97,
           stage: 'Por cobrar',
-          logs: [
-            'Costo de envío calculado (+$5 USD)',
-            'Enlace de cobro único generado ($47)',
-            'Conversación priorizada en bandeja',
-            'Notificación enviada a equipo logística',
-          ],
+          logs: ['Envío calculado (+$5 USD)', 'Link único generado ($47)', 'Prioridad alta en bandeja', 'Logística notificada'],
         },
         {
-          btn: 'Pregunta si puede pasar a tienda',
-          mediaTag: 'ATENCIÓN COEXISTENTE · MISMO NÚMERO',
-          userText: '¿Hasta qué hora abren hoy? Si no, paso mañana.',
-          aiText: 'Hoy cerramos a las 7:00 PM y mañana abrimos de 9:00 AM a 6:00 PM. Si deseas, el asesor puede apartarla a tu nombre durante 24 horas.',
+          btn: 'Horario de tienda física',
+          mediaTag: 'COEXISTENCIA · MISMO NÚMERO',
+          userText: '¿Hasta qué hora abren hoy? Si no paso mañana.',
+          aiText: 'Hoy cerramos a las 7:00 PM y mañana abrimos de 9:00 AM a 6:00 PM. Podemos apartarla 24 horas a tu nombre.',
           latency: '0.9 s',
           tool: 'consultar_horario',
           score: 74,
           stage: 'Seguimiento',
-          logs: [
-            'Horario real leído desde configuración',
-            'Respuesta enviada en < 1 segundo',
-            'Visible al mismo tiempo en la app del local',
-            'Cero pérdida de historial en teléfono',
-          ],
+          logs: ['Horario leído en vivo', 'Respuesta en < 1 segundo', 'Visible en el teléfono del local', 'Cero pérdida de historial'],
         },
       ],
     },
@@ -396,54 +477,40 @@
       name: 'Norte Legal & Contable',
       lead: 'Andrés Vega',
       channel: 'WhatsApp Coexistente · 23:06',
+      bg: 'assets/scene_finale_bg.jpg',
       scenarios: [
         {
           btn: 'Consulta nocturna urgente',
           mediaTag: 'FUERA DE HORARIO · 24/7 ACTIVO',
-          userText: 'Necesito constituir una sociedad anónima esta semana. ¿Cuál es el proceso y costo?',
-          aiText: 'Hola Andrés, constituimos tu sociedad en 5 días hábiles por $380 USD todo incluido. Para preparar la propuesta ahora mismo, ¿cuántos socios serán y qué actividad comercial tendrá?',
+          userText: 'Necesito constituir una sociedad esta semana. ¿Proceso y costo?',
+          aiText: 'Hola Andrés, constituimos tu sociedad en 5 días hábiles por $380 USD todo incluido. ¿Cuántos socios serán y qué actividad comercial tendrá?',
           latency: '1.1 s',
           tool: 'calificar_lead',
           score: 88,
           stage: 'Calificado',
-          logs: [
-            'Atendido a las 23:06 sin esperar al lunes',
-            'Alcance y precio oficial entregados',
-            'Datos clave solicitados antes de derivar',
-            'Puntaje elevado de 40 a 88/100',
-          ],
+          logs: ['Atendido a las 23:06 sin esperas', 'Tarifa oficial entregada', 'Datos clave solicitados', 'Puntaje subió de 40 a 88/100'],
         },
         {
-          btn: 'Envía resumen de requerimiento',
+          btn: 'Envía requerimiento',
           mediaTag: 'EXTRACCIÓN AUTOMÁTICA DE DATOS',
           userText: 'Somos 2 socios, consultoría tecnológica. Me urge avanzar.',
-          aiText: 'Perfecto Andrés, ya dejé registrados los datos para tu borrador legal. Te aparté una sesión de arranque mañana a las 10:00 AM con la abogada titular. ¿Te funciona ese horario?',
+          aiText: 'Datos registrados para tu borrador legal. Te aparté sesión mañana a las 10:00 AM con la abogada titular.',
           latency: '1.3 s',
           tool: 'actualizar_crm + agenda',
           score: 94,
           stage: 'Alta prioridad',
-          logs: [
-            'Ficha CRM enriquecida con notas estructuradas',
-            'Prioridad alta asignada en Kanban',
-            'Resumen ejecutivo enviado a la abogada',
-            'Agenda bloqueada sin cruces',
-          ],
+          logs: ['Ficha CRM enriquecida', 'Prioridad alta en Kanban', 'Resumen enviado a abogada', 'Agenda bloqueada sin cruces'],
         },
         {
           btn: 'Auditoría de calidad IA',
-          mediaTag: 'AUDITOR IA · CONTROL INTERNO',
+          mediaTag: 'AUDITOR IA · TRAZABILIDAD',
           userText: 'Excelente atención, confirmo mañana a las 10:00 AM.',
-          aiText: 'Confirmado Andrés. Te enviamos la lista de documentos necesarios para llegar con todo listo y aprovechar la reunión al máximo.',
+          aiText: 'Confirmado Andrés. Te enviamos la lista de documentos necesarios para aprovechar la reunión al máximo.',
           latency: '1.0 s',
           tool: 'auditoria_y_checklist',
           score: 98,
           stage: 'Agendado',
-          logs: [
-            'Conversación auditada: calidad 98/100',
-            'Checklist de documentos enviado',
-            'Tiempo medio de respuesta: 1.1s',
-            'Registro completo en Historial y KPIs',
-          ],
+          logs: ['Calidad auditada: 98/100', 'Checklist enviado', 'Latencia media: 1.1s', 'KPI registrado en tiempo real'],
         },
       ],
     },
@@ -453,6 +520,7 @@
   let activeScenario = 0;
 
   const simTabs = document.querySelectorAll('.sim-tab');
+  const simBackdropImg = document.getElementById('simBackdropImg');
   const simPaneTitle = document.getElementById('simPaneTitle');
   const simPaneSub = document.getElementById('simPaneSub');
   const simMessages = document.getElementById('simMessages');
@@ -465,10 +533,18 @@
   const telLogs = document.getElementById('telLogs');
   const telLeadName = document.getElementById('telLeadName');
 
-  function renderSimulator() {
+  function renderSimulator(swapScene) {
     const industry = SIM_DATA[activeIndustry];
     if (!industry || !simMessages || !simTriggers) return;
     const scenario = industry.scenarios[activeScenario] || industry.scenarios[0];
+
+    if (swapScene && simBackdropImg && simBackdropImg.getAttribute('src') !== industry.bg) {
+      simBackdropImg.style.opacity = '0';
+      setTimeout(function () {
+        simBackdropImg.setAttribute('src', industry.bg);
+        simBackdropImg.style.opacity = '0.44';
+      }, 240);
+    }
 
     if (simPaneTitle) simPaneTitle.textContent = industry.name;
     if (simPaneSub) simPaneSub.textContent = industry.channel;
@@ -487,18 +563,14 @@
 
     simTriggers.innerHTML = industry.scenarios
       .map(function (sc, idx) {
-        return (
-          '<button type="button" class="sim-trigger-btn' +
-          (idx === activeScenario ? ' is-active' : '') +
-          '" data-sim-sc="' + idx + '">' + sc.btn + '</button>'
-        );
+        return '<button type="button" class="sim-trigger-btn' + (idx === activeScenario ? ' is-active' : '') + '" data-sim-sc="' + idx + '">' + sc.btn + '</button>';
       })
       .join('');
 
     simTriggers.querySelectorAll('[data-sim-sc]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         activeScenario = parseInt(btn.getAttribute('data-sim-sc') || '0', 10);
-        renderSimulator();
+        renderSimulator(false);
       });
     });
 
@@ -508,11 +580,9 @@
     if (telScoreText) telScoreText.textContent = scenario.score + '/100';
     if (telScoreBar) telScoreBar.style.width = scenario.score + '%';
     if (telLogs) {
-      telLogs.innerHTML = scenario.logs
-        .map(function (line) {
-          return '<li><span class="ok">OK</span><span>' + line + '</span></li>';
-        })
-        .join('');
+      telLogs.innerHTML = scenario.logs.map(function (l) {
+        return '<li><span class="ok">OK</span><span>' + l + '</span></li>';
+      }).join('');
     }
   }
 
@@ -520,16 +590,13 @@
     tab.addEventListener('click', function () {
       activeIndustry = tab.getAttribute('data-industry') || 'clinica';
       activeScenario = 0;
-      simTabs.forEach(function (t) {
-        t.classList.toggle('is-active', t === tab);
-      });
-      renderSimulator();
+      simTabs.forEach(function (t) { t.classList.toggle('is-active', t === tab); });
+      renderSimulator(true);
     });
   });
+  renderSimulator(false);
 
-  renderSimulator();
-
-  /* ─── 8. Configurador Modular Canónico (#precios) ─── */
+  /* ─── 9. Canonical Pricing Configurator (#precios) ─── */
   const moduleRows = document.querySelectorAll('#calcModules .mod-row');
   const packCards = document.querySelectorAll('.pack-card[data-pack]');
   const calcTotalEl = document.getElementById('calcTotal');
@@ -553,10 +620,7 @@
       const label = row.getAttribute('data-label') || key;
       const on = selectedKeys.has(key);
       row.classList.toggle('is-selected', on);
-      if (on) {
-        rawTotal += price;
-        labels.push(label);
-      }
+      if (on) { rawTotal += price; labels.push(label); }
     });
 
     packCards.forEach(function (card) {
@@ -566,18 +630,10 @@
     if (activePackKey && PACK_CONFIG[activePackKey]) {
       const pack = PACK_CONFIG[activePackKey];
       const savings = pack.originalPrice - pack.price;
-      if (calcStrikeEl) {
-        calcStrikeEl.style.display = 'block';
-        calcStrikeEl.textContent = formatUsd(pack.originalPrice) + '/mes';
-      }
+      if (calcStrikeEl) { calcStrikeEl.style.display = 'block'; calcStrikeEl.textContent = formatUsd(pack.originalPrice) + '/mes'; }
       if (calcTotalEl) calcTotalEl.innerHTML = formatUsd(pack.price) + ' <small>/mes</small>';
-      if (calcBadgeEl) {
-        calcBadgeEl.style.display = 'block';
-        calcBadgeEl.textContent = pack.label + ' (-15% SMARTFLOW15) · Ahorras ' + formatUsd(savings) + '/mes';
-      }
-      if (calcSummaryEl) {
-        calcSummaryEl.textContent = 'Incluye CRM Base ilimitado + ' + labels.join(' · ') + '.';
-      }
+      if (calcBadgeEl) { calcBadgeEl.style.display = 'block'; calcBadgeEl.textContent = pack.label + ' (-15% SMARTFLOW15) · Ahorras ' + formatUsd(savings) + '/mes'; }
+      if (calcSummaryEl) calcSummaryEl.textContent = 'CRM Base ilimitado + ' + labels.join(' · ') + '.';
       if (calcCtaBtn) {
         calcCtaBtn.textContent = 'Activar ' + pack.label + ' (' + formatUsd(pack.price) + '/mes)';
         calcCtaBtn.href = CHECKOUT_BASE + '?pack=' + activePackKey + '&code=SMARTFLOW15';
@@ -591,30 +647,17 @@
     const finalTotal = isCapped ? PRICE_CAP_USD : rawTotal;
     const savings = rawTotal - finalTotal;
 
-    if (calcStrikeEl) {
-      calcStrikeEl.style.display = isCapped ? 'block' : 'none';
-      calcStrikeEl.textContent = formatUsd(rawTotal) + '/mes';
-    }
+    if (calcStrikeEl) { calcStrikeEl.style.display = isCapped ? 'block' : 'none'; calcStrikeEl.textContent = formatUsd(rawTotal) + '/mes'; }
     if (calcTotalEl) calcTotalEl.innerHTML = formatUsd(finalTotal) + ' <small>/mes</small>';
-    if (calcBadgeEl) {
-      calcBadgeEl.style.display = isCapped ? 'block' : 'none';
-      calcBadgeEl.textContent = 'Tope máximo $197/mes garantizado · Ahorras ' + formatUsd(savings) + '/mes';
-    }
+    if (calcBadgeEl) { calcBadgeEl.style.display = isCapped ? 'block' : 'none'; calcBadgeEl.textContent = 'Tope máximo $197/mes garantizado · Ahorras ' + formatUsd(savings) + '/mes'; }
 
     if (labels.length === 0) {
-      if (calcSummaryEl) {
-        calcSummaryEl.textContent = 'CRM Base con usuarios ilimitados, Kanban y tareas incluido para siempre.';
-      }
-      if (calcCtaBtn) {
-        calcCtaBtn.textContent = 'Crear mi CRM gratis';
-        calcCtaBtn.href = CHECKOUT_BASE;
-      }
+      if (calcSummaryEl) calcSummaryEl.textContent = 'CRM Base con usuarios ilimitados, Kanban y tareas incluido para siempre.';
+      if (calcCtaBtn) { calcCtaBtn.textContent = 'Crear mi CRM gratis'; calcCtaBtn.href = CHECKOUT_BASE; }
       if (calcNoteEl) calcNoteEl.textContent = 'Sin tarjeta de crédito. Listo en 60 segundos.';
       if (calcResetBtn) calcResetBtn.style.display = 'none';
     } else {
-      if (calcSummaryEl) {
-        calcSummaryEl.textContent = 'CRM Base gratis + ' + labels.join(' · ') + '.';
-      }
+      if (calcSummaryEl) calcSummaryEl.textContent = 'CRM Base gratis + ' + labels.join(' · ') + '.';
       if (calcCtaBtn) {
         calcCtaBtn.textContent = 'Activar mi plan (' + formatUsd(finalTotal) + '/mes)';
         calcCtaBtn.href = CHECKOUT_BASE + '?tools=' + Array.from(selectedKeys).join(',');
@@ -653,10 +696,9 @@
       renderPricing();
     });
   }
-
   renderPricing();
 
-  /* ─── 9. Exit-Intent Modal (Desktop, 1 vez por sesión) ─── */
+  /* ─── 10. Exit-Intent Modal & Cookie Banner ─── */
   const exitBackdrop = document.getElementById('exitBackdrop');
   const exitCloseBtn = document.getElementById('exitCloseBtn');
   let exitShown = sessionStorage.getItem('sfExitShown') === '1';
@@ -664,15 +706,13 @@
   window.closeExitPopup = function () {
     if (exitBackdrop) exitBackdrop.classList.remove('is-open');
   };
-
   if (exitCloseBtn) exitCloseBtn.addEventListener('click', window.closeExitPopup);
   if (exitBackdrop) {
     exitBackdrop.addEventListener('click', function (e) {
       if (e.target === exitBackdrop) window.closeExitPopup();
     });
   }
-
-  if (window.matchMedia('(pointer: fine)').matches) {
+  if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
     document.addEventListener('mouseout', function (e) {
       if (exitShown || e.clientY > 10 || e.relatedTarget) return;
       exitShown = true;
@@ -681,21 +721,8 @@
     });
   }
 
-  /* ─── 10. Cookie Consent Banner (appears cleanly after initial scroll) ─── */
-  const cookieBanner = document.getElementById('cookieBanner');
   window.acceptCookies = function () {
     localStorage.setItem('cookiesAccepted', 'true');
     if (cookieBanner) cookieBanner.classList.remove('is-visible');
   };
-  function maybeShowCookieBanner() {
-    if (!cookieBanner || localStorage.getItem('cookiesAccepted')) return;
-    if ((window.scrollY || 0) > 360) {
-      cookieBanner.classList.add('is-visible');
-    } else {
-      cookieBanner.classList.remove('is-visible');
-    }
-  }
-  if (cookieBanner && !localStorage.getItem('cookiesAccepted')) {
-    window.addEventListener('scroll', maybeShowCookieBanner, { passive: true });
-  }
 })();
