@@ -19,6 +19,8 @@ interface AuthState {
   refreshAuth: () => Promise<void>;
 }
 
+let _authListenerUnsub: (() => void) | null = null;
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   memberships: [],
@@ -26,12 +28,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isAuthenticated: false,
   isLoading: true,
   impersonatedName: null,
-  
+
   initializeAuthListener: () => {
-    auth.onAuthStateChanged(async (firebaseUser) => {
+    if (_authListenerUnsub) {
+      _authListenerUnsub();
+      _authListenerUnsub = null;
+    }
+    _authListenerUnsub = auth.onAuthStateChanged(async (firebaseUser) => {
       if (firebaseUser) {
         try {
-          await AuthService.linkPendingMembership();
+          await AuthService.linkPendingMembership(firebaseUser);
           
           const profile = await AuthService.getUserProfile(firebaseUser.uid);
           const userMemberships = await AuthService.getUserMemberships(firebaseUser.uid);

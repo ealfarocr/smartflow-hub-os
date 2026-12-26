@@ -81,7 +81,7 @@ export const SettingsView = () => {
         templates: templatesData,
         pipeline: pipelineData,
         whatsappTemplates: whatsappTemplatesData,
-        features: featuresData,
+        ...(user?.isSuperAdmin ? { features: featuresData } : {}),
         aiAgentConfig: { ...aiAgentConfigData, knowledgeFiles: knowledgeFilesWithManual },
       };
       await store.updateSettings(activeMembership.tenantId, settings, activeMembership.userId || undefined);
@@ -98,6 +98,14 @@ export const SettingsView = () => {
     }
   };
 
+  const canManageAiAgent = Boolean(user?.isSuperAdmin || store.features?.hasAiAgent);
+
+  useEffect(() => {
+    if (activeTab === 'agente' && !canManageAiAgent) {
+      setActiveTab('company');
+    }
+  }, [activeTab, canManageAiAgent]);
+
   const tabs = [
     { id: 'company' as TabId, label: 'Datos de la Empresa', icon: Building2 },
     { id: 'branding' as TabId, label: 'Branding', icon: Palette },
@@ -105,7 +113,7 @@ export const SettingsView = () => {
     { id: 'templates' as TabId, label: 'Plantillas', icon: MessageSquare },
     { id: 'pipeline' as TabId, label: 'Pipeline CRM', icon: GitMerge },
     { id: 'features' as TabId, label: 'Módulos', icon: Blocks },
-    { id: 'agente' as TabId, label: 'Agente IA', icon: Bot },
+    ...(canManageAiAgent ? [{ id: 'agente' as TabId, label: 'Agente IA', icon: Bot }] : []),
   ];
 
   const CURRENCIES = [

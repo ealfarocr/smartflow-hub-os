@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 export interface AnimatedNumberProps {
   value: number;
+  /** Cantidad de decimales permitidos durante la animación (por defecto 0). */
+  decimals?: number;
   /** Formateador opcional (ej. toLocaleString, formatCompact). */
   format?: (n: number) => string;
   prefix?: string;
@@ -9,6 +11,13 @@ export interface AnimatedNumberProps {
   /** Duración en ms (por defecto 650ms). */
   durationMs?: number;
   className?: string;
+}
+
+export function roundAnimatedValue(value: number, decimals = 0): number {
+  const safe = Number.isFinite(value) ? value : 0;
+  if (decimals <= 0) return Math.round(safe);
+  const factor = Math.pow(10, decimals);
+  return Math.round(safe * factor) / factor;
 }
 
 function prefersReducedMotion(): boolean {
@@ -22,7 +31,8 @@ function prefersReducedMotion(): boolean {
  */
 export function AnimatedNumber({
   value,
-  format = (n) => String(Math.round(n)),
+  decimals = 0,
+  format = (n) => String(n),
   prefix = '',
   suffix = '',
   durationMs = 650,
@@ -71,7 +81,7 @@ export function AnimatedNumber({
   return (
     <span className={`tabular-nums ${className}`}>
       {prefix}
-      {format(display)}
+      {format(roundAnimatedValue(display, decimals))}
       {suffix}
     </span>
   );

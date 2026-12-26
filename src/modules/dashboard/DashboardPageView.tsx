@@ -20,6 +20,7 @@ import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { playHoverTickSound, playMenuSelectSound, playModuleLaunchSound } from '@/utils/uiSounds';
 import { SmartFlowScoreService, ScoreBreakdown } from '@/services/SmartFlowScoreService';
 import { IntegrationService } from '@/services/firebase/IntegrationService';
+import { isAdminRole } from '@/utils/permissions';
 import { buildPlatformSetupPlan } from '@/modules/onboarding/platformSetupWizard';
 import { PlatformSetupWizard } from '@/modules/onboarding/PlatformSetupWizardView';
 
@@ -48,6 +49,7 @@ export const DashboardPageView = () => {
     sinpePhone,
     bankAccounts,
     onboarding,
+    multiAgentConfig,
     subscribe: subSettings,
   } = useSettingsStore();
   const { teamMembers, subscribe: subUsers } = useUserStore();
@@ -73,18 +75,26 @@ export const DashboardPageView = () => {
     rootRef.current?.closest('main')?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const isAdmin = isAdminRole(activeMembership?.role);
+  const currentAdvisorId = activeMembership?.userId || null;
+  const isAutoDistributionEnabled = multiAgentConfig?.isAutoDistributionEnabled;
+
   useEffect(() => {
     if (!tenantId) return;
     const unsubs = [
       subLeads(tenantId),
       subQuotes(tenantId),
       subAgenda(tenantId),
-      subscribeInbox(tenantId),
+      subscribeInbox(tenantId, {
+        isAdmin,
+        advisorId: isAdmin ? null : currentAdvisorId,
+        isAutoDistributionEnabled,
+      }),
       subSettings(tenantId),
       subUsers(tenantId),
     ];
     return () => unsubs.forEach(u => u());
-  }, [tenantId]);
+  }, [tenantId, isAdmin, currentAdvisorId, isAutoDistributionEnabled]);
 
   useEffect(() => {
     if (!tenantId) {

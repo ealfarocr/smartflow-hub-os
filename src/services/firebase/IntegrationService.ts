@@ -1,40 +1,31 @@
-import { 
-  collection, 
-  query, 
-  where, 
-  getDocs, 
-  doc, 
-  setDoc, 
-  serverTimestamp,
-  limit
-} from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 
 export interface WhatsAppIntegration {
   id?: string;
   tenantId: string;
   provider: 'whatsapp';
   phoneNumberId: string;
-  // whatsappBusinessAccountId es el campo legacy (formulario manual);
-  // wabaId es el canónico nuevo (Embedded Signup). completeWhatsappEmbeddedSignup
-  // escribe ambos, pero se leen los dos por si un doc viejo solo tiene uno.
   whatsappBusinessAccountId: string;
   wabaId?: string;
-  appSecret: string;
-  verifyToken: string;
-  accessToken: string;
+  appSecret?: string;
+  verifyToken?: string;
+  accessToken?: string;
+  hasAccessToken?: boolean;
+  hasAppSecret?: boolean;
   isActive: boolean;
   isAiAutomated?: boolean;
-  // Solo presentes cuando la integración vino de Embedded Signup.
   displayPhoneNumber?: string | null;
   verifiedName?: string | null;
   connectionType?: 'api' | 'coexistent';
+  coexistenceSync?: Record<string, any> | null;
   createdAt?: any;
   updatedAt?: any;
 }
 
 /** WABA ID de un doc de integrations, sin importar cuál de los dos campos tenga. */
-export const getWabaId = (integration: Pick<WhatsAppIntegration, 'wabaId' | 'whatsappBusinessAccountId'> | null | undefined): string => {
+export const getWabaId = (
+  integration: Pick<WhatsAppIntegration, 'wabaId' | 'whatsappBusinessAccountId'> | null | undefined
+): string => {
   if (!integration) return '';
   return integration.wabaId || integration.whatsappBusinessAccountId || '';
 };
@@ -43,105 +34,88 @@ export interface MetaIntegration {
   id?: string;
   tenantId: string;
   provider: 'facebook' | 'instagram';
-  platformId: string; // Page ID o Instagram Account ID
-  accessToken: string; // Page Access Token o Instagram Token
+  platformId: string;
+  accessToken?: string;
+  hasAccessToken?: boolean;
   isActive: boolean;
   isAiAutomated?: boolean;
   createdAt?: any;
   updatedAt?: any;
 }
 
+export interface TenantIntegrationsStatus {
+  whatsapp: WhatsAppIntegration | null;
+  facebook: MetaIntegration | null;
+  instagram: MetaIntegration | null;
+}
+
+const functions = getFunctions();
+
 export const IntegrationService = {
   /**
-   * Obtiene la configuración de WhatsApp para el tenant dado
+   * Lee el estado sanitizado de WhatsApp, Facebook e Instagram del negocio
+   * vía Cloud Function (sin exponer tokens ni abrir lectura directa de `integrations`).
    */
+  getTenantIntegrationsStatus: async (tenantId: string): Promise<TenantIntegrationsStatus> => {
+    const fn = httpsCallable<{ tenantId: string }, TenantIntegrationsStatus>(
+      functions,
+      'getTenantIntegrationsStatus'
+    );
+    const res = await fn({ tenantId });
+    return res.data;
+  },
+
   getWhatsAppConfig: async (tenantId: string): Promise<WhatsAppIntegration | null> => {
-    const q = query(
-      collection(db, 'integrations'),
-      where('tenantId', '==', tenantId),
-      where('provider', '==', 'whatsapp'),
-      limit(1)
-    );
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) return null;
-    return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as WhatsAppIntegration;
+    const status = await IntegrationService.getTenantIntegrationsStatus(tenantId);
+    return status.whatsapp;
   },
 
-  /**
-   * Guarda o actualiza la configuración de WhatsApp para el tenant
-   */
-  saveWhatsAppConfig: async (tenantId: string, data: Omit<WhatsAppIntegration, 'tenantId' | 'provider' | 'id'>) => {
-    // Buscar si ya existe para actualizar el mismo documento
-    const q = query(
-      collection(db, 'integrations'),
-      where('tenantId', '==', tenantId),
-      where('provider', '==', 'whatsapp'),
-      limit(1)
+  saveWhatsAppConfig: async (
+    tenantId: string,
+    data: Omit<WhatsAppIntegration, 'tenantId' | 'provider' | 'id'>
+  ) => {
+    const fn = httpsCallable<Record<string, any>, { success: boolean }>(
+      functions,
+      'saveManualWhatsAppConfig'
     );
-    const snapshot = await getDocs(q);
-    
-    let docRef;
-    if (!snapshot.empty) {
-      docRef = doc(db, 'integrations', snapshot.docs[0].id);
-    } else {
-      docRef = doc(collection(db, 'integrations'));
-    }
-
-    const docData = {
-      ...data,
+    const res = await fn({
       tenantId,
-      provider: 'whatsapp',
-      updatedAt: serverTimestamp(),
-      ...(snapshot.empty && { createdAt: serverTimestamp() })
-    };
-
-    await setDoc(docRef, docData, { merge: true });
-    return docRef.id;
+      phoneNumberId: data.phoneNumberId,
+      wabaId: data.wabaId || data.whatsappBusinessAccountId,
+      appSecret: data.appSecret || '',
+      verifyToken: data.verifyToken || '',
+      accessToken: data.accessToken || '',
+      isActive: data.isActive,
+      isAiAutomated: data.isAiAutomated,
+    });
+    return res.data;
   },
 
-  /**
-   * Obtiene la configuración de Facebook o Instagram para el tenant dado
-   */
-  getMetaConfig: async (tenantId: string, provider: 'facebook' | 'instagram'): Promise<MetaIntegration | null> => {
-    const q = query(
-      collection(db, 'integrations'),
-      where('tenantId', '==', tenantId),
-      where('provider', '==', provider),
-      limit(1)
-    );
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) return null;
-    return { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as MetaIntegration;
+  getMetaConfig: async (
+    tenantId: string,
+    provider: 'facebook' | 'instagram'
+  ): Promise<MetaIntegration | null> => {
+    const status = await IntegrationService.getTenantIntegrationsStatus(tenantId);
+    return provider === 'facebook' ? status.facebook : status.instagram;
   },
 
-  /**
-   * Guarda o actualiza la configuración de Facebook o Instagram para el tenant
-   */
-  saveMetaConfig: async (tenantId: string, provider: 'facebook' | 'instagram', data: Omit<MetaIntegration, 'tenantId' | 'provider' | 'id'>) => {
-    const q = query(
-      collection(db, 'integrations'),
-      where('tenantId', '==', tenantId),
-      where('provider', '==', provider),
-      limit(1)
+  saveMetaConfig: async (
+    tenantId: string,
+    provider: 'facebook' | 'instagram',
+    data: Omit<MetaIntegration, 'tenantId' | 'provider' | 'id'>
+  ) => {
+    const fn = httpsCallable<Record<string, any>, { success: boolean; id: string }>(
+      functions,
+      'saveTenantMetaIntegration'
     );
-    const snapshot = await getDocs(q);
-    
-    let docRef;
-    if (!snapshot.empty) {
-      docRef = doc(db, 'integrations', snapshot.docs[0].id);
-    } else {
-      docRef = doc(collection(db, 'integrations'));
-    }
-
-    const docData = {
-      ...data,
+    const res = await fn({
       tenantId,
       provider,
-      updatedAt: serverTimestamp(),
-      ...(snapshot.empty && { createdAt: serverTimestamp() })
-    };
-
-    await setDoc(docRef, docData, { merge: true });
-    return docRef.id;
-  }
+      platformId: data.platformId,
+      accessToken: data.accessToken || '',
+      isActive: data.isActive,
+      isAiAutomated: data.isAiAutomated,
+    });
+    return res.data.id;
+  },
 };

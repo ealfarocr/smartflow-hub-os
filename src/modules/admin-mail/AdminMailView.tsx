@@ -7,6 +7,7 @@ import {
   updateDoc,
   addDoc,
   serverTimestamp,
+  limit,
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
@@ -148,7 +149,7 @@ export const AdminMailView = () => {
   }, []);
 
   useEffect(() => {
-    const q = query(collection(db, 'admin_emails'));
+    const q = query(collection(db, 'admin_emails'), limit(200));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const emailList = snapshot.docs.map(d => ({ id: d.id, ...d.data() })) as Email[];
       setEmails(emailList.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0)));

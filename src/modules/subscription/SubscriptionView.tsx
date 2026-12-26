@@ -2,16 +2,14 @@ import { useNavigate } from 'react-router-dom';
 import { Check, ShoppingBag, Zap, ExternalLink } from 'lucide-react';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useAuthStore } from '@/stores/authStore';
+import { CHECKOUT_TOOLS, PRICE_CAP_USD } from '@/modules/auth/checkoutPricing';
 
-const TOOLS = [
-  { key: 'hasMultiAgent',     emoji: '💬', label: 'WhatsApp Coexistente', price: 69 },
-  { key: 'hasAiAgent',        emoji: '🤖', label: 'Agente IA',            price: 49 },
-  { key: 'hasQualityAuditor', emoji: '🛡️', label: 'Auditor IA',           price: 25 },
-  { key: 'hasPaymentLinks',   emoji: '💳', label: 'Links de Pago',        price: 12 },
-  { key: 'hasQuotes',         emoji: '📄', label: 'Cotizaciones',         price: 15 },
-  { key: 'hasCatalog',        emoji: '📁', label: 'Catálogo',             price: 27 },
-  { key: 'hasAgenda',         emoji: '🗓️', label: 'Agenda Inteligente',   price: 20 },
-];
+const TOOLS = CHECKOUT_TOOLS.map((t) => ({
+  key: t.key,
+  emoji: t.emoji,
+  label: t.label,
+  price: t.price,
+}));
 
 const FREE_TOOLS = [
   { emoji: '📊', label: 'CRM Core Hub' },
@@ -26,8 +24,8 @@ export const SubscriptionView = () => {
 
   const activeTools = TOOLS.filter(t => (features as any)[t.key]);
   const rawTotal = activeTools.reduce((sum, t) => sum + t.price, 0);
-  const total = rawTotal > 197 ? 197 : rawTotal;
-  const isCapped = rawTotal > 197;
+  const total = rawTotal > PRICE_CAP_USD ? PRICE_CAP_USD : rawTotal;
+  const isCapped = rawTotal > PRICE_CAP_USD;
   const inactiveTools = TOOLS.filter(t => !(features as any)[t.key]);
 
   return (

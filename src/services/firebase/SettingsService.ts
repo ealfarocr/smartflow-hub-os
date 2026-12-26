@@ -109,8 +109,67 @@ export function normalizeBankAccounts(rawBankAccounts: unknown, fallbackOwner?: 
   return [];
 }
 
+const DEFAULT_PIPELINE_STAGES: PipelineStage[] = [
+  { id: 'nuevo', label: 'Nuevo', order: 0, color: '#3b82f6', isDefault: true, isClosed: false },
+  { id: 'seguimiento', label: 'Seguimiento', order: 1, color: '#f59e0b', isDefault: false, isClosed: false },
+  { id: 'visita-tecnica', label: 'Visita Técnica', order: 2, color: '#8b5cf6', isDefault: false, isClosed: false },
+  { id: 'venta-realizada', label: 'Venta Realizada', order: 3, color: '#10b981', isDefault: false, isClosed: true },
+  { id: 'perdido', label: 'Perdido', order: 4, color: '#ef4444', isDefault: false, isClosed: true },
+];
+
+const DEFAULT_STAGE_COLORS = ['#3b82f6', '#f59e0b', '#8b5cf6', '#10b981', '#ef4444', '#0ea5e9'];
+
+function slugStageId(label: string, idx: number): string {
+  const cleaned = label
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned || `etapa-${idx + 1}`;
+}
+
+export function normalizePipelineStages(rawStages: unknown): PipelineStage[] {
+  if (!Array.isArray(rawStages) || rawStages.length === 0) {
+    return DEFAULT_PIPELINE_STAGES;
+  }
+
+  const normalized: PipelineStage[] = [];
+  rawStages.forEach((entry, idx) => {
+    if (typeof entry === 'string') {
+      const label = entry.trim();
+      if (!label) return;
+      const id = slugStageId(label, idx);
+      normalized.push({
+        id,
+        label,
+        order: idx,
+        color: DEFAULT_STAGE_COLORS[idx % DEFAULT_STAGE_COLORS.length],
+        isDefault: idx === 0,
+        isClosed: /venta|ganad|cerrad|perdid|descartad/.test(id),
+      });
+      return;
+    }
+    if (entry && typeof entry === 'object') {
+      const obj = entry as Partial<PipelineStage>;
+      const label = typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : `Etapa ${idx + 1}`;
+      const id = typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : slugStageId(label, idx);
+      normalized.push({
+        id,
+        label,
+        order: typeof obj.order === 'number' && Number.isFinite(obj.order) ? obj.order : idx,
+        color: typeof obj.color === 'string' && obj.color.trim() ? obj.color : DEFAULT_STAGE_COLORS[idx % DEFAULT_STAGE_COLORS.length],
+        isDefault: typeof obj.isDefault === 'boolean' ? obj.isDefault : idx === 0,
+        isClosed: typeof obj.isClosed === 'boolean' ? obj.isClosed : /venta|ganad|cerrad|perdid|descartad/.test(id),
+      });
+    }
+  });
+
+  return normalized.length > 0 ? normalized : DEFAULT_PIPELINE_STAGES;
+}
+
 // ─── Migración: mapea campos antiguos → nuevos ───────────
-function migrateSettings(raw: Record<string, any>): TenantSettings {
+export function migrateSettings(raw: Record<string, any>): TenantSettings {
   // Root fields
   const paypalEmail = raw.paypalEmail || raw.company?.paypalEmail || '';
   const sinpePhone = raw.sinpePhone || '';
@@ -146,7 +205,7 @@ function migrateSettings(raw: Record<string, any>): TenantSettings {
     quoteValidityDays: oldCommercial.quoteValidityDays ?? oldCommercial.defaultValidDays ?? 15,
     maxDiscountPercent: oldCommercial.maxDiscountPercent ?? oldCommercial.defaultDiscountMax ?? 10,
     taxRatePercent: oldCommercial.taxRatePercent ?? oldCommercial.taxRate ?? 16,
-    currency: oldCommercial.currency === 'MXN' ? 'MX' : (oldCommercial.currency || 'MX'),
+    currency: oldCommercial.currency === 'MX' ? 'MXN' : (oldCommercial.currency || 'USD'),
     defaultPaymentTerms: oldCommercial.defaultPaymentTerms || '',
   };
 
@@ -161,15 +220,7 @@ function migrateSettings(raw: Record<string, any>): TenantSettings {
 
   // pipeline
   const oldPipeline = raw.pipeline || {};
-  const stages: PipelineStage[] = oldPipeline.stages && oldPipeline.stages.length > 0
-    ? oldPipeline.stages
-    : [
-        { id: 'nuevo', label: 'Nuevo', order: 0, color: '#3b82f6', isDefault: true, isClosed: false },
-        { id: 'seguimiento', label: 'Seguimiento', order: 1, color: '#f59e0b', isDefault: false, isClosed: false },
-        { id: 'visita-tecnica', label: 'Visita Técnica', order: 2, color: '#8b5cf6', isDefault: false, isClosed: false },
-        { id: 'venta-realizada', label: 'Venta Realizada', order: 3, color: '#10b981', isDefault: false, isClosed: true },
-        { id: 'perdido', label: 'Perdido', order: 4, color: '#ef4444', isDefault: false, isClosed: true },
-      ];
+  const stages: PipelineStage[] = normalizePipelineStages(oldPipeline.stages);
 
   // whatsappTemplates
   const defaultWaTemplates: WhatsappTemplate[] = [

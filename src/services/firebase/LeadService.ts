@@ -9,7 +9,8 @@ import {
   orderBy,
   serverTimestamp,
   addDoc,
-  updateDoc
+  updateDoc,
+  limit
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Lead, CRMStage } from '@/types';
@@ -39,12 +40,14 @@ export const LeadService = {
       ? query(
           collection(db, 'leads'),
           where('tenantId', '==', tenantId),
-          where('advisorId', '==', effectiveAdvisorId)
+          where('advisorId', '==', effectiveAdvisorId),
+          limit(250)
         )
       : query(
           collection(db, 'leads'),
           where('tenantId', '==', tenantId),
-          orderBy('orderIndex', 'asc')
+          orderBy('orderIndex', 'asc'),
+          limit(250)
         );
 
     return onSnapshot(q, (snapshot) => {

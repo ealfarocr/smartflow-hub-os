@@ -86,8 +86,12 @@ export const PlatformSetupWizard = ({
     return () => window.clearTimeout(timer);
   }, [showWelcomeFinish, onFinished]);
 
+const sanitizeBizName = (v?: string) => (v && v.trim() !== 'SmartFlow Hub OS' ? v.trim() : '');
+
   // Estado local: Negocio
-  const [tradeName, setTradeName] = useState(settings.company?.tradeName || settings.company?.legalName || '');
+  const [tradeName, setTradeName] = useState(
+    sanitizeBizName(settings.company?.tradeName) || sanitizeBizName(settings.company?.legalName)
+  );
   const [phone, setPhone] = useState(settings.company?.phone || '');
   const [currency, setCurrency] = useState(settings.commercial?.currency || 'USD');
   const [primaryColor, setPrimaryColor] = useState(settings.branding?.primaryColor || '#1877F2');
@@ -116,7 +120,8 @@ export const PlatformSetupWizard = ({
   const [leadInterest, setLeadInterest] = useState('');
 
   useEffect(() => {
-    if (settings.company?.tradeName && !tradeName) setTradeName(settings.company.tradeName);
+    const incomingName = sanitizeBizName(settings.company?.tradeName) || sanitizeBizName(settings.company?.legalName);
+    if (incomingName && (!tradeName || tradeName === 'SmartFlow Hub OS')) setTradeName(incomingName);
     if (settings.company?.phone && !phone) setPhone(settings.company.phone);
     if (settings.commercial?.currency) setCurrency(settings.commercial.currency);
     if (settings.branding?.primaryColor) setPrimaryColor(settings.branding.primaryColor);
@@ -125,6 +130,7 @@ export const PlatformSetupWizard = ({
     if (settings.paypalEmail && !paypalEmail) setPaypalEmail(settings.paypalEmail);
   }, [
     settings.company?.tradeName,
+    settings.company?.legalName,
     settings.company?.phone,
     settings.commercial?.currency,
     settings.branding?.primaryColor,
@@ -333,7 +339,7 @@ export const PlatformSetupWizard = ({
     setSaving(true);
     setErrorMsg(null);
     try {
-      const firstStage = settings.pipeline?.stages?.[0]?.id || 'nuevo';
+      const firstStage = settings.pipeline?.stages?.[0]?.label || 'Nuevo';
       await createLead(tenantId, {
         name: finalName,
         phone: isSample ? '50660000000' : leadPhone.trim() || 'Sin teléfono',

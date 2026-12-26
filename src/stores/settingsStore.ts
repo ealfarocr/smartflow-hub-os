@@ -199,22 +199,43 @@ const defaultSettings: TenantSettings = {
   ],
 };
 
-// Listener activo — se cancela antes de crear uno nuevo para evitar race conditions
+// Listener activo con conteo de referencias por tenant para evitar lecturas
+// duplicadas y que el cleanup de una vista hija mate el listener global.
 let _activeSettingsUnsub: (() => void) | null = null;
+let _activeSettingsTenantId: string | null = null;
+let _activeSettingsRefCount = 0;
 
 export const useSettingsStore = create<SettingsState>((set) => ({
   ...defaultSettings,
   isLoading: true,
 
   subscribe: (tenantId) => {
-    // Cancelar listener anterior antes de suscribir al nuevo tenant
+    if (_activeSettingsTenantId === tenantId && _activeSettingsUnsub) {
+      _activeSettingsRefCount++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        _activeSettingsRefCount = Math.max(0, _activeSettingsRefCount - 1);
+        if (_activeSettingsRefCount === 0 && _activeSettingsTenantId === tenantId && _activeSettingsUnsub) {
+          _activeSettingsUnsub();
+          _activeSettingsUnsub = null;
+          _activeSettingsTenantId = null;
+        }
+      };
+    }
+
     if (_activeSettingsUnsub) {
       _activeSettingsUnsub();
       _activeSettingsUnsub = null;
     }
+
+    _activeSettingsTenantId = tenantId;
+    _activeSettingsRefCount = 1;
     set({ isLoading: true });
 
     const unsubscribe = SettingsService.subscribeToSettings(tenantId, (settings) => {
+      if (_activeSettingsTenantId !== tenantId) return;
       if (settings) {
         set({ ...settings, isLoading: false });
       } else {
@@ -223,7 +244,19 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     });
 
     _activeSettingsUnsub = unsubscribe;
-    return unsubscribe;
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (_activeSettingsTenantId !== tenantId) return;
+      _activeSettingsRefCount = Math.max(0, _activeSettingsRefCount - 1);
+      if (_activeSettingsRefCount === 0 && _activeSettingsUnsub === unsubscribe) {
+        unsubscribe();
+        _activeSettingsUnsub = null;
+        _activeSettingsTenantId = null;
+      }
+    };
   },
   
   updateSettings: async (tenantId, settings, userId) => {

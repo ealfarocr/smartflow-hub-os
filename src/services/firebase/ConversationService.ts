@@ -56,7 +56,8 @@ export class ConversationService {
         collection(db, this.collectionName),
         where('tenantId', '==', tenantId),
         where('status', 'in', ['active', 'bot_handling']),
-        orderBy('lastMessageDate', 'desc')
+        orderBy('lastMessageDate', 'desc'),
+        limit(150)
       );
 
       return onSnapshot(q, (snapshot) => {
@@ -89,7 +90,8 @@ export class ConversationService {
       collection(db, this.collectionName),
       where('tenantId', '==', tenantId),
       where('advisorId', '==', options.advisorId || ''),
-      where('status', 'in', ['active', 'bot_handling'])
+      where('status', 'in', ['active', 'bot_handling']),
+      limit(100)
     );
 
     const unsubAssigned = onSnapshot(assignedQuery, (snapshot) => {
@@ -107,7 +109,8 @@ export class ConversationService {
         collection(db, this.collectionName),
         where('tenantId', '==', tenantId),
         where('advisorId', '==', ''),
-        where('status', 'in', ['active', 'bot_handling'])
+        where('status', 'in', ['active', 'bot_handling']),
+        limit(100)
       );
 
       unsubUnassigned = onSnapshot(unassignedQuery, (snapshot) => {

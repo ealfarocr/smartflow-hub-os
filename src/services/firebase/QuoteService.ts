@@ -7,7 +7,8 @@ import {
   addDoc,
   updateDoc,
   serverTimestamp,
-  orderBy
+  orderBy,
+  limit
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Quote, QuoteStatus } from '@/types';
@@ -20,7 +21,8 @@ export const QuoteService = {
     const q = query(
       collection(db, 'quotes'),
       where('tenantId', '==', tenantId),
-      orderBy('date', 'desc')
+      orderBy('date', 'desc'),
+      limit(150)
     );
 
     return onSnapshot(q, (snapshot) => {

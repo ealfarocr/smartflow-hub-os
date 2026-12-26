@@ -113,18 +113,26 @@ export const AuthService = {
     return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }) as Membership);
   },
 
-  async linkPendingMembership() {
+  async linkPendingMembership(firebaseUser?: { email?: string | null; emailVerified?: boolean } | null) {
     try {
+      const targetUser = firebaseUser ?? auth.currentUser;
+      const email = targetUser?.email?.trim().toLowerCase();
+      if (!email) return;
+
+      const byEmail = await this.getMembershipsByEmail(email);
+      const hasPendingInvite = byEmail.some((m) => m.status === 'pending' || m.status === 'draft');
+      if (!hasPendingInvite) return;
+
+      const isInternalPinAccount = email.endsWith('.usuarios.smartflow.internal');
+      if (!targetUser?.emailVerified && !isInternalPinAccount) return;
+
       const { httpsCallable } = await import('firebase/functions');
       const { functions } = await import('@/lib/firebase');
-      
+
       const acceptInvite = httpsCallable<any, any>(functions, 'acceptTenantInvite');
       await acceptInvite({});
-      // Vínculo realizado en segundo plano
     } catch (error) {
-      console.error('[AuthService] Error crítico llamando a acceptTenantInvite:', error);
-      // No lanzamos error para permitir que el login proceda, 
-      // pero el usuario verá AccessPendingView si no se vinculó nada.
+      console.warn('[AuthService] No se pudo vincular invitación pendiente:', error);
     }
   },
 

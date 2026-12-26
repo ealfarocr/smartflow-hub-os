@@ -17,6 +17,11 @@ export interface OnboardingData {
   currency?: string;
   initialAgentKnowledge?: string;
   initialPromptOverrides?: string;
+  billingSummary?: {
+    finalTotal: number;
+    packKey?: string | null;
+    promoCode?: string | null;
+  };
   whatsappConfig?: {
     businessId: string;
     accessToken: string;
@@ -89,12 +94,14 @@ export const OnboardingService = {
       industry: data.industry,
       createdAt: now,
       createdBy: user.uid,
+      ...(data.billingSummary ? { billingSummary: data.billingSummary } : {}),
       whatsappConfig: data.whatsappConfig || null,
     });
 
     // 3. Crear Membresía Owner ACTIVA directamente
     await setDoc(doc(db, 'memberships', `${user.uid}_${tenantId}`), {
       userId: user.uid,
+      name: data.businessName,
       email: data.email,
       tenantId,
       role: 'Owner',
@@ -143,7 +150,14 @@ export const OnboardingService = {
         defaultPaymentTerms: '',
       },
       pipeline: {
-        stages: industryTemplate.stages.map((s) => s.label),
+        stages: industryTemplate.stages.map((s, idx) => ({
+          id: s.id,
+          label: s.label,
+          order: idx,
+          color: s.color,
+          isDefault: idx === 0,
+          isClosed: s.id === 'venta-realizada' || s.id === 'perdido',
+        })),
       },
       features: featuresObj,
       ...(aiAgentConfig ? { aiAgentConfig } : {}),

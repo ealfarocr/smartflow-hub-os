@@ -323,10 +323,10 @@ export const MagicOnboardingView = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { window.location.href = '/integraciones'; }}
+                      onClick={() => { window.location.href = '/tienda'; }}
                       className="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2 border border-emerald-200 transition-all"
                     >
-                      <MessageCircle className="w-4 h-4" /> Conectar mi WhatsApp ahora
+                      <MessageCircle className="w-4 h-4" /> Activar WhatsApp y más módulos
                     </button>
                   </div>
                 </>

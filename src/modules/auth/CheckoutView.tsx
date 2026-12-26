@@ -71,6 +71,7 @@ export const CheckoutView = () => {
   });
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [showOptionalDetails, setShowOptionalDetails] = useState(false);
+  const [promoInput, setPromoInput] = useState(codeParam);
 
   const [formData, setFormData] = useState({
     businessName: '',
@@ -87,10 +88,12 @@ export const CheckoutView = () => {
   const toggleTool = (key: string) =>
     setSelectedTools(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
 
+  const visibleSelectedCount = selectedTools.filter((k) => CHECKOUT_TOOLS.some((t) => t.key === k)).length;
+
   const pricing = calculateCheckoutTotal({
     selectedTools,
     packKey: packParam || null,
-    promoCode: codeParam || null,
+    promoCode: promoInput || codeParam || null,
     ignorePackMode,
   });
   const totalRaw = pricing.rawTotal;
@@ -179,7 +182,12 @@ export const CheckoutView = () => {
         phone: formData.whatsapp.trim(),
         industry: formData.industry,
         currency: formData.currency,
-        selectedFeatures: selectedTools
+        selectedFeatures: selectedTools,
+        billingSummary: {
+          finalTotal: effectiveTotal,
+          packKey: isPackMode ? packParam : null,
+          promoCode: appliedPromoCode,
+        },
       });
       (window as any).fbq?.('track', 'CompleteRegistration');
       try {
@@ -227,7 +235,15 @@ export const CheckoutView = () => {
               );
             })}
           </div>
-          <span className="text-xs font-bold text-slate-300">AYUDA</span>
+          <div className="md:hidden px-3 py-1 rounded-full bg-[#F0F5FF] text-[10px] font-black text-[#1877F2] uppercase tracking-wider">
+            Paso {currentStep + 1} de {steps.length} · {steps[currentStep].title}
+          </div>
+          <a
+            href="mailto:soporte@mail.smartflow-suite.com?subject=Ayuda%20Registro%20SmartFlow%20Hub"
+            className="text-xs font-bold text-slate-400 hover:text-[#1877F2] transition-colors"
+          >
+            AYUDA
+          </a>
         </nav>
 
         <main className="flex-1 flex items-center justify-center p-4 md:p-8">
@@ -484,17 +500,21 @@ export const CheckoutView = () => {
                       <div>
                         <h2 className="text-3xl font-black text-slate-900 mb-1">Revisa o suma más herramientas</h2>
                         <p className="text-slate-400 text-sm">
-                          CRM Base incluido gratis · {selectedTools.length} de {CHECKOUT_TOOLS.length} módulos activos.
+                          CRM Base incluido gratis · {visibleSelectedCount} de {CHECKOUT_TOOLS.length} módulos activos.
                         </p>
                       </div>
                       {total > 0 && (
                         <div className="text-right flex-shrink-0 bg-[#EEF4FF] px-4 py-3 rounded-2xl border border-[#1877F2]/15">
                           <p className="text-[9px] font-black text-[#1877F2] uppercase tracking-widest">Total mensual</p>
                           <p className="text-2xl font-black text-slate-900">
-                            {formData.currency === 'CRC' ? '₡' : '$'}
-                            {(total * (formData.currency === 'CRC' ? 520 : 1)).toLocaleString()}
-                            <span className="text-xs text-slate-400 ml-1">{formData.currency}</span>
+                            ${total.toLocaleString()}
+                            <span className="text-xs text-slate-400 ml-1">USD</span>
                           </p>
+                          {formData.currency === 'CRC' && (
+                            <p className="text-[10px] font-bold text-slate-400">
+                              ~₡{(total * 520).toLocaleString()} CRC ref.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -662,7 +682,7 @@ export const CheckoutView = () => {
                               className="mt-1 w-4 h-4 rounded border-slate-300 text-[#1877F2] focus:ring-[#1877F2]"
                             />
                             <label htmlFor="legalConfirmFree" className="text-[10px] text-slate-500 leading-tight">
-                              He leído y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" className="text-[#1877F2] font-bold">Términos de Servicio</a> y la <a href="https://hubos.smartflow-suite.com/privacidad.html" target="_blank" rel="noreferrer" className="text-[#1877F2] font-bold">Política de Privacidad</a>*.
+                              He leído y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#1877F2] font-bold underline hover:text-blue-700">Términos de Servicio</a> y la <a href="https://hubos.smartflow-suite.com/privacidad.html" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#1877F2] font-bold underline hover:text-blue-700">Política de Privacidad</a>*.
                             </label>
                           </div>
                           <div className="mb-4 px-3 py-2.5 rounded-xl bg-blue-50/70 text-[11px] font-semibold text-slate-600 text-left">
@@ -718,22 +738,46 @@ export const CheckoutView = () => {
                                 <span>-${pricing.discountAmount}/mes</span>
                               </div>
                             )}
+                            {!isPackMode && total > 0 && (
+                              <div className="pt-2 border-t border-blue-100/70 space-y-1.5">
+                                <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                                  Código promocional (opcional)
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={promoInput}
+                                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                                    placeholder="Ej. SMARTFLOW15"
+                                    className="flex-1 bg-white border border-blue-100 focus:border-[#1877F2] rounded-xl px-3 py-2 text-xs font-bold text-slate-800 outline-none uppercase"
+                                  />
+                                  {appliedPromoCode && (
+                                    <span className="text-[10px] font-black text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-xl">
+                                      -{pricing.discountPercent}%
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                             <div className="pt-2.5 border-t border-blue-100 flex justify-between items-center">
                               <span className="text-sm font-black text-slate-900">Total mensual</span>
                               <div className="text-right">
                                 {(isPackMode && packConfig) && (
-                                  <p className="text-xs text-slate-400 line-through">${packConfig.originalPrice}/mes</p>
+                                  <p className="text-xs text-slate-400 line-through">${packConfig.originalPrice} USD/mes</p>
                                 )}
                                 {(!isPackMode && appliedPromoCode) && (
                                   <p className="text-xs text-slate-400 line-through">
-                                    {formData.currency === 'CRC' ? '₡' : '$'}
-                                    {(total * (formData.currency === 'CRC' ? 520 : 1)).toLocaleString()} {formData.currency}
+                                    ${total.toLocaleString()} USD
                                   </p>
                                 )}
                                 <span className="text-xl font-black text-[#1877F2]">
-                                  {formData.currency === 'CRC' ? '₡' : '$'}
-                                  {(effectiveTotal * (formData.currency === 'CRC' ? 520 : 1)).toLocaleString()} {formData.currency}
+                                  ${effectiveTotal.toLocaleString()} USD
                                 </span>
+                                {formData.currency === 'CRC' && (
+                                  <p className="text-[10px] font-bold text-slate-400">
+                                    ~₡{(effectiveTotal * 520).toLocaleString()} CRC ref. (cobro en USD)
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -777,7 +821,19 @@ export const CheckoutView = () => {
                                 <Check className="w-7 h-7" />
                               </div>
                               <p className="text-base font-black text-emerald-600">¡Pago Confirmado!</p>
-                              <p className="text-xs text-slate-400">Creando tu Hub...</p>
+                              <p className="text-xs text-slate-500">
+                                {error ? 'No pudimos terminar de crear tu Hub automáticamente. Tu pago ya está confirmado.' : 'Creando tu Hub...'}
+                              </p>
+                              {error && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleFinalize()}
+                                  disabled={isSubmitting}
+                                  className="w-full bg-[#1877F2] hover:bg-[#1565D8] text-white py-3.5 rounded-2xl font-black text-xs uppercase tracking-wider disabled:opacity-50"
+                                >
+                                  {isSubmitting ? 'Reintentando...' : 'Reintentar creación de mi Hub'}
+                                </button>
+                              )}
                             </div>
                           ) : (
                             <>
@@ -792,7 +848,7 @@ export const CheckoutView = () => {
                                     className="mt-1 w-4 h-4 rounded border-slate-300 text-[#1877F2] focus:ring-[#1877F2]"
                                   />
                                     <label htmlFor="legalConfirmPaid" className="text-[10px] text-slate-500 leading-tight font-medium">
-                                      Confirmo que soy mayor de edad y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" className="text-[#1877F2] font-bold">Términos de Servicio</a>, incluyendo la política de activación de WhatsApp (24-72h)*.
+                                      Confirmo que soy mayor de edad y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#1877F2] font-bold underline hover:text-blue-700">Términos de Servicio</a>, incluyendo la política de activación de WhatsApp (24-72h)*.
                                     </label>
                                 </div>
 
@@ -812,7 +868,13 @@ export const CheckoutView = () => {
                                         setIsSubmitting(true);
                                         const fns = getFunctions();
                                         const verify = httpsCallable(fns, 'verifyPaypalOrder');
-                                        const result = await verify({ orderId: data.orderID });
+                                        const result = await verify({
+                                          orderId: data.orderID,
+                                          selectedFeatures: selectedTools,
+                                          packKey: packParam || null,
+                                          promoCode: promoInput || codeParam || null,
+                                          ignorePackMode,
+                                        });
                                         if ((result.data as any).success) {
                                           (window as any).fbq?.('track', 'Purchase', { value: effectiveTotal, currency: 'USD' });
                                           setPaymentSuccess(true);

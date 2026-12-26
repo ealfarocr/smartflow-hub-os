@@ -253,10 +253,14 @@ export const ConversationsPageView = () => {
   useEffect(() => {
     if (!activeConversation) return;
     const u = subscribeMessages(activeConversation);
-    const cur = conversations.find(c => c.id === activeConversation);
-    if (cur && cur.unreadCount > 0) markAsRead(activeConversation);
     return () => u();
-  }, [activeConversation, subscribeMessages, conversations, markAsRead]);
+  }, [activeConversation, subscribeMessages]);
+
+  const activeUnreadCount = activeChat?.unreadCount ?? 0;
+  useEffect(() => {
+    if (!activeConversation || activeUnreadCount <= 0) return;
+    markAsRead(activeConversation);
+  }, [activeConversation, activeUnreadCount, markAsRead]);
 
   useEffect(() => {
     // Se desplaza SOLO la lista de mensajes. scrollIntoView movía también cada

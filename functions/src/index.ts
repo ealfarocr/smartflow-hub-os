@@ -30,6 +30,7 @@ import { transcribeInboundAudio, describeInboundImage } from './domains/mediaUnd
 import { AGENT_TOOL_DEFINITIONS, createTenantToolExecutor } from './domains/agentTools';
 import { parseSmbMessageEchoes } from './domains/coexistenceEchoes';
 import { sendPlatformEmail, sendTenantEmail } from './domains/tenantSmtp';
+import { calculateExpectedBillingAmount, isCapturedAmountValid } from './domains/billingPricing';
 import {
   parseCoexistenceHistory,
   parseSmbAppStateSync,
@@ -5101,12 +5102,25 @@ export const onTenantCreatedAutomation = onDocumentCreated({
     let finalTotal = rawTotal > 197 ? 197 : rawTotal;
     const isFullSuite = rawTotal > 197;
 
+    if (typeof data.billingSummary?.finalTotal === 'number' && data.billingSummary.finalTotal >= 0) {
+      finalTotal = data.billingSummary.finalTotal;
+    }
+
+    // Crear documento autoritativo de entitlements desde el alta del negocio
+    await db.collection('tenant_entitlements').doc(tenantId).set({
+      tenantId,
+      plan: data.plan || 'starter',
+      status: data.status || 'active',
+      features,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+
     // --- 2. GENERAR HTML DEL CORREO DE BIENVENIDA ---
     const firstSteps: string[] = [
       '<strong>Inicia sesión</strong> usando tu correo y contraseña en tu Workspace.'
     ];
     if (features.hasMultiAgent) {
-      firstSteps.push('<strong>Conecta tu WhatsApp:</strong> Ve a "Integraciones", escanea el código QR y activa la conexión multiagente.');
+      firstSteps.push('<strong>Conecta tu WhatsApp:</strong> Ve a "Integraciones", pulsa <em>Conectar mi WhatsApp en 1 clic</em> y vincula tu línea con Meta Embedded Signup Coexistente.');
     }
     if (features.hasAiAgent) {
       firstSteps.push('<strong>Entrena tu Agente IA:</strong> Sube tus productos o preguntas frecuentes para activar el autopilot de ventas.');
@@ -5152,7 +5166,7 @@ export const onTenantCreatedAutomation = onDocumentCreated({
         
         <div style="padding-top: 24px; border-t: 1px solid #f1f5f9; text-align: center; font-size: 12px; color: #94a3b8; line-height: 1.5;">
           <p style="margin: 0 0 6px 0;">Este es un correo automático de SmartFlow Hub OS.</p>
-          <p style="margin: 0;">¿Necesitas ayuda técnica? Escríbenos a <a href="mailto:hola@smartflow-suite.com" style="color: #1877f2; text-decoration: none;">hola@smartflow-suite.com</a></p>
+          <p style="margin: 0;">¿Necesitas ayuda técnica? Escríbenos a <a href="mailto:soporte@mail.smartflow-suite.com" style="color: #1877f2; text-decoration: none;">soporte@mail.smartflow-suite.com</a></p>
         </div>
       </div>
     `;
@@ -5161,12 +5175,14 @@ export const onTenantCreatedAutomation = onDocumentCreated({
 
     // Guardar correo de bienvenida en cola saliente
     await db.collection('admin_emails').add({
+      from: 'SMARTFLOW HUB OS <hola@mail.smartflow-suite.com>',
       to: email,
       subject: `¡Bienvenido a SmartFlow Hub OS, ${companyName}! 🚀`,
       text: welcomeText,
       html: welcomeHtml,
       folder: 'sent',
       processedBySendGrid: false,
+      timestamp: admin.firestore.FieldValue.serverTimestamp(),
       createdAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
@@ -5214,7 +5230,7 @@ export const onTenantCreatedAutomation = onDocumentCreated({
         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #f1f5f9; padding-bottom: 20px; margin-bottom: 20px;">
           <div>
             <h2 style="color: #1877f2; margin: 0; font-size: 24px; font-weight: 800;">SmartFlow OS</h2>
-            <p style="font-size: 11px; color: #64748b; margin: 4px 0 0 0;">hola@smartflow-suite.com</p>
+            <p style="font-size: 11px; color: #64748b; margin: 4px 0 0 0;">hola@mail.smartflow-suite.com</p>
           </div>
           <div style="text-align: right;">
             <h3 style="margin: 0; color: #0f172a; font-size: 16px; font-weight: 800; letter-spacing: 0.5px;">RECIBO DE TRANSACCIÓN</h3>
@@ -5275,12 +5291,14 @@ export const onTenantCreatedAutomation = onDocumentCreated({
     // Solo enviar factura si hubo un cobro real
     if (finalTotal > 0) {
       await db.collection('admin_emails').add({
+        from: 'SMARTFLOW HUB OS <hola@mail.smartflow-suite.com>',
         to: email,
         subject: `Tu factura de compra ${invoiceNumber} - SmartFlow Hub OS`,
         text: `Confirmación de cobro aprobado de tu suscripción de SmartFlow Hub OS por $${finalTotal.toFixed(2)} USD.`,
         html: invoiceHtml,
         folder: 'sent',
         processedBySendGrid: false,
+        timestamp: admin.firestore.FieldValue.serverTimestamp(),
         createdAt: admin.firestore.FieldValue.serverTimestamp()
       });
     }
@@ -5360,16 +5378,18 @@ export const sendOnboardingFollowups = onSchedule({
               IR A MI DASHBOARD →
             </a>
           </div>
-          <p style="font-size: 13px; color: #94a3b8; text-align: center;">¿Tienes dudas? Escríbenos a <a href="mailto:hola@smartflow-suite.com" style="color: #1877f2;">hola@smartflow-suite.com</a></p>
+          <p style="font-size: 13px; color: #94a3b8; text-align: center;">¿Tienes dudas? Escríbenos a <a href="mailto:soporte@mail.smartflow-suite.com" style="color: #1877f2;">soporte@mail.smartflow-suite.com</a></p>
         </div>`;
 
       await db.collection('admin_emails').add({
+        from: 'SMARTFLOW HUB OS <hola@mail.smartflow-suite.com>',
         to: d.ownerEmail,
         subject: `¿Todo bien con tu Hub, ${d.companyName}? · SmartFlow`,
         text: `Hola ${d.companyName}, han pasado 3 días desde que activaste tu Hub. ¿Ya conectaste tu WhatsApp? Entra en https://hub.smartflow-suite.com`,
         html: html3d,
         folder: 'sent',
         processedBySendGrid: false,
+        timestamp: admin.firestore.FieldValue.serverTimestamp(),
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
@@ -5405,16 +5425,18 @@ export const sendOnboardingFollowups = onSchedule({
               VER MI HUB →
             </a>
           </div>
-          <p style="font-size: 13px; color: #94a3b8; text-align: center;">¿Tienes dudas? Escríbenos a <a href="mailto:hola@smartflow-suite.com" style="color: #1877f2;">hola@smartflow-suite.com</a></p>
+          <p style="font-size: 13px; color: #94a3b8; text-align: center;">¿Tienes dudas? Escríbenos a <a href="mailto:soporte@mail.smartflow-suite.com" style="color: #1877f2;">soporte@mail.smartflow-suite.com</a></p>
         </div>`;
 
       await db.collection('admin_emails').add({
+        from: 'SMARTFLOW HUB OS <hola@mail.smartflow-suite.com>',
         to: d.ownerEmail,
         subject: `Tu primera semana con SmartFlow Hub 🎯`,
         text: `¡${d.companyName}, llevas 7 días con tu Hub! ¿Ya activaste el Agente IA? Entra en https://hub.smartflow-suite.com`,
         html: html7d,
         folder: 'sent',
         processedBySendGrid: false,
+        timestamp: admin.firestore.FieldValue.serverTimestamp(),
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
@@ -5453,19 +5475,25 @@ export const checkSubscriptionRenewals = onSchedule(
       if (msUntilRenewal > 0 && msUntilRenewal <= threeDaysMs && !d.renewalReminderSent) {
         try {
           const daysLeft = Math.ceil(msUntilRenewal / (24 * 60 * 60 * 1000));
+          const bizLabel = d.companyName || tenantId;
           await db.collection('admin_emails').add({
+            from: 'SMARTFLOW HUB OS <hola@mail.smartflow-suite.com>',
             to: d.ownerEmail,
             subject: `Tu suscripción SmartFlow vence en ${daysLeft} día${daysLeft === 1 ? '' : 's'}`,
+            text: `Hola ${bizLabel}, tu suscripción de SmartFlow Hub OS vence en ${daysLeft} día${daysLeft === 1 ? '' : 's'}. Renueva en https://hub.smartflow-suite.com/tienda`,
             html: `
               <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
                 <h2 style="color:#1877F2">Recordatorio de renovación</h2>
-                <p>Hola <strong>${d.ownerName || d.ownerEmail}</strong>,</p>
-                <p>Tu suscripción de <strong>${d.tradeName || tenantId}</strong> vence en <strong>${daysLeft} día${daysLeft === 1 ? '' : 's'}</strong>.</p>
+                <p>Hola <strong>${bizLabel}</strong>,</p>
+                <p>Tu suscripción de <strong>${bizLabel}</strong> vence en <strong>${daysLeft} día${daysLeft === 1 ? '' : 's'}</strong>.</p>
                 <p>Para mantener acceso a tus herramientas premium, realiza tu pago antes de la fecha de vencimiento.</p>
                 <a href="https://hub.smartflow-suite.com/tienda" style="display:inline-block;background:#1877F2;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin-top:16px">Renovar ahora</a>
                 <p style="margin-top:24px;color:#888;font-size:12px">SmartFlow Hub OS · hub.smartflow-suite.com</p>
               </div>
             `,
+            folder: 'sent',
+            processedBySendGrid: false,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
           });
           await docSnap.ref.update({ renewalReminderSent: true });
@@ -5478,42 +5506,81 @@ export const checkSubscriptionRenewals = onSchedule(
       // --- Suspensión 7 días después del vencimiento ---
       if (msSinceRenewal >= sevenDaysMs && !d.suspended) {
         try {
-          const premiumFeatures = {
-            hasMultiAgent: false,
-            hasAiAgent: false,
-            hasQualityAuditor: false,
-            hasPaymentLinks: false,
-            hasQuotes: false,
-            hasCatalog: false,
-            hasAgenda: false,
+          const bizLabel = d.companyName || tenantId;
+          const featureDisablePatch = {
+            'features.hasMultiAgent': false,
+            'features.hasMultiAgentPanel': false,
+            'features.hasAiAgent': false,
+            'features.hasQualityAuditor': false,
+            'features.hasPaymentLinks': false,
+            'features.hasQuotes': false,
+            'features.hasCatalog': false,
+            'features.hasAgenda': false,
+            'features.hasIntegrations': false,
           };
 
-          await db.collection('tenants').doc(tenantId).update({
-            ...premiumFeatures,
+          const batch = db.batch();
+          batch.update(db.collection('tenants').doc(tenantId), {
+            ...featureDisablePatch,
+            status: 'suspended',
             suspended: true,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           });
 
-          const settingsSnap = await db.collection('tenants').doc(tenantId)
-            .collection('settings').doc('general').get();
+          const settingsRef = db.collection('settings').doc(tenantId);
+          const settingsSnap = await settingsRef.get();
           if (settingsSnap.exists) {
-            await settingsSnap.ref.update(premiumFeatures);
+            batch.update(settingsRef, {
+              ...featureDisablePatch,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
           }
 
-          await docSnap.ref.update({ suspended: true });
+          batch.set(
+            db.collection('tenant_entitlements').doc(tenantId),
+            {
+              tenantId,
+              status: 'suspended',
+              features: {
+                hasCrm: true,
+                hasTasks: true,
+                hasPackages: true,
+                hasMultiAgent: false,
+                hasMultiAgentPanel: false,
+                hasAiAgent: false,
+                hasQualityAuditor: false,
+                hasPaymentLinks: false,
+                hasQuotes: false,
+                hasCatalog: false,
+                hasAgenda: false,
+                hasIntegrations: false,
+              },
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+
+          batch.update(docSnap.ref, { suspended: true });
+          await batch.commit();
 
           await db.collection('admin_emails').add({
+            from: 'SMARTFLOW HUB OS <hola@mail.smartflow-suite.com>',
             to: d.ownerEmail,
             subject: 'Tu suscripción SmartFlow ha sido suspendida',
+            text: `Hola ${bizLabel}, las herramientas premium de tu cuenta fueron desactivadas por falta de pago. Reactiva en https://hub.smartflow-suite.com/tienda`,
             html: `
               <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:24px">
                 <h2 style="color:#ef4444">Acceso suspendido</h2>
-                <p>Hola <strong>${d.ownerName || d.ownerEmail}</strong>,</p>
-                <p>Las herramientas premium de <strong>${d.tradeName || tenantId}</strong> han sido desactivadas por falta de pago.</p>
+                <p>Hola <strong>${bizLabel}</strong>,</p>
+                <p>Las herramientas premium de <strong>${bizLabel}</strong> han sido desactivadas por falta de pago.</p>
                 <p>Tus datos están seguros. Reactiva tu cuenta para recuperar el acceso completo.</p>
                 <a href="https://hub.smartflow-suite.com/tienda" style="display:inline-block;background:#1877F2;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;margin-top:16px">Reactivar cuenta</a>
                 <p style="margin-top:24px;color:#888;font-size:12px">SmartFlow Hub OS · hub.smartflow-suite.com</p>
               </div>
             `,
+            folder: 'sent',
+            processedBySendGrid: false,
+            timestamp: admin.firestore.FieldValue.serverTimestamp(),
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
           });
 
@@ -5769,7 +5836,14 @@ export const verifyPaypalOrder = onCall({}, async (request) => {
   // endpoint NUNCA debe recibir paymentRequestId: aceptar un amount que el
   // navegador afirma (como hacía antes vía purchase_units creado en el
   // cliente) permitía pagar $1 y marcar pagada una solicitud de $100.
-  const { orderId, tenantId } = request.data as { orderId: string; tenantId?: string };
+  const { orderId, tenantId, selectedFeatures, packKey, promoCode, ignorePackMode } = request.data as {
+    orderId: string;
+    tenantId?: string;
+    selectedFeatures?: string[];
+    packKey?: string | null;
+    promoCode?: string | null;
+    ignorePackMode?: boolean;
+  };
 
   // Validacion estricta del orderId (PayPal usa IDs alfanumericos cortos)
   if (!orderId || typeof orderId !== 'string' || !/^[A-Z0-9_-]{6,40}$/i.test(orderId)) {
@@ -5779,6 +5853,15 @@ export const verifyPaypalOrder = onCall({}, async (request) => {
   if (tenantId !== undefined && (typeof tenantId !== 'string' || tenantId.length > 100)) {
     throw new HttpsError('invalid-argument', 'tenantId invalido');
   }
+
+  const expectedBilling = Array.isArray(selectedFeatures)
+    ? calculateExpectedBillingAmount({
+        selectedFeatures,
+        packKey: packKey || null,
+        promoCode: promoCode || null,
+        ignorePackMode: Boolean(ignorePackMode),
+      })
+    : null;
 
   const clientId = process.env.PAYPAL_CLIENT_ID;
   const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
@@ -5830,11 +5913,22 @@ export const verifyPaypalOrder = onCall({}, async (request) => {
 
     const capturedAmount = order.purchase_units?.[0]?.payments?.captures?.[0]?.amount ?? null;
 
+    if (expectedBilling && !isCapturedAmountValid(capturedAmount, expectedBilling.finalTotal)) {
+      throw new HttpsError(
+        'failed-precondition',
+        `El monto pagado no coincide con el plan seleccionado (esperado: $${expectedBilling.finalTotal} USD).`
+      );
+    }
+
     // Registrar el pago en Firestore
     await db.collection('paypal_orders').doc(orderId).set({
       orderId,
       status: order.status,
       amount: capturedAmount,
+      expectedTotal: expectedBilling?.finalTotal ?? null,
+      selectedFeatures: Array.isArray(selectedFeatures) ? selectedFeatures : null,
+      packKey: packKey || null,
+      promoCode: expectedBilling?.appliedPromoCode ?? null,
       payer: order.payer ?? null,
       capturedAt: admin.firestore.FieldValue.serverTimestamp(),
       tenantId: tenantId ?? null,
@@ -6421,3 +6515,10 @@ export {
   testPlatformSmtpConfig,
   disconnectPlatformSmtpConfig,
 } from './domains/tenantSmtp';
+
+// Sprint B: Estado/guardado seguro de integraciones y billing server-side
+export {
+  getTenantIntegrationsStatus,
+  saveTenantMetaIntegration,
+} from './domains/tenantIntegrations';
+export { applyMarketplaceUpgrade } from './domains/billingPricing';

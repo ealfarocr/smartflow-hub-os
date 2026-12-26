@@ -11,28 +11,32 @@ import {
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { SuperAdminService } from '@/services/firebase/SuperAdminService';
 import { useAuthStore } from '@/stores/authStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { useUIStore } from '@/stores/uiStore';
 import { ToolLibraryRecord, TenantFeatures } from '@/types';
+import { CHECKOUT_TOOLS, PRICE_CAP_USD } from '@/modules/auth/checkoutPricing';
 import * as LucideIcons from 'lucide-react';
+
+const CHECKOUT_PRICE_BY_KEY = new Map(CHECKOUT_TOOLS.map((t) => [t.key, t.price]));
 
 const TOOLS_FALLBACK: ToolLibraryRecord[] = [
   { id: 't1',  key: 'hasCrm',            label: 'CRM Base',              desc: 'Gestión de leads y ventas. Gratis para siempre.',                   iconName: 'Users',         color: '#10B981', isActive: true, order: 0,   price: 0,  isFree: true  },
   { id: 't2',  key: 'hasTasks',           label: 'Gestor de Listas',      desc: 'Organiza tareas y pendientes de tu negocio de forma ágil.',          iconName: 'LayoutList',    color: '#1877F2', isActive: true, order: 0.5, price: 0,  isFree: true  },
   { id: 't3',  key: 'hasPackages',        label: 'Paquetes Comerciales',  desc: 'Agrupa ofertas para cargarlas en bloque al cotizar. Incluido.',      iconName: 'Package',       color: '#EC4899', isActive: true, order: 1,   price: 0,  isFree: true  },
-  { id: 't4',  key: 'hasMultiAgent',      label: 'WhatsApp Administrado', desc: 'CRM multi-agente con WhatsApp API oficial y 300 créditos.',          iconName: 'MessageSquare', color: '#25D366', isActive: true, order: 2,   price: 69, isFree: false },
+  { id: 't4',  key: 'hasMultiAgent',      label: 'WhatsApp Administrado', desc: 'CRM multi-agente con WhatsApp API oficial y 300 créditos.',          iconName: 'MessageSquare', color: '#25D366', isActive: true, order: 2,   price: CHECKOUT_PRICE_BY_KEY.get('hasMultiAgent') ?? 69, isFree: false },
   { id: 'multi-agent', key: 'hasMultiAgentPanel', label: 'Multi-Agente', desc: 'Panel de distribución de conversaciones entre agentes del equipo.', iconName: 'Headset', color: '#25D366', isActive: true, order: 2.5, price: 0, isFree: true },
-  { id: 't5',  key: 'hasAiAgent',         label: 'Agente IA 24/7',        desc: 'IA que responde, califica prospectos y agenda citas automáticamente.',iconName: 'Bot',           color: '#8B5CF6', isActive: true, order: 3,   price: 49, isFree: false },
-  { id: 't6',  key: 'hasQualityAuditor',  label: 'Auditor de Vendedores', desc: 'Analiza chats y detecta cierres perdidos con IA.',                  iconName: 'ShieldCheck',   color: '#F59E0B', isActive: true, order: 4,   price: 25, isFree: false },
-  { id: 't7',  key: 'hasPaymentLinks',    label: 'Links de Pago',         desc: 'Cobra por WhatsApp con enlaces seguros de pago con tarjeta o PayPal.',iconName: 'CreditCard',   color: '#1877F2', isActive: true, order: 5,   price: 12, isFree: false },
-  { id: 't8',  key: 'hasQuotes',          label: 'Cotizaciones PDF',      desc: 'Genera propuestas y cotizaciones profesionales en segundos.',        iconName: 'FileText',      color: '#0EA5E9', isActive: true, order: 6,   price: 15, isFree: false },
-  { id: 't9',  key: 'hasCatalog',         label: 'Catálogo',              desc: 'Organiza productos, servicios y precios para tus cotizaciones.',     iconName: 'FolderClosed',  color: '#7C3AED', isActive: true, order: 7,   price: 27, isFree: false },
-  { id: 't10', key: 'hasAgenda',          label: 'Agenda Inteligente',    desc: 'Calendario de citas con recordatorios y confirmación automática.',   iconName: 'Calendar',      color: '#10B981', isActive: true, order: 8,   price: 20, isFree: false },
+  { id: 't5',  key: 'hasAiAgent',         label: 'Agente IA 24/7',        desc: 'IA que responde, califica prospectos y agenda citas automáticamente.',iconName: 'Bot',           color: '#8B5CF6', isActive: true, order: 3,   price: CHECKOUT_PRICE_BY_KEY.get('hasAiAgent') ?? 49, isFree: false },
+  { id: 't6',  key: 'hasQualityAuditor',  label: 'Auditor de Vendedores', desc: 'Analiza chats y detecta cierres perdidos con IA.',                  iconName: 'ShieldCheck',   color: '#F59E0B', isActive: true, order: 4,   price: CHECKOUT_PRICE_BY_KEY.get('hasQualityAuditor') ?? 25, isFree: false },
+  { id: 't7',  key: 'hasPaymentLinks',    label: 'Links de Pago',         desc: 'Cobra por WhatsApp con enlaces seguros de pago con tarjeta o PayPal.',iconName: 'CreditCard',   color: '#1877F2', isActive: true, order: 5,   price: CHECKOUT_PRICE_BY_KEY.get('hasPaymentLinks') ?? 12, isFree: false },
+  { id: 't8',  key: 'hasQuotes',          label: 'Cotizaciones PDF',      desc: 'Genera propuestas y cotizaciones profesionales en segundos.',        iconName: 'FileText',      color: '#0EA5E9', isActive: true, order: 6,   price: CHECKOUT_PRICE_BY_KEY.get('hasQuotes') ?? 15, isFree: false },
+  { id: 't9',  key: 'hasCatalog',         label: 'Catálogo',              desc: 'Organiza productos, servicios y precios para tus cotizaciones.',     iconName: 'FolderClosed',  color: '#7C3AED', isActive: true, order: 7,   price: CHECKOUT_PRICE_BY_KEY.get('hasCatalog') ?? 27, isFree: false },
+  { id: 't10', key: 'hasAgenda',          label: 'Agenda Inteligente',    desc: 'Calendario de citas con recordatorios y confirmación automática.',   iconName: 'Calendar',      color: '#10B981', isActive: true, order: 8,   price: CHECKOUT_PRICE_BY_KEY.get('hasAgenda') ?? 20, isFree: false },
 ];
 
-const PayPalButton = ({ amount, onSuccess, isVisible }: { amount: number; onSuccess: () => void; isVisible: boolean }) => {
+const PayPalButton = ({ amount, onSuccess, isVisible }: { amount: number; onSuccess: (orderId: string) => void; isVisible: boolean }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -43,7 +47,9 @@ const PayPalButton = ({ amount, onSuccess, isVisible }: { amount: number; onSucc
         style: { layout: 'vertical', color: 'blue', shape: 'rect', label: 'pay' },
         createOrder: (_: any, actions: any) =>
           actions.order.create({ purchase_units: [{ description: 'Suscripción SmartFlow Hub', amount: { currency_code: 'USD', value: amount.toString() } }] }),
-        onApprove: async (_: any, actions: any) => { await actions.order.capture(); onSuccess(); },
+        onApprove: async (data: any) => {
+          onSuccess(String(data.orderID || ''));
+        },
         onError: (err: any) => console.error('PayPal Error:', err),
       }).render(containerRef.current);
     }
@@ -54,7 +60,7 @@ const PayPalButton = ({ amount, onSuccess, isVisible }: { amount: number; onSucc
 
 export const MarketplaceView = () => {
   const { activeMembership, user } = useAuthStore();
-  const { features, updateSettings } = useSettingsStore();
+  const { features } = useSettingsStore();
   const { addToast } = useUIStore();
 
   const isSuperAdmin = !!user?.isSuperAdmin;
@@ -100,7 +106,8 @@ export const MarketplaceView = () => {
       const dbTools = await SuperAdminService.listAvailableTools();
       const merged = TOOLS_FALLBACK.map(fallback => {
         const fromDb = dbTools.find(t => t.key === fallback.key);
-        return { ...fallback, isActive: fromDb ? fromDb.isActive : fallback.isActive, price: (fromDb && fromDb.price !== undefined) ? fromDb.price : fallback.price };
+        // Fuente única de verdad para precios: checkoutPricing.ts (coincide con Checkout, Suscripción y backend)
+        return { ...fallback, isActive: fromDb ? fromDb.isActive : fallback.isActive };
       });
       setTools(merged);
     } catch {
@@ -119,14 +126,29 @@ export const MarketplaceView = () => {
     setLocalFeatures(prev => prev ? { ...prev, [key]: !prev[key] } : prev);
   };
 
-  const handleSaveSubscription = async () => {
+  const handleSaveSubscription = async (orderId?: string) => {
     if (!activeMembership?.tenantId || !localFeatures) return;
     setIsSaving(true);
     try {
-      await updateSettings(activeMembership.tenantId, { features: localFeatures });
+      const selectedFeatures = Object.entries(localFeatures)
+        .filter(([, enabled]) => Boolean(enabled))
+        .map(([k]) => k);
+      const upgrade = httpsCallable<
+        { tenantId: string; selectedFeatures: string[]; orderId?: string },
+        { success: boolean; features: TenantFeatures; expectedTotal: number }
+      >(getFunctions(), 'applyMarketplaceUpgrade');
+      const res = await upgrade({
+        tenantId: activeMembership.tenantId,
+        selectedFeatures,
+        ...(orderId ? { orderId } : {}),
+      });
+      if (res.data?.features) {
+        setLocalFeatures(res.data.features);
+      }
+      setShowPayPal(false);
       addToast('Suscripción actualizada con éxito', 'success');
-    } catch {
-      addToast('Error al procesar el pago', 'error');
+    } catch (err: any) {
+      addToast(err?.message || 'Error al procesar el pago', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -136,12 +158,23 @@ export const MarketplaceView = () => {
     if (!activeMembership?.tenantId) return;
     setIsSaving(true);
     try {
-      const all: TenantFeatures = { hasCrm: true, hasQuotes: true, hasPackages: true, hasAgenda: true, hasAiAgent: true, hasMultiAgent: true, hasMultiAgentPanel: true, hasQualityAuditor: true, hasPaymentLinks: true, hasCatalog: true, hasIntegrations: true };
-      await updateSettings(activeMembership.tenantId, { features: all });
-      setLocalFeatures(all);
+      const allKeys = [
+        'hasCrm', 'hasTasks', 'hasPackages', 'hasAgenda', 'hasAiAgent',
+        'hasMultiAgent', 'hasMultiAgentPanel', 'hasQualityAuditor',
+        'hasPaymentLinks', 'hasCatalog', 'hasQuotes', 'hasIntegrations',
+      ];
+      const upgrade = httpsCallable<
+        { tenantId: string; selectedFeatures: string[] },
+        { success: boolean; features: TenantFeatures }
+      >(getFunctions(), 'applyMarketplaceUpgrade');
+      const res = await upgrade({
+        tenantId: activeMembership.tenantId,
+        selectedFeatures: allKeys,
+      });
+      setLocalFeatures(res.data.features);
       addToast('Modo Prueba: todas las herramientas activadas.', 'success');
-    } catch {
-      addToast('Error al activar modo prueba', 'error');
+    } catch (err: any) {
+      addToast(err?.message || 'Error al activar modo prueba', 'error');
     } finally {
       setIsSaving(false);
     }
@@ -151,7 +184,7 @@ export const MarketplaceView = () => {
     if (!localFeatures) return 0;
     return tools.reduce((acc, t) => localFeatures[t.key as keyof TenantFeatures] && !t.isFree && t.price > 0 ? acc + t.price : acc, 0);
   };
-  const finalTotal = () => { const r = premiumTotal(); return r > 197 ? 197 : r; };
+  const finalTotal = () => { const r = premiumTotal(); return r > PRICE_CAP_USD ? PRICE_CAP_USD : r; };
   const activeTools = () => localFeatures ? tools.filter(t => localFeatures[t.key as keyof TenantFeatures]) : [];
   const availableTools = () => tools.filter(t => t.isActive !== false && !localFeatures?.[t.key as keyof TenantFeatures] && !t.isFree && t.price > 0);
 

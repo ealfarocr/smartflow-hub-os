@@ -79,12 +79,19 @@ export const IntegrationsPlaceholderView = () => {
       if (!activeMembership) return;
       const tenantId = activeMembership.tenantId;
 
-      const [wa, fb, ig, smtp] = await Promise.all([
-        IntegrationService.getWhatsAppConfig(tenantId),
-        IntegrationService.getMetaConfig(tenantId, 'facebook'),
-        IntegrationService.getMetaConfig(tenantId, 'instagram'),
-        SmtpIntegrationService.getSmtpConfig(tenantId)
+      const [integrationsRes, smtpRes] = await Promise.allSettled([
+        IntegrationService.getTenantIntegrationsStatus(tenantId),
+        SmtpIntegrationService.getSmtpConfig(tenantId),
       ]);
+
+      const wa = integrationsRes.status === 'fulfilled' ? integrationsRes.value.whatsapp : null;
+      const fb = integrationsRes.status === 'fulfilled' ? integrationsRes.value.facebook : null;
+      const ig = integrationsRes.status === 'fulfilled' ? integrationsRes.value.instagram : null;
+      const smtp = smtpRes.status === 'fulfilled' ? smtpRes.value : null;
+
+      if (integrationsRes.status === 'rejected') {
+        console.warn('No se pudo cargar estado de integraciones Meta:', integrationsRes.reason);
+      }
 
       if (wa) {
         setWaConfig(wa);
@@ -699,13 +706,15 @@ export const IntegrationsPlaceholderView = () => {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Page Access Token</label>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                  Page Access Token {fbConfig?.hasAccessToken ? '(opcional)' : ''}
+                </label>
                 <input
                   type="password"
-                  required
+                  required={!fbConfig?.hasAccessToken}
                   value={fbForm.accessToken}
                   onChange={(e) => setFbForm({...fbForm, accessToken: e.target.value})}
-                  placeholder="EA..."
+                  placeholder={fbConfig?.hasAccessToken ? 'Dejar vacío para mantener el actual' : 'EA...'}
                   className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#1877F2]"
                 />
               </div>

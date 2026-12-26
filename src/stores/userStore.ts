@@ -70,7 +70,7 @@ export const useUserStore = create<UserState>((set) => ({
         tenantId: m.tenantId,
         role: m.role,
         status: m.status, // active, pending, suspended
-        name: m.name || 'Pendiente de acceso',
+        name: m.name || (m.status === 'active' ? (m.email ? m.email.split('@')[0] : 'Usuario activo') : 'Pendiente de acceso'),
         email: m.email || '', // 'prepared' aún no tiene correo
         isActive: m.status !== 'suspended',
         allowedTools: m.allowedTools,
