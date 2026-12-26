@@ -48,7 +48,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Roboto+Condensed:wght@800;900&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=20261226w" />
+  <link rel="stylesheet" href="styles.css?v=20261226x" />
 </head>
 <body>
   <a href="#mainContent" class="skip-link">Saltar al contenido</a>
@@ -314,86 +314,157 @@
       <div class="container">
         <div class="dark-head-row" data-reveal>
           <div>
-            <span class="tilt-badge dark">02 POR DENTRO EN VIVO</span>
-            <h2 class="condensed-h2 white">MIRA SMARTFLOW<br />TRABAJAR EN TIEMPO REAL.</h2>
+            <span class="tilt-badge dark">02 RECORRIDO REAL EN VIVO</span>
+            <h2 class="condensed-h2 white">DEL PRIMER WHATSAPP<br />AL CIERRE DE COMPRA.</h2>
           </div>
-          <div class="car-controls">
-            <button type="button" class="car-arrow" id="carPrev" aria-label="Vista anterior">←</button>
-            <button type="button" class="car-arrow" id="carNext" aria-label="Siguiente vista">→</button>
+          <div class="journey-controls">
+            <button type="button" class="j-ctrl-btn is-playing" id="jPlayBtn" aria-pressed="true">⏸ Auto</button>
+            <button type="button" class="car-arrow" id="jPrev" aria-label="Paso anterior">←</button>
+            <button type="button" class="car-arrow" id="jNext" aria-label="Siguiente paso">→</button>
           </div>
         </div>
 
-        <!-- Arrakis 3D Perspective-Tilted Carousel -->
-        <div class="car-3d-stage" id="car3dStage">
-          <!-- Slide 0 -->
-          <article class="car-card is-active" data-slide="0">
-            <span class="br br-tl"></span><span class="br br-tr"></span><span class="br br-bl"></span><span class="br br-br"></span>
-            <div class="cc-top mono"><span>01 · WHATSAPP COEXISTENTE</span><span>EN VIVO ↗</span></div>
-            <h3>WhatsApp Coexistente + Multi-Agente</h3>
-            <p>Tu app móvil sigue viva en tu celular mientras todos tus asesores responden el mismo número en paralelo con acceso por PIN.</p>
-            <div class="cc-mock inbox-mock">
-              <div class="cm-row active"><b>CS</b><div><strong>Camila Solís</strong><small>¿Espacio el jueves?</small></div><span class="cm-win">23h 40m</span></div>
-              <div class="cm-row"><b>RM</b><div><strong>Roberto Méndez</strong><small>Asesor: Valeria · Activo</small></div><span class="cm-win">21h 12m</span></div>
-              <svg class="fiber-mini-svg" viewBox="0 0 260 26" fill="none" aria-hidden="true">
-                <path d="M14 13 H246" stroke="rgba(148,163,184,0.28)" stroke-width="1.5"/>
-                <path d="M14 13 H246" stroke="#34D399" stroke-width="2" class="fiber-packet"/>
-                <circle cx="14" cy="13" r="4" fill="#34D399"/>
-                <circle cx="130" cy="13" r="4" fill="#38BDF8"/>
-                <circle cx="246" cy="13" r="4" fill="#818CF8"/>
-              </svg>
-              <div class="cm-sync">Celular vivo · Meta · 4 asesores</div>
+        <!-- Interactive 5-Stage Real Lead Journey Pipeline -->
+        <div class="journey-wrap" id="leadJourney">
+          <div class="journey-rail">
+            <div class="jr-track" aria-hidden="true">
+              <span class="jr-fill" id="jrFill"></span>
+              <span class="jr-dot" id="jrDot">CS</span>
             </div>
-          </article>
-
-          <!-- Slide 1 -->
-          <article class="car-card" data-slide="1">
-            <span class="br br-tl"></span><span class="br br-tr"></span><span class="br br-bl"></span><span class="br br-br"></span>
-            <div class="cc-top mono"><span>02 · AGENTE IA 24/7</span><span>0.9S ↗</span></div>
-            <h3>Agente IA Multimodal 24/7</h3>
-            <p>Escucha notas de voz en 0.9s, analiza imágenes y califica prospectos automáticamente usando solo tus documentos reales.</p>
-            <div class="cc-mock ai-mock">
-              <div class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-              <div class="scan-chip"><span class="laser-line"></span><small class="mono">INFO REAL VERIFICADA</small><strong>Audio → Texto en 0.9s</strong></div>
-              <div class="cm-sync">Cero precios inventados · 24/7</div>
+            <div class="jr-nodes" role="tablist" aria-label="Etapas del recorrido del lead">
+              <button type="button" class="jr-node is-active" data-jstep="0" role="tab" aria-selected="true">
+                <span class="jr-num mono">01</span>
+                <strong>Entra por WhatsApp</strong>
+                <small>Móvil + PC</small>
+              </button>
+              <button type="button" class="jr-node" data-jstep="1" role="tab" aria-selected="false">
+                <span class="jr-num mono">02</span>
+                <strong>Agente IA 24/7</strong>
+                <small>Audio 0.9s</small>
+              </button>
+              <button type="button" class="jr-node" data-jstep="2" role="tab" aria-selected="false">
+                <span class="jr-num mono">03</span>
+                <strong>Multi-Agente</strong>
+                <small>Valeria · PIN</small>
+              </button>
+              <button type="button" class="jr-node" data-jstep="3" role="tab" aria-selected="false">
+                <span class="jr-num mono">04</span>
+                <strong>Auditor IA</strong>
+                <small>Score 98/100</small>
+              </button>
+              <button type="button" class="jr-node" data-jstep="4" role="tab" aria-selected="false">
+                <span class="jr-num mono">05</span>
+                <strong>Compra cerrada</strong>
+                <small>CRM Ganado ✓</small>
+              </button>
             </div>
-          </article>
+          </div>
 
-          <!-- Slide 2 -->
-          <article class="car-card" data-slide="2">
-            <span class="br br-tl"></span><span class="br br-tr"></span><span class="br br-bl"></span><span class="br br-br"></span>
-            <div class="cc-top mono"><span>03 · AUDITOR IA EN VIVO</span><span>98/100 ↗</span></div>
-            <h3>Auditor IA de Calidad Comercial</h3>
-            <p>Evalúa cada conversación de tus asesores de 0 a 100, detecta demoras y te alerta oportunidades antes de perderlas.</p>
-            <div class="cc-mock pay-mock">
-              <div class="pm-line"><span>Score promedio equipo</span><strong class="tabular">98 / 100</strong></div>
-              <div class="pm-paid"><span class="pay-wave-dot"></span>✓ 0 leads abandonados · Demora &lt; 2m</div>
-              <div class="cm-sync">Supervisión automática 24/7</div>
-            </div>
-          </article>
-
-          <!-- Slide 3 -->
-          <article class="car-card" data-slide="3">
-            <span class="br br-tl"></span><span class="br br-tr"></span><span class="br br-bl"></span><span class="br br-br"></span>
-            <div class="cc-top mono"><span>04 · CRM GRATIS ILIMITADO</span><span>$0 ↗</span></div>
-            <h3>CRM Kanban Gratis de por Vida</h3>
-            <p>Cada chat crea y avanza su oportunidad automáticamente en tu embudo con historial completo y usuarios ilimitados por $0.</p>
-            <div class="cc-mock kb-mock">
-              <div class="kb-mini">
-                <div><small>Nuevos</small><b>18</b></div>
-                <div><small>Calificados</small><b>9</b></div>
-                <div class="won"><small>Cerrados</small><b>6</b></div>
+          <div class="journey-stage">
+            <!-- Left Column: Live Progressive WhatsApp Chat -->
+            <div class="j-chat-pane" id="jChatPane">
+              <div class="j-scan-beam" aria-hidden="true"></div>
+              <div class="jc-head">
+                <div class="jc-av">CS</div>
+                <div class="jc-id">
+                  <strong>Camila Solís</strong>
+                  <div class="jc-chips">
+                    <span class="mono">Móvil + PC</span>
+                    <span class="mono jc-win">23h 59m</span>
+                  </div>
+                </div>
+                <span class="jc-owner mono" id="jChatOwner">Coexistente</span>
               </div>
-              <div class="kb-track" aria-hidden="true"><span class="kb-runner"></span></div>
-              <div class="cm-sync">Historial 100% tuyo · $0/usuario</div>
-            </div>
-          </article>
-        </div>
 
-        <div class="car-dots" id="carDots">
-          <button type="button" class="cd is-active" data-cd="0" aria-label="Slide 1"></button>
-          <button type="button" class="cd" data-cd="1" aria-label="Slide 2"></button>
-          <button type="button" class="cd" data-cd="2" aria-label="Slide 3"></button>
-          <button type="button" class="cd" data-cd="3" aria-label="Slide 4"></button>
+              <div class="jc-stream" id="jStream" aria-live="polite">
+                <div class="j-msg is-show is-current" data-jmsg="0">
+                  <div class="j-bubble in">
+                    <div class="j-voice">
+                      <span class="j-play">▶</span>
+                      <span class="mini-bars dark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                      <span class="mono">0:14</span>
+                    </div>
+                    <p>“Hola, vi el anuncio, ¿tienen espacio esta semana y precio?”</p>
+                  </div>
+                  <div class="j-pill sync mono">✓ Recibido al instante en tu celular y PC</div>
+                </div>
+
+                <div class="j-msg" data-jmsg="1">
+                  <div class="j-pill ai mono">Audio transcrito en 0.9s · Catálogo verificado</div>
+                  <div class="j-bubble out">¡Hola Camila! El plan cuesta <strong>$240 USD</strong> y tenemos espacio este jueves 10:00 AM. ¿Te lo apartamos?</div>
+                </div>
+
+                <div class="j-msg" data-jmsg="2">
+                  <div class="j-bubble in">¡Sí! Quiero apartarlo hoy, ¿me atiende un asesor?</div>
+                  <div class="j-pill handoff mono">IA pausada · Valeria (PIN #04) tomó el chat</div>
+                  <div class="j-bubble out human">¡Hola Camila! Soy Valeria, aquí tienes la confirmación y el link para apartar.</div>
+                </div>
+
+                <div class="j-msg" data-jmsg="3">
+                  <div class="j-pill audit mono">Auditor IA: 98/100 · Respuesta 42s · Cero riesgos de fuga</div>
+                </div>
+
+                <div class="j-msg" data-jmsg="4">
+                  <div class="j-bubble in">Listo Valeria, ya confirmé el pago 🙌</div>
+                  <div class="j-won-banner mono">✓ COMPRA CONFIRMADA · +$240.00 USD · ARCHIVADO EN TU CRM</div>
+                </div>
+              </div>
+
+              <div class="jc-foot">
+                <span class="mono" id="jStepCount">Paso 1 de 5</span>
+                <button type="button" class="j-advance-btn" id="jStepNextBtn">Siguiente paso →</button>
+              </div>
+            </div>
+
+            <!-- Right Column: Story Banner + Animated CRM Kanban + Live Telemetry -->
+            <div class="j-os-pane">
+              <div class="j-story">
+                <span class="mono j-story-tag" id="jTag">PASO 01 · WHATSAPP COEXISTENTE</span>
+                <h3 id="jTitle">El lead entra y se sincroniza en Móvil + PC</h3>
+                <p id="jDesc">Camila envía una nota de voz. Tu app móvil sigue intacta mientras SmartFlow abre la ventana oficial de 24h y crea el lead automáticamente en tu CRM.</p>
+              </div>
+
+              <div class="j-kanban">
+                <div class="j-kb-head mono">
+                  <span>CRM KANBAN EN VIVO</span>
+                  <span>$0 · USUARIOS ILIMITADOS</span>
+                </div>
+                <div class="j-kb-cols">
+                  <div class="j-kb-col"><small>Nuevo</small><b id="jkC0" class="tabular">18</b></div>
+                  <div class="j-kb-col"><small>Calificado</small><b id="jkC1" class="tabular">9</b></div>
+                  <div class="j-kb-col"><small>En cierre</small><b id="jkC2" class="tabular">5</b></div>
+                  <div class="j-kb-col won"><small>Ganado ✓</small><b id="jkC3" class="tabular">6</b></div>
+                </div>
+                <div class="j-kb-rail">
+                  <div class="j-kb-slots" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                  <div class="j-lead-card" id="jLeadCard">
+                    <div class="jlc-top">
+                      <span class="jlc-av">CS</span>
+                      <span class="jlc-val mono">$240</span>
+                    </div>
+                    <strong>Camila Solís</strong>
+                    <span class="jlc-tag mono" id="jCardTag">Nuevo lead</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="j-metrics">
+                <div class="j-metric">
+                  <span class="mono">VELOCIDAD</span>
+                  <strong id="jMetSpeed" class="tabular">0.2 seg</strong>
+                </div>
+                <div class="j-metric">
+                  <span class="mono">AUDITOR IA</span>
+                  <strong id="jMetAudit" class="tabular">Escaneando</strong>
+                  <div class="j-audit-meter" aria-hidden="true"><span id="jAuditBar"></span></div>
+                </div>
+                <div class="j-metric">
+                  <span class="mono">CRM BASE $0</span>
+                  <strong id="jMetCrm">Creado</strong>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Sub-chapter B: Sticky 3-Step Vertical Laser Timeline + Fanned Cards -->
@@ -787,6 +858,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261226w"></script>
+  <script src="app.js?v=20261226x"></script>
 </body>
 </html>

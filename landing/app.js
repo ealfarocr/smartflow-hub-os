@@ -446,23 +446,209 @@
     });
   });
 
-  /* ─── 8. Arrakis 3D Perspective-Tilted Carousel ─── */
-  const carCards = document.querySelectorAll('.car-card');
-  const carDots = document.querySelectorAll('.cd');
-  let activeSlide = 0;
-  function setSlide(idx) {
-    activeSlide = (idx + carCards.length) % carCards.length;
-    carCards.forEach(function (c, i) {
-      c.classList.toggle('is-active', i === activeSlide);
-      c.classList.toggle('is-after', i > activeSlide);
+  /* ─── 8. Interactive 5-Stage Real Lead Journey Pipeline ─── */
+  const JOURNEY_STEPS = [
+    {
+      tag: 'PASO 01 · WHATSAPP COEXISTENTE',
+      title: 'El lead entra y se sincroniza en Móvil + PC',
+      desc: 'Camila envía una nota de voz. Tu app móvil sigue intacta mientras SmartFlow abre la ventana oficial de 24h y crea el lead automáticamente en tu CRM.',
+      owner: 'Coexistente',
+      cardTag: 'Nuevo lead',
+      colIdx: 0,
+      counts: [18, 9, 5, 6],
+      speed: '0.2 seg',
+      auditLabel: 'Escaneando',
+      auditPct: 12,
+      crmStatus: 'Creado',
+      nextLabel: 'Siguiente paso →',
+    },
+    {
+      tag: 'PASO 02 · AGENTE IA 24/7',
+      title: 'Transcribe el audio y responde con datos reales',
+      desc: 'El Agente IA escucha la nota de voz en 0.9s, consulta solo tu información verificada y califica el interés al instante aunque estés dormido.',
+      owner: 'Agente IA 24/7',
+      cardTag: 'Calificado IA',
+      colIdx: 1,
+      counts: [17, 10, 5, 6],
+      speed: '0.9 seg',
+      auditLabel: '78 / 100',
+      auditPct: 78,
+      crmStatus: 'Calificado',
+      nextLabel: 'Siguiente paso →',
+    },
+    {
+      tag: 'PASO 03 · MULTI-AGENTE · PIN #04',
+      title: 'Valeria toma el chat y la IA se pausa sola',
+      desc: 'Tu equipo trabaja sobre el mismo número con usuarios ilimitados. Cada asesor entra con su propio PIN para saber exactamente quién atiende cada cierre.',
+      owner: 'Valeria · PIN #04',
+      cardTag: 'En cierre',
+      colIdx: 2,
+      counts: [17, 9, 6, 6],
+      speed: '42 seg',
+      auditLabel: '90 / 100',
+      auditPct: 90,
+      crmStatus: 'Asignado',
+      nextLabel: 'Siguiente paso →',
+    },
+    {
+      tag: 'PASO 04 · AUDITOR IA EN VIVO',
+      title: 'Supervisa la calidad y frena fugas de venta',
+      desc: 'El Auditor IA escanea toda la conversación en tiempo real, califica la respuesta del equipo con 98/100 y te alerta si algún lead queda sin seguimiento.',
+      owner: 'Auditor IA · 98/100',
+      cardTag: 'Auditado 98/100',
+      colIdx: 2,
+      counts: [17, 9, 6, 6],
+      speed: 'En vivo',
+      auditLabel: '98 / 100',
+      auditPct: 98,
+      crmStatus: '0 riesgos',
+      nextLabel: 'Siguiente paso →',
+    },
+    {
+      tag: 'PASO 05 · COMPRA CONFIRMADA',
+      title: 'Venta cerrada y archivada en tu CRM Base $0',
+      desc: 'Camila confirma el pago, la tarjeta avanza automáticamente a Ganado y todo el historial comercial queda respaldado de por vida en tu negocio.',
+      owner: 'Cerrado · +$240',
+      cardTag: 'Ganado · +$240',
+      colIdx: 3,
+      counts: [17, 9, 5, 7],
+      speed: '¡Cierre!',
+      auditLabel: '98 / 100',
+      auditPct: 98,
+      crmStatus: 'Archivado ✓',
+      nextLabel: '↻ Repetir recorrido',
+    },
+  ];
+
+  const jWrap = document.getElementById('leadJourney');
+  const jNodes = document.querySelectorAll('.jr-node[data-jstep]');
+  const jMsgs = document.querySelectorAll('.j-msg[data-jmsg]');
+  const jrFill = document.getElementById('jrFill');
+  const jrDot = document.getElementById('jrDot');
+  const jChatPane = document.getElementById('jChatPane');
+  const jStream = document.getElementById('jStream');
+  const jLeadCard = document.getElementById('jLeadCard');
+  const jCardTag = document.getElementById('jCardTag');
+  const jTag = document.getElementById('jTag');
+  const jTitle = document.getElementById('jTitle');
+  const jDesc = document.getElementById('jDesc');
+  const jChatOwner = document.getElementById('jChatOwner');
+  const jStepCount = document.getElementById('jStepCount');
+  const jStepNextBtn = document.getElementById('jStepNextBtn');
+  const jMetSpeed = document.getElementById('jMetSpeed');
+  const jMetAudit = document.getElementById('jMetAudit');
+  const jAuditBar = document.getElementById('jAuditBar');
+  const jMetCrm = document.getElementById('jMetCrm');
+  const jPlayBtn = document.getElementById('jPlayBtn');
+  const jPrev = document.getElementById('jPrev');
+  const jNext = document.getElementById('jNext');
+  const jkEls = [0, 1, 2, 3].map(function (i) { return document.getElementById('jkC' + i); });
+
+  let jActive = 0;
+  let jTimer = null;
+  let jAutoEnabled = !reducedMotion;
+  let jUserPaused = false;
+  let jInView = false;
+
+  function setJourneyStep(idx) {
+    if (!jWrap) return;
+    jActive = (idx + JOURNEY_STEPS.length) % JOURNEY_STEPS.length;
+    const st = JOURNEY_STEPS[jActive];
+    const pct = jActive * 25;
+
+    if (jrFill) jrFill.style.width = pct + '%';
+    if (jrDot) jrDot.style.left = pct + '%';
+
+    jNodes.forEach(function (n, i) {
+      n.classList.toggle('is-active', i === jActive);
+      n.classList.toggle('is-done', i < jActive);
+      n.setAttribute('aria-selected', i === jActive ? 'true' : 'false');
     });
-    carDots.forEach(function (d, i) { d.classList.toggle('is-active', i === activeSlide); });
+
+    jMsgs.forEach(function (m) {
+      const mi = Number(m.dataset.jmsg);
+      m.classList.toggle('is-show', mi <= jActive);
+      m.classList.toggle('is-current', mi === jActive);
+    });
+
+    if (jChatPane) jChatPane.classList.toggle('is-scanning', jActive === 3);
+    if (jLeadCard) {
+      jLeadCard.style.transform = 'translateX(' + (st.colIdx * 100) + '%)';
+      jLeadCard.classList.toggle('is-audited', jActive === 3);
+      jLeadCard.classList.toggle('is-won', jActive === 4);
+    }
+    if (jCardTag) jCardTag.textContent = st.cardTag;
+
+    jkEls.forEach(function (el, i) { if (el) el.textContent = String(st.counts[i]); });
+    if (jTag) jTag.textContent = st.tag;
+    if (jTitle) jTitle.textContent = st.title;
+    if (jDesc) jDesc.textContent = st.desc;
+    if (jChatOwner) jChatOwner.textContent = st.owner;
+    if (jStepCount) jStepCount.textContent = 'Paso ' + (jActive + 1) + ' de ' + JOURNEY_STEPS.length;
+    if (jStepNextBtn) jStepNextBtn.textContent = st.nextLabel;
+    if (jMetSpeed) jMetSpeed.textContent = st.speed;
+    if (jMetAudit) jMetAudit.textContent = st.auditLabel;
+    if (jAuditBar) jAuditBar.style.width = st.auditPct + '%';
+    if (jMetCrm) jMetCrm.textContent = st.crmStatus;
+
+    if (jStream) {
+      setTimeout(function () { jStream.scrollTop = jStream.scrollHeight; }, 40);
+    }
   }
-  document.getElementById('carPrev').addEventListener('click', function () { setSlide(activeSlide - 1); });
-  document.getElementById('carNext').addEventListener('click', function () { setSlide(activeSlide + 1); });
-  carCards.forEach(function (c, i) { c.addEventListener('click', function () { setSlide(i); }); });
-  carDots.forEach(function (d, i) { d.addEventListener('click', function () { setSlide(i); }); });
-  setSlide(0);
+
+  function syncPlayBtn() {
+    if (!jPlayBtn) return;
+    jPlayBtn.classList.toggle('is-playing', jAutoEnabled);
+    jPlayBtn.setAttribute('aria-pressed', jAutoEnabled ? 'true' : 'false');
+    jPlayBtn.textContent = jAutoEnabled ? '⏸ Auto' : '▶ Auto';
+  }
+  function stopJourneyTimer() {
+    if (jTimer) { clearInterval(jTimer); jTimer = null; }
+  }
+  function startJourneyTimer() {
+    stopJourneyTimer();
+    if (!jAutoEnabled || !jInView || reducedMotion) return;
+    jTimer = setInterval(function () { setJourneyStep(jActive + 1); }, 3800);
+  }
+  function pauseByUser() {
+    jAutoEnabled = false;
+    jUserPaused = true;
+    stopJourneyTimer();
+    syncPlayBtn();
+  }
+
+  if (jPlayBtn) {
+    jPlayBtn.addEventListener('click', function () {
+      jAutoEnabled = !jAutoEnabled;
+      jUserPaused = !jAutoEnabled;
+      syncPlayBtn();
+      if (jAutoEnabled) {
+        jInView = true;
+        startJourneyTimer();
+      } else {
+        stopJourneyTimer();
+      }
+    });
+  }
+  if (jPrev) jPrev.addEventListener('click', function () { pauseByUser(); setJourneyStep(jActive - 1); });
+  if (jNext) jNext.addEventListener('click', function () { pauseByUser(); setJourneyStep(jActive + 1); });
+  if (jStepNextBtn) jStepNextBtn.addEventListener('click', function () { pauseByUser(); setJourneyStep(jActive + 1); });
+  jNodes.forEach(function (n) {
+    n.addEventListener('click', function () { pauseByUser(); setJourneyStep(Number(n.dataset.jstep)); });
+  });
+
+  if (jWrap && 'IntersectionObserver' in window) {
+    const jObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        jInView = en.isIntersecting;
+        if (jInView && !jUserPaused && jAutoEnabled) startJourneyTimer();
+        else if (!jInView) stopJourneyTimer();
+      });
+    }, { threshold: 0.25 });
+    jObs.observe(jWrap);
+  }
+  syncPlayBtn();
+  setJourneyStep(0);
 
   /* ─── 9. Industry Simulator (5 Core Pillars Focus) ─── */
   const INDUSTRIES = {
