@@ -116,7 +116,7 @@ export const ToolOnboardingBar = ({ pathname }: ToolOnboardingBarProps) => {
         type="button"
         onClick={handleTriggerClick}
         title={`Guía paso a paso: ${progress.percent}% completado`}
-        className={`inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-full border text-[11px] font-bold transition-all shrink-0 ${
+        className={`inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-full border text-[11px] font-bold transition-all shrink-0 whitespace-nowrap ${
           progress.isComplete
             ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15'
             : 'bg-white/90 dark:bg-slate-800/90 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#1877F2]'

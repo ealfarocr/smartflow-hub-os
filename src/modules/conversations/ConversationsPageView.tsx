@@ -11,11 +11,12 @@ import { MessageSquare } from 'lucide-react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useWhatsappWindow } from '@/hooks/useWhatsappWindow';
 import {
-  Search, Send, Phone, MoreVertical, UserCircle,
+  Search, Send, Phone, MoreVertical,
   MessageSquareText, Loader2, CheckCheck, Check, AlertCircle,
   LayoutTemplate, ArrowLeft, Zap, CreditCard,
   Camera, Globe, Sparkles, UserPlus, Package, Users, ArrowRight,
   FileText, Download, X, Bot, Settings2, Paperclip, Mic, Play, Trash2, RotateCcw,
+  PanelRight, Copy,
 } from 'lucide-react';
 import { playModuleLaunchSound } from '@/utils/uiSounds';
 import { VoiceRecorder } from '@/utils/audioRecorder';
@@ -51,6 +52,14 @@ import {
   progressPercent, readyToSend, statusLine, validateMediaFile,
 } from './mediaUpload';
 import { AudioMessagePlayer } from './components/AudioMessagePlayer';
+import { ContactContextPanel } from './ContactContextPanel';
+import {
+  formatDayDividerLabel,
+  formatFriendlySendError,
+  getAvatarGradient,
+  getContactInitials,
+  isSameCalendarDay,
+} from './inboxUiHelpers';
 
 // Hoy: solo hora (como antes). Otro día: día + mes + hora, para no confundir
 // mensajes de distintos días cuando solo se mostraba la hora.
@@ -86,7 +95,8 @@ export const ConversationsPageView = () => {
   const { leads } = useLeadStore();
   const [showQuickTemplates, setShowQuickTemplates] = useState(false);
   const [showQuotaPanel, setShowQuotaPanel] = useState(false);
-  const [showToolsPanel, setShowToolsPanel] = useState(false);
+  const [showContactPanel, setShowContactPanel] = useState(true);
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const [showCameraChoice, setShowCameraChoice] = useState(false);
   // Live Video: grabar dentro de SmartFlow (MP4 H.264/AAC) en vez de la cámara nativa.
   // Si el navegador no lo soporta, o la cámara/grabador falla una vez, se usa la cámara nativa de siempre.
@@ -871,9 +881,9 @@ export const ConversationsPageView = () => {
     );
   };
 
-  const scoreColor = (s: number) => s > 70 ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
-    : s > 30 ? 'text-amber-600 bg-amber-50 border-amber-200'
-    : 'text-red-600 bg-red-50 border-red-200';
+  const scoreColor = (s: number) => s > 70 ? 'text-emerald-700 bg-emerald-500/12 border-emerald-500/25 dark:text-emerald-300'
+    : s > 30 ? 'text-amber-700 bg-amber-500/12 border-amber-500/25 dark:text-amber-300'
+    : 'text-rose-700 bg-rose-500/10 border-rose-500/20 dark:text-rose-300';
 
   const getConvQualification = (c: typeof conversations[number]): 'qualified' | 'disqualified' | 'pending' => {
     const lead = leads.find(l => l.id === c.leadId);
@@ -899,6 +909,7 @@ export const ConversationsPageView = () => {
 
   const qualifiedCount = scopedConversations.filter(c => getConvQualification(c) === 'qualified').length;
   const disqualifiedCount = scopedConversations.filter(c => getConvQualification(c) === 'disqualified').length;
+  const unreadChatsCount = scopedConversations.filter(c => (c.unreadCount || 0) > 0).length;
   const todayChatsCount = (() => {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
@@ -915,6 +926,7 @@ export const ConversationsPageView = () => {
       c.lastMessage?.toLowerCase().includes(search.toLowerCase())
     )
     .filter(c => {
+      if (onlyUnread && (c.unreadCount || 0) <= 0) return false;
       if (qualFilter === 'all') return true;
       return getConvQualification(c) === qualFilter;
     })
@@ -957,14 +969,17 @@ export const ConversationsPageView = () => {
       )}
 
       {/* ── Sidebar ── */}
-      <div className={`${activeChat ? 'hidden md:flex' : 'flex'} w-full md:w-76 flex-col border-r border-slate-200/70 dark:border-white/[0.07] bg-white dark:bg-[#0E1525]`}>
+      <div className={`${activeChat ? 'hidden md:flex' : 'flex'} w-full md:w-80 xl:w-[336px] shrink-0 flex-col border-r border-slate-200/70 dark:border-white/[0.07] bg-white/95 dark:bg-[#0E1525]`}>
 
         {/* Sidebar header */}
-        <div className="px-3.5 pt-3.5 pb-3 space-y-2.5 border-b border-slate-100 dark:border-white/[0.06]">
+        <div className="px-3.5 pt-3.5 pb-3 space-y-2.5 border-b border-slate-100/90 dark:border-white/[0.06]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              <span className="font-display text-xs font-bold text-slate-900 dark:text-white truncate">Conversaciones</span>
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)]" />
+              </span>
+              <span className="font-display text-sm font-bold text-slate-900 dark:text-white truncate">Conversaciones</span>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               <button
@@ -985,13 +1000,29 @@ export const ConversationsPageView = () => {
               </button>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/60 dark:border-white/[0.06] text-[11px] tabular-nums">
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-1 px-2 py-1.5 rounded-2xl bg-gradient-to-r from-sky-50/80 via-slate-50 to-emerald-50/60 dark:from-white/[0.04] dark:via-white/[0.03] dark:to-white/[0.04] border border-slate-200/70 dark:border-white/[0.06] text-[11px] tabular-nums">
+            <div className="flex items-center gap-1 px-1.5">
               <span className="text-slate-400 font-medium">Hoy</span>
               <span className="font-bold text-emerald-600 dark:text-emerald-400">{todayChatsCount}</span>
             </div>
-            <div className="h-3 w-px bg-slate-200 dark:bg-white/[0.08]" />
-            <div className="flex items-center gap-1.5">
+            <div className="h-3.5 w-px bg-slate-200/80 dark:bg-white/[0.08]" />
+            <button
+              type="button"
+              onClick={() => setOnlyUnread(v => !v)}
+              title="Filtrar conversaciones sin leer"
+              className={`flex items-center gap-1 px-2 py-0.5 rounded-full transition-all ${
+                onlyUnread
+                  ? 'bg-[#1877F2] text-white shadow-[0_2px_8px_rgba(24,119,242,0.35)]'
+                  : 'hover:bg-white dark:hover:bg-white/[0.08] text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <span className={`font-medium ${onlyUnread ? 'text-white/90' : 'text-slate-400'}`}>Sin leer</span>
+              <span className={`font-bold ${onlyUnread ? 'text-white' : unreadChatsCount > 0 ? 'text-[#1877F2] dark:text-sky-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                {unreadChatsCount}
+              </span>
+            </button>
+            <div className="h-3.5 w-px bg-slate-200/80 dark:bg-white/[0.08]" />
+            <div className="flex items-center gap-1 px-1.5">
               <span className="text-slate-400 font-medium">Total</span>
               <span className="font-bold text-slate-800 dark:text-white">{scopedConversations.length}</span>
             </div>
@@ -1001,8 +1032,18 @@ export const ConversationsPageView = () => {
             <input
               type="text" value={search} onChange={e => setSearch(e.target.value)}
               placeholder="Buscar conversación…"
-              className="w-full pl-8 pr-3 py-2 bg-slate-100/80 dark:bg-white/[0.05] border border-transparent focus:border-[#1877F2]/40 focus:bg-white dark:focus:bg-[#0A101E] rounded-xl text-xs font-medium outline-none transition-all"
+              className="w-full pl-8 pr-8 py-2 bg-slate-100/80 dark:bg-white/[0.05] border border-transparent focus:border-[#1877F2]/40 focus:bg-white dark:focus:bg-[#0A101E] focus:shadow-[0_0_0_3px_rgba(24,119,242,0.08)] rounded-xl text-xs font-medium outline-none transition-all"
             />
+            {search.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Limpiar búsqueda"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-white/10 transition-colors"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-100/80 dark:bg-white/[0.04]">
             <button
@@ -1042,7 +1083,7 @@ export const ConversationsPageView = () => {
         </div>
 
         {/* Conversation list */}
-        <div className="flex-1 overflow-y-auto scrollbar-hide">
+        <div className="flex-1 overflow-y-auto scrollbar-hide py-1.5">
           {isLoadingInbox && (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="w-5 h-5 text-[#1877F2] animate-spin" />
@@ -1051,7 +1092,18 @@ export const ConversationsPageView = () => {
           {filteredConvs.length === 0 && !isLoadingInbox && (
             <div className="px-4 py-10 text-center">
               <MessageSquareText className="w-8 h-8 text-slate-200 dark:text-slate-700 mx-auto mb-2" />
-              <p className="text-xs text-slate-400">Sin conversaciones</p>
+              <p className="text-xs text-slate-400">
+                {onlyUnread ? 'No tenés mensajes sin leer' : 'Sin conversaciones'}
+              </p>
+              {onlyUnread && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyUnread(false)}
+                  className="mt-2 text-[11px] font-bold text-[#1877F2] hover:underline"
+                >
+                  Ver todas
+                </button>
+              )}
             </div>
           )}
           {filteredConvs.map(conv => {
@@ -1063,59 +1115,65 @@ export const ConversationsPageView = () => {
             const qualStatus = getConvQualification(conv);
             const isQualified = qualStatus === 'qualified';
             const isDisqualified = qualStatus === 'disqualified';
+            const isSelected = activeConversation === conv.id;
+            const channelDotClass =
+              conv.source === 'instagram'
+                ? 'bg-pink-500'
+                : conv.source === 'facebook'
+                  ? 'bg-blue-500'
+                  : 'bg-emerald-500';
             return (
             <div key={conv.id} onClick={() => setActiveConversation(conv.id)}
-              className={`px-4 py-3 cursor-pointer border-b border-slate-100 dark:border-slate-700/50 transition-all ${
+              className={`mx-2 my-1 px-3 py-2.5 rounded-2xl cursor-pointer transition-all duration-150 ${
                 isQualified
-                  ? activeConversation === conv.id
-                    ? 'bg-emerald-100/90 dark:bg-emerald-950/50 border-l-4 border-l-emerald-600'
-                    : 'bg-emerald-50/85 dark:bg-emerald-950/25 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/40 border-l-4 border-l-emerald-500'
+                  ? isSelected
+                    ? 'bg-gradient-to-r from-emerald-500/14 via-emerald-500/8 to-white dark:from-emerald-950/60 dark:to-[#131D30] ring-1 ring-emerald-500/35 shadow-sm'
+                    : 'bg-emerald-50/70 dark:bg-emerald-950/20 hover:bg-emerald-100/60 dark:hover:bg-emerald-950/35 ring-1 ring-emerald-500/20'
                   : isDisqualified
-                    ? activeConversation === conv.id
-                      ? 'bg-slate-200/80 dark:bg-slate-800/80 border-l-2 border-l-slate-400 opacity-75 grayscale'
-                      : 'bg-slate-100/70 dark:bg-slate-900/60 hover:bg-slate-200/50 border-l-2 border-l-slate-300 dark:border-l-slate-600 opacity-55 grayscale'
-                    : activeConversation === conv.id
-                      ? 'bg-[#1877F2]/8 border-l-2 border-l-[#1877F2]'
+                    ? isSelected
+                      ? 'bg-slate-200/75 dark:bg-slate-800/80 ring-1 ring-slate-300 opacity-80 grayscale'
+                      : 'bg-slate-100/50 dark:bg-slate-900/40 hover:bg-slate-100 opacity-60 grayscale'
+                    : isSelected
+                      ? 'bg-gradient-to-r from-[#1877F2]/[0.09] via-[#1877F2]/[0.04] to-white dark:from-[#1877F2]/20 dark:to-[#131D30] ring-1 ring-[#1877F2]/25 shadow-sm'
                       : unread
-                        ? 'bg-white dark:bg-slate-800/60 hover:bg-slate-50 dark:hover:bg-slate-800 border-l-2 border-l-[#1877F2]'
-                        : 'hover:bg-white dark:hover:bg-slate-800 border-l-2 border-l-transparent'
+                        ? 'bg-white dark:bg-slate-800/60 hover:bg-sky-50/60 dark:hover:bg-slate-800 ring-1 ring-slate-200/80 dark:ring-white/[0.08] shadow-[0_1px_4px_rgba(15,23,42,0.04)]'
+                        : 'hover:bg-slate-50/90 dark:hover:bg-white/[0.04]'
               }`}
             >
               <div className="flex items-start gap-2.5">
                 <div className="relative shrink-0 mt-0.5">
-                  <div className={`w-9 h-9 rounded-full flex items-center justify-center ${
-                    isQualified
-                      ? 'bg-emerald-100 dark:bg-emerald-900/50 ring-2 ring-emerald-500'
-                      : 'bg-slate-200 dark:bg-slate-700'
+                  <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${getAvatarGradient(conv.contactName || conv.phoneE164 || conv.id)} flex items-center justify-center font-display text-xs font-bold shadow-sm ${
+                    isQualified ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-white dark:ring-offset-[#0E1525]' : ''
                   }`}>
-                    <UserCircle className={`w-5 h-5 ${isQualified ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`} />
+                    {getContactInitials(conv.contactName)}
                   </div>
+                  <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white dark:border-[#0E1525] ${channelDotClass}`} />
                   {conv.aiSentiment && (
-                    <span className="absolute -top-1 -right-1 text-[10px] leading-none">
+                    <span className="absolute -top-1 -right-1 text-[10px] leading-none bg-white dark:bg-[#0E1525] rounded-full shadow-sm">
                       {conv.aiSentiment === 'positive' ? '😊' : conv.aiSentiment === 'critical' ? '😡' : '😐'}
                     </span>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-0.5">
-                    <span className={`text-sm truncate max-w-[38%] sm:max-w-[115px] ${
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <span className={`text-[13px] truncate ${
                       isQualified
-                        ? 'font-black text-emerald-950 dark:text-emerald-100'
+                        ? 'font-bold text-emerald-950 dark:text-emerald-100'
                         : isDisqualified
                           ? 'font-medium text-slate-400 line-through decoration-slate-300'
                           : unread
-                            ? 'font-black text-slate-900 dark:text-white'
-                            : 'font-medium text-slate-500 dark:text-slate-400'
+                            ? 'font-bold text-slate-900 dark:text-white'
+                            : 'font-semibold text-slate-700 dark:text-slate-200'
                     }`}>{conv.contactName}</span>
-                    <div className="flex items-center gap-1 shrink-0 ml-1">
+                    <div className="flex items-center gap-1.5 shrink-0 ml-1">
                       {unread && !isDisqualified && (
-                        <span className={`min-w-[18px] h-[18px] px-1 text-white text-[10px] font-black rounded-full flex items-center justify-center ${
-                          isQualified ? 'bg-emerald-600' : 'bg-[#1877F2]'
+                        <span className={`min-w-[18px] h-[18px] px-1 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-sm ${
+                          isQualified ? 'bg-emerald-600 shadow-emerald-500/30' : 'bg-[#1877F2] shadow-[#1877F2]/35'
                         }`}>
                           {conv.unreadCount > 9 ? '9+' : conv.unreadCount}
                         </span>
                       )}
-                      <span className="text-[10px] text-slate-400">
+                      <span className={`text-[10px] tabular-nums ${unread ? 'font-bold text-[#1877F2] dark:text-sky-400' : 'text-slate-400'}`}>
                         {conv.lastMessageDate ? formatChatTimestamp(conv.lastMessageDate) : ''}
                       </span>
                     </div>
@@ -1125,12 +1183,12 @@ export const ConversationsPageView = () => {
                       ? 'text-slate-400'
                       : unread
                         ? 'text-slate-700 dark:text-slate-200 font-semibold'
-                        : 'text-slate-400'
+                        : 'text-slate-500 dark:text-slate-400'
                   }`}>{conv.lastMessage || 'Nuevo chat'}</p>
-                  <div className="flex items-center justify-between mt-1.5">
-                    <div className="flex items-center gap-1 flex-wrap">
+                  <div className="flex items-center justify-between mt-1.5 gap-1">
+                    <div className="flex items-center gap-1 flex-wrap min-w-0">
                       {isQualified && (
-                        <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
+                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
                           ✓ Calificado
                         </span>
                       )}
@@ -1141,18 +1199,18 @@ export const ConversationsPageView = () => {
                       )}
                       <WhatsappWindowBadge lastInboundDate={conv.lastInboundDate || (conv.lastMessageSender === 'lead' ? conv.lastMessageDate : null)} />
                       {isSeguimiento && !isDisqualified && (
-                        <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400">
+                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-400">
                           Seguimiento
                         </span>
                       )}
                       {isAgendado && !isDisqualified && (
-                        <span className="text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400">
+                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400">
                           Agendado
                         </span>
                       )}
                     </div>
                     {conv.advisorId && (
-                      <span className="text-[9px] font-bold text-slate-400 bg-slate-100 dark:bg-slate-700 px-1.5 py-0.5 rounded-full shrink-0">
+                      <span className="text-[9px] font-semibold text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-white/[0.08] px-1.5 py-0.5 rounded-full shrink-0">
                         {/* Fallback (m.userId || m.id) — un asesor prepared/pending recién
                             asignado por Multi-Agente no tiene userId todavía (solo el id de
                             membership), y sin este fallback el badge mostraba "Agente" genérico
@@ -1170,29 +1228,37 @@ export const ConversationsPageView = () => {
       </div>
 
       {/* ── Chat area ── */}
-      <div className={`${!activeChat ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-[#f0f2f5] dark:bg-[#0b141a] w-full md:w-auto overflow-hidden`}>
+      <div
+        className={`${!activeChat ? 'hidden md:flex' : 'flex'} flex-1 flex-col bg-gradient-to-b from-[#f8fbff] via-[#f4f7fc] to-[#eef4fb] dark:from-[#0b1320] dark:via-[#0d1726] dark:to-[#0a101b] w-full md:w-auto overflow-hidden min-w-0`}
+      >
         {activeChat ? (
           <>
             {/* Chat header */}
-            <div className="bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700 px-3 sm:px-5 py-3 shrink-0 shadow-sm">
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-4">
+            <div className="bg-white/90 dark:bg-[#111A2E]/90 backdrop-blur-md border-b border-slate-200/70 dark:border-white/[0.07] px-3 sm:px-5 py-3 shrink-0 shadow-[0_2px_12px_rgba(15,23,42,0.03)]">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
                 <button onClick={() => setActiveConversation('')} aria-label="Volver a las conversaciones" className="md:hidden p-1.5 -m-1.5 text-slate-400 hover:text-slate-600">
                   <ArrowLeft className="w-5 h-5" />
                 </button>
 
                 {/* Avatar + info */}
                 <div className="relative shrink-0">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center">
-                    <UserCircle className="w-7 h-7 text-slate-300" />
+                  <div className={`w-10 h-10 rounded-full bg-gradient-to-br ${getAvatarGradient(activeChat.contactName || activeChat.phoneE164 || activeChat.id)} flex items-center justify-center font-display text-sm font-bold shadow-sm`}>
+                    {getContactInitials(activeChat.contactName)}
                   </div>
-                  <div className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white dark:border-slate-800 rounded-full" />
+                  <div className={`absolute bottom-0 right-0 w-3 h-3 border-2 border-white dark:border-[#111A2E] rounded-full ${
+                    windowInfo.status === 'active'
+                      ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]'
+                      : windowInfo.status === 'expiring'
+                        ? 'bg-amber-400'
+                        : 'bg-slate-300 dark:bg-slate-600'
+                  }`} />
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <h2 className="font-black text-slate-900 dark:text-white text-sm truncate">{activeChat.contactName}</h2>
+                    <h2 className="font-display font-bold text-slate-900 dark:text-white text-sm truncate">{activeChat.contactName}</h2>
                     {getSourceIcon(activeChat.source)}
                     {getConvQualification(activeChat) === 'qualified' && (
-                      <span className="text-[10px] font-black uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-600 text-white shrink-0">
                         ✓ Calificado
                       </span>
                     )}
@@ -1202,11 +1268,27 @@ export const ConversationsPageView = () => {
                       </span>
                     )}
                   </div>
-                  <p className="text-[10px] text-slate-400">
-                    {activeChat.phoneE164 || activeChat.phoneRaw
-                      ? (activeChat.phoneE164 || activeChat.phoneRaw)
-                      : activeChat.source === 'instagram' ? 'Instagram DM' : 'Messenger'}
-                  </p>
+                  {activeChat.phoneE164 || activeChat.phoneRaw ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const phone = activeChat.phoneE164 || activeChat.phoneRaw || '';
+                        if (phone && navigator.clipboard) {
+                          navigator.clipboard.writeText(phone).catch(() => {});
+                          addToast('Número copiado', 'success');
+                        }
+                      }}
+                      title="Copiar número"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-[#1877F2] transition-colors"
+                    >
+                      <span>{activeChat.phoneE164 || activeChat.phoneRaw}</span>
+                      <Copy className="w-2.5 h-2.5 opacity-60" />
+                    </button>
+                  ) : (
+                    <p className="text-[11px] text-slate-400">
+                      {activeChat.source === 'instagram' ? 'Instagram DM' : 'Messenger'}
+                    </p>
+                  )}
                 </div>
 
                 {/* Tomar conversación — Modo Libre; con asignación automática solo Owner/Admin (contingencia). En móvil baja a una fila propia (order-last + w-full) para no invadir nombre/teléfono/acciones. */}
@@ -1215,7 +1297,7 @@ export const ConversationsPageView = () => {
                     onClick={() => handleClaim(activeChat.id)}
                     disabled={isClaiming}
                     aria-label="Tomar conversación"
-                    className="order-last w-full justify-center sm:order-none sm:w-auto flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 px-3 py-1.5 rounded-xl shrink-0 text-[10px] font-black uppercase tracking-tight hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors disabled:opacity-50"
+                    className="order-last w-full justify-center sm:order-none sm:w-auto flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 text-emerald-600 dark:text-emerald-400 px-3 py-1.5 rounded-full shrink-0 text-[10px] font-black uppercase tracking-tight hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors disabled:opacity-50"
                     title="Tomar esta conversación sin asignar"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
@@ -1225,12 +1307,12 @@ export const ConversationsPageView = () => {
 
                 {/* Assign agent — solo Owner/Admin; oculto en móvil */}
                 {isAdmin && (
-                  <div className="hidden md:flex items-center gap-1.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-3 py-1.5 rounded-xl shrink-0">
+                  <div className="hidden md:flex items-center gap-1.5 bg-slate-50/90 dark:bg-white/[0.05] border border-slate-200/80 dark:border-white/10 px-3 py-1.5 rounded-full shrink-0 hover:border-[#1877F2]/30 transition-colors">
                     <UserPlus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <select
                       value={activeChat.advisorId || ''}
                       onChange={e => handleAssignAgent(activeChat.id, e.target.value)}
-                      className="bg-transparent text-[10px] font-bold text-slate-600 dark:text-slate-400 outline-none cursor-pointer max-w-[90px]"
+                      className="bg-transparent text-[11px] font-semibold text-slate-700 dark:text-slate-200 outline-none cursor-pointer max-w-[140px]"
                     >
                       <option value="">Sin asignar</option>
                       {team.map(m => {
@@ -1248,7 +1330,10 @@ export const ConversationsPageView = () => {
                 )}
 
                 {/* Lead Score — oculto en móvil */}
-                <div className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-black shrink-0 ${scoreColor(activeChat.aiScore || 0)}`}>
+                <div
+                  title="Puntaje de calificación IA (0–100)"
+                  className={`hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold shrink-0 tabular-nums ${scoreColor(activeChat.aiScore || 0)}`}
+                >
                   <Zap className="w-3.5 h-3.5 fill-current" />
                   <span>{activeChat.aiScore || 0}</span>
                 </div>
@@ -1268,20 +1353,20 @@ export const ConversationsPageView = () => {
                         : `/crm?search=${encodeURIComponent(q)}`;
                       navigate(targetUrl);
                     }}
-                    className="flex flex-col items-center gap-0.5 w-11 h-11 justify-center rounded-xl hover:bg-blue-50 dark:hover:bg-[#1877F2]/15 text-[#1877F2] dark:text-sky-300 transition-colors"
+                    className="flex flex-col items-center gap-0.5 w-10 h-10 justify-center rounded-xl hover:bg-blue-50 dark:hover:bg-[#1877F2]/15 text-[#1877F2] dark:text-sky-300 transition-colors"
                     title="Ver cliente en el CRM"
                   >
                     <Users className="w-4 h-4" />
-                    <span className="text-[9px] font-black hidden sm:block">CRM</span>
+                    <span className="text-[9px] font-bold hidden sm:block">CRM</span>
                   </button>
                   <button
                     onClick={() => {
                       const phone = activeChat.phoneRaw || activeChat.phoneE164;
                       phone ? window.open(`tel:${phone}`, '_self') : addToast('Sin número válido', 'error');
                     }}
-                    className="flex flex-col items-center gap-0.5 w-11 h-11 justify-center rounded-xl hover:bg-blue-50 text-[#1877F2] transition-colors" title="Llamar">
+                    className="flex flex-col items-center gap-0.5 w-10 h-10 justify-center rounded-xl hover:bg-blue-50 dark:hover:bg-white/[0.06] text-[#1877F2] dark:text-sky-300 transition-colors" title="Llamar">
                     <Phone className="w-4 h-4" />
-                    <span className="text-[9px] font-black hidden sm:block">Llamar</span>
+                    <span className="text-[9px] font-bold hidden sm:block">Llamar</span>
                   </button>
                   <button
                     onClick={async () => {
@@ -1289,30 +1374,66 @@ export const ConversationsPageView = () => {
                       await toggleBot(activeChat.id, on);
                       addToast(on ? '🤖 Bot activado' : '👤 Bot desactivado', 'success');
                     }}
-                    className={`flex flex-col items-center gap-0.5 w-11 h-11 justify-center rounded-xl transition-colors ${
-                      (activeChat as any).botEnabled ? 'bg-emerald-50 text-emerald-600' : 'hover:bg-slate-100 text-slate-400'
+                    className={`flex flex-col items-center gap-0.5 w-10 h-10 justify-center rounded-xl transition-colors ${
+                      (activeChat as any).botEnabled ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' : 'hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-400'
                     }`} title="Bot IA">
                     <Bot className="w-4 h-4" />
-                    <span className="text-[9px] font-black hidden sm:block">{(activeChat as any).botEnabled ? 'Bot ON' : 'Bot OFF'}</span>
+                    <span className="text-[9px] font-bold hidden sm:block">{(activeChat as any).botEnabled ? 'Bot ON' : 'Bot OFF'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowContactPanel(v => !v)}
+                    className={`hidden xl:flex flex-col items-center gap-0.5 w-10 h-10 justify-center rounded-xl transition-colors ${
+                      showContactPanel
+                        ? 'bg-[#1877F2]/12 text-[#1877F2] dark:text-sky-300'
+                        : 'hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-400'
+                    }`}
+                    title={showContactPanel ? 'Ocultar ficha del cliente' : 'Mostrar ficha del cliente'}
+                  >
+                    <PanelRight className="w-4 h-4" />
+                    <span className="text-[9px] font-bold">Ficha</span>
                   </button>
                   <button
                     onClick={() => addToast(`${activeChat.contactName} · ${activeChat.phoneE164 || 'Sin número'}`, 'info')}
-                    className="flex flex-col items-center gap-0.5 w-10 h-11 justify-center rounded-xl hover:bg-slate-100 text-slate-400 transition-colors" title="Opciones">
+                    className="flex flex-col items-center gap-0.5 w-9 h-10 justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/[0.06] text-slate-400 transition-colors" title="Opciones">
                     <MoreVertical className="w-4 h-4" />
-                    <span className="text-[9px] font-black hidden sm:block">Más</span>
+                    <span className="text-[9px] font-bold hidden sm:block">Más</span>
                   </button>
                 </div>
               </div>
             </div>
 
             {/* Messages */}
-            <div ref={messagesScrollRef} className="flex-1 overflow-y-auto overflow-x-hidden px-3 md:px-6 py-4 space-y-3 scrollbar-hide">
-              {activeMessages.map(msg => (
-                <div key={msg.id} className={`flex flex-col ${msg.sender === 'advisor' ? 'items-end' : 'items-start'}`}>
-                  <div className={`max-w-[85%] md:max-w-[72%] rounded-2xl px-3 md:px-4 py-3 shadow-sm ${
+            <div
+              ref={messagesScrollRef}
+              className="flex-1 overflow-y-auto overflow-x-hidden px-3 md:px-6 py-5 scrollbar-hide"
+              style={{
+                backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px)',
+                backgroundSize: '22px 22px',
+              }}
+            >
+              <div className="max-w-4xl mx-auto w-full space-y-3">
+              {activeMessages.map((msg, idx) => {
+                const prevMsg = idx > 0 ? activeMessages[idx - 1] : null;
+                const showDayDivider =
+                  Boolean(msg.timestamp) &&
+                  (!prevMsg || !isSameCalendarDay(prevMsg.timestamp, msg.timestamp));
+                const dayLabel = showDayDivider && msg.timestamp ? formatDayDividerLabel(msg.timestamp) : '';
+                const friendlyError = formatFriendlySendError(msg.errorMessage);
+                return (
+                <div key={msg.id} className="space-y-3">
+                  {dayLabel && (
+                    <div className="flex justify-center py-1">
+                      <span className="px-3 py-1 rounded-full bg-white/90 dark:bg-[#131D30]/90 border border-slate-200/80 dark:border-white/10 shadow-[0_2px_8px_rgba(15,23,42,0.05)] text-[10px] font-bold text-slate-500 dark:text-slate-300 uppercase tracking-wider backdrop-blur-sm">
+                        {dayLabel}
+                      </span>
+                    </div>
+                  )}
+                  <div className={`flex flex-col ${msg.sender === 'advisor' ? 'items-end' : 'items-start'}`}>
+                  <div className={`max-w-[85%] md:max-w-[72%] rounded-2xl px-3.5 md:px-4 py-2.5 ${
                     msg.sender === 'advisor'
-                      ? 'bg-[#d9fdd3] dark:bg-[#005c4b] text-slate-900 dark:text-white rounded-tr-none'
-                      : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white rounded-tl-none'
+                      ? 'bg-gradient-to-br from-[#e7fbe9] to-[#d6f6da] dark:from-[#065f46] dark:to-[#044e3b] border border-emerald-200/70 dark:border-emerald-700/40 text-slate-900 dark:text-white rounded-tr-md shadow-[0_2px_10px_rgba(16,185,129,0.1)]'
+                      : 'bg-white dark:bg-[#152036] border border-slate-200/70 dark:border-white/[0.08] text-slate-900 dark:text-white rounded-tl-md shadow-[0_2px_10px_rgba(15,23,42,0.05)]'
                   }`}>
                     {msg.type === 'audio' ? (
                       msg.mediaUrl ? (
@@ -1383,9 +1504,9 @@ export const ConversationsPageView = () => {
                       )}
                     </div>
                     {msg.sender === 'advisor' && msg.status === 'failed' && (
-                      <div className="flex items-center gap-1.5 mt-1 pt-1 border-t border-red-500/20 text-[10px] font-bold text-red-500 dark:text-red-400">
+                      <div className="flex items-center gap-1.5 mt-1.5 pt-1.5 border-t border-rose-500/20 text-[10px] font-bold text-rose-600 dark:text-rose-400">
                         <span className="flex-1 min-w-0 truncate" title={msg.errorMessage}>
-                          No enviado{msg.errorMessage ? ` — ${msg.errorMessage}` : ''}
+                          No enviado{friendlyError ? ` — ${friendlyError}` : ''}
                         </span>
                         <button
                           type="button"
@@ -1408,13 +1529,16 @@ export const ConversationsPageView = () => {
                     </div>
                   )}
                 </div>
-              ))}
+                </div>
+                );
+              })}
               <div ref={messagesEndRef} />
+              </div>
             </div>
 
-            {/* Tarjeta de resumen IA (cerrable) */}
+            {/* Tarjeta de resumen IA (cerrable, solo cuando el panel lateral no está visible) */}
             {copilotSummary && (
-              <div className="mx-3 md:mx-6 mb-2 p-3.5 bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/50 rounded-2xl flex items-start justify-between gap-3 shrink-0">
+              <div className={`${showContactPanel ? 'xl:hidden' : ''} mx-3 md:mx-6 mb-2 p-3.5 bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/50 rounded-2xl flex items-start justify-between gap-3 shrink-0 shadow-sm`}>
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] font-black text-indigo-700 dark:text-indigo-300 uppercase tracking-widest">📝 Resumen IA</span>
@@ -1440,41 +1564,17 @@ export const ConversationsPageView = () => {
               </div>
             )}
 
-            {/* Barra de copiloto IA en el Inbox */}
-            <div className="px-3 md:px-5 py-2 bg-slate-50/80 dark:bg-slate-900/50 border-t border-slate-100 dark:border-slate-700/60 flex items-center gap-2 shrink-0 overflow-x-auto">
-              {!isWindowExpired && (
-                <button
-                  type="button"
-                  onClick={() => handleInboxCopilot('suggest_reply')}
-                  disabled={copilotLoading !== null}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-blue-200/80 dark:border-slate-700 text-[11px] font-black text-[#1877F2] hover:bg-blue-50 transition-colors disabled:opacity-50 whitespace-nowrap"
-                >
-                  {copilotLoading === 'suggest' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-                  Sugerir respuesta
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleInboxCopilot('summarize')}
-                disabled={copilotLoading !== null}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200/80 dark:border-slate-700 text-[11px] font-black text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 transition-colors disabled:opacity-50 whitespace-nowrap"
-              >
-                {copilotLoading === 'summarize' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
-                Resumir
-              </button>
-            </div>
-
             {/* AI suggested reply */}
             {(copilotSuggestion?.suggestion || activeChat.aiSuggestedReply) && !isWindowExpired && (
-              <div className="px-5 py-3 bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 flex items-center gap-3">
-                <div className="p-2 bg-[#1877F2]/10 rounded-xl shrink-0">
-                  <Sparkles className="w-4 h-4 text-[#1877F2]" />
+              <div className="px-4 md:px-5 py-2.5 bg-gradient-to-r from-sky-50/95 via-white to-indigo-50/70 dark:from-[#122038] dark:via-[#111A2E] dark:to-[#171d38] border-t border-sky-200/70 dark:border-white/[0.08] flex items-center gap-3 shrink-0">
+                <div className="p-2 bg-[#1877F2]/12 rounded-xl shrink-0">
+                  <Sparkles className="w-4 h-4 text-[#1877F2] dark:text-sky-300" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[9px] font-black text-[#1877F2] uppercase tracking-widest mb-0.5">
+                  <p className="text-[9px] font-black text-[#1877F2] dark:text-sky-300 uppercase tracking-widest mb-0.5">
                     Sugerencia IA {copilotSuggestion?.reasoning ? `· ${copilotSuggestion.reasoning}` : ''}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 italic truncate">
+                  <p className="text-xs text-slate-700 dark:text-slate-200 italic truncate">
                     "{copilotSuggestion?.suggestion || activeChat.aiSuggestedReply}"
                   </p>
                 </div>
@@ -1482,7 +1582,7 @@ export const ConversationsPageView = () => {
                   setInputText(copilotSuggestion?.suggestion || activeChat.aiSuggestedReply || '');
                   setCopilotSuggestion(null);
                 }}
-                  className="px-3 py-1.5 bg-[#1877F2] text-white text-[10px] font-black rounded-xl hover:bg-blue-600 transition-colors shrink-0">
+                  className="px-3.5 py-1.5 bg-[#1877F2] text-white text-[10px] font-bold rounded-full hover:bg-blue-600 shadow-sm transition-colors shrink-0">
                   Usar
                 </button>
                 {copilotSuggestion && (
@@ -1499,7 +1599,7 @@ export const ConversationsPageView = () => {
             )}
 
             {/* Input area */}
-            <div className="bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 shrink-0">
+            <div className="bg-white/95 dark:bg-[#111A2E]/95 backdrop-blur-md border-t border-slate-200/70 dark:border-white/[0.07] shrink-0">
               {isWindowExpired && (
                 showQuotaPanel ? (
                   <div>
@@ -1517,14 +1617,14 @@ export const ConversationsPageView = () => {
                   <button
                     type="button"
                     onClick={() => setShowQuotaPanel(true)}
-                    className="w-full flex items-center justify-between px-4 py-2 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700 text-[10px] font-black text-slate-400 uppercase tracking-widest"
+                    className="w-full flex items-center justify-between px-4 py-2 bg-slate-50/80 dark:bg-slate-900/50 border-b border-slate-200/70 dark:border-slate-700/60 text-[10px] font-black text-slate-400 uppercase tracking-widest"
                   >
                     <span className="flex items-center gap-1.5"><Zap className="w-3 h-3 text-amber-500" /> Estado de cuotas WhatsApp</span>
                     <span>▼</span>
                   </button>
                 )
               )}
-              <div className="px-4 py-3">
+              <div className="px-3 md:px-5 pt-2.5 pb-3 max-w-4xl mx-auto w-full">
                 {/* Aviso EN LÍNEA (no flotante: no tapa la barra de adjuntos). */}
                 {openInChromeHint && (
                   <div role="alert" data-open-in-chrome className="mb-2.5 rounded-2xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/20 p-3">
@@ -1550,88 +1650,102 @@ export const ConversationsPageView = () => {
                     </div>
                   </div>
                 )}
-                {!isWindowExpired && (
+
+                {isWindowExpired && <WhatsappWindowHint status={windowInfo.status} />}
+
+                {/* Barra unificada luminosa: IA + acciones comerciales siempre accesibles */}
+                <div className="flex items-center gap-1.5 mb-2 overflow-x-auto md:overflow-visible md:flex-wrap scrollbar-hide pb-0.5">
+                  {!isWindowExpired && (
+                    <button
+                      type="button"
+                      onClick={() => handleInboxCopilot('suggest_reply')}
+                      disabled={copilotLoading !== null}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#1877F2]/10 to-sky-500/10 hover:from-[#1877F2]/18 hover:to-sky-500/18 border border-[#1877F2]/25 text-[11px] font-bold text-[#1877F2] dark:text-sky-300 transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      {copilotLoading === 'suggest' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      Sugerir IA
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => setShowToolsPanel(v => !v)}
-                    className="w-full flex items-center justify-between text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5"
+                    onClick={() => handleInboxCopilot('summarize')}
+                    disabled={copilotLoading !== null}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-500/8 hover:bg-indigo-500/15 border border-indigo-500/20 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 transition-all disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
-                    <span>Plantillas, catálogo y más</span>
-                    <span>{showToolsPanel ? '▲' : '▼'}</span>
+                    {copilotLoading === 'summarize' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+                    Resumir
                   </button>
-                )}
-                {(isWindowExpired || showToolsPanel) && <WhatsappWindowHint status={windowInfo.status} />}
-
-                {/* Action shortcuts */}
-                {!isWindowExpired && showToolsPanel && (
-                  <div className="flex items-center gap-2 mb-2.5 flex-wrap">
-                    {/* Quick templates dropdown */}
-                              <div className="relative">
-                      <button
-                        onClick={() => setShowQuickTemplates(v => !v)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1877F2]/10 hover:bg-[#1877F2]/20 rounded-xl text-xs font-bold text-[#1877F2] transition-colors"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" /> Plantillas
-                      </button>
-                      {showQuickTemplates && (
-                        <div className="absolute bottom-full left-0 mb-2 w-[calc(100vw-2rem)] sm:w-72 max-w-sm bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-30 overflow-hidden">
-                          <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700">
-                            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Plantillas rápidas</p>
-                            <p className="text-[9px] text-slate-400 mt-0.5">Se rellenan con el nombre del cliente automáticamente</p>
+                  {!isWindowExpired && (
+                    <>
+                      {/* Quick templates dropdown */}
+                      <div className="relative shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowQuickTemplates(v => !v)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all whitespace-nowrap"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5 text-[#1877F2]" /> Plantillas
+                        </button>
+                        {showQuickTemplates && (
+                          <div className="absolute bottom-full left-0 mb-2 w-[calc(100vw-2rem)] sm:w-72 max-w-sm bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-30 overflow-hidden">
+                            <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-700">
+                              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Plantillas rápidas</p>
+                              <p className="text-[9px] text-slate-400 mt-0.5">Se rellenan con el nombre del cliente automáticamente</p>
+                            </div>
+                            {[
+                              { label: 'Bienvenida', text: quickTemplates.welcomeMessage },
+                              { label: 'Envío de Cotización', text: quickTemplates.quoteMessage },
+                              { label: 'Recordatorio de Reunión', text: quickTemplates.meetingReminder },
+                              { label: 'Seguimiento', text: quickTemplates.followUpMessage },
+                            ].map(({ label, text }) => {
+                              const filled = text
+                                .replace(/\{\{leadName\}\}/g, activeChat?.contactName?.split(' ')[0] || 'Cliente')
+                                .replace(/\{\{companyName\}\}/g, company?.tradeName || company?.legalName || 'nuestra empresa')
+                                .replace(/\{\{quoteNumber\}\}/g, '—')
+                                .replace(/\{\{savings\}\}/g, '—');
+                              return (
+                                <button
+                                  key={label}
+                                  type="button"
+                                  onClick={() => { setInputText(filled); setShowQuickTemplates(false); }}
+                                  className="w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-0 group"
+                                >
+                                  <p className="text-[11px] font-bold text-slate-700 dark:text-white group-hover:text-[#1877F2] transition-colors">{label}</p>
+                                  <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">{filled}</p>
+                                </button>
+                              );
+                            })}
                           </div>
-                          {[
-                            { label: 'Bienvenida', text: quickTemplates.welcomeMessage },
-                            { label: 'Envío de Cotización', text: quickTemplates.quoteMessage },
-                            { label: 'Recordatorio de Reunión', text: quickTemplates.meetingReminder },
-                            { label: 'Seguimiento', text: quickTemplates.followUpMessage },
-                          ].map(({ label, text }) => {
-                            const filled = text
-                              .replace(/\{\{leadName\}\}/g, activeChat?.contactName?.split(' ')[0] || 'Cliente')
-                              .replace(/\{\{companyName\}\}/g, company?.tradeName || company?.legalName || 'nuestra empresa')
-                              .replace(/\{\{quoteNumber\}\}/g, '—')
-                              .replace(/\{\{savings\}\}/g, '—');
-                            return (
-                              <button
-                                key={label}
-                                onClick={() => { setInputText(filled); setShowQuickTemplates(false); }}
-                                className="w-full text-left px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-700/60 transition-colors border-b border-slate-100 dark:border-slate-700 last:border-0 group"
-                              >
-                                <p className="text-[11px] font-bold text-slate-700 dark:text-white group-hover:text-[#1877F2] transition-colors">{label}</p>
-                                <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">{filled}</p>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                    {/* COBRO PRIMERO Y EN VERDE: es la accion que cierra la venta, y
-                        antes era el ultimo chip gris-verde de la fila, del mismo tamano
-                        que el resto. Es una accion DE VENTA dentro de la conversacion, no
-                        configuracion financiera: el asesor genera el enlace y se lo manda
-                        al cliente; las cuentas de cobro las administra Owner/Admin. */}
-                    <button onClick={() => setShowPaymentModal(true)}
-                      className="flex items-center gap-2 px-5 py-3 bg-[#10B981] hover:bg-emerald-600 active:scale-[0.98] rounded-2xl text-sm font-black text-white shadow-md transition-all w-full sm:w-auto justify-center order-first">
-                      <CreditCard className="w-4 h-4" /> Cobrar / Enviar pago
-                    </button>
-                    <button onClick={() => setShowCatalogDrawer(true)}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-500 transition-colors">
-                      <Package className="w-3.5 h-3.5 text-slate-400" /> Catálogo
-                    </button>
-                    {/* El asesor NO navega a /cotizaciones (modulo administrativo): antes
-                        este boton lo mandaba derecho a "Acceso restringido". Ahora le deja
-                        la plantilla de cotizacion lista en el mensaje, que es la accion
-                        comercial que necesita; Owner/Admin sigue abriendo el modulo. */}
-                    <button onClick={() => {
-                      if (canOpenQuotesModule) { navigate('/cotizaciones'); return; }
-                      const plantilla = (quickTemplates?.quoteMessage || '').replace(/{{quoteNumber}}/g, '—');
-                      setInputText(prev => prev ? `${prev}
-${plantilla}` : plantilla);
-                    }}
-                      className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-500 transition-colors">
-                      <FileText className="w-3.5 h-3.5 text-slate-400" /> Cotizar
-                    </button>
-                  </div>
-                )}
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowCatalogDrawer(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <Package className="w-3.5 h-3.5 text-sky-500" /> Catálogo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowPaymentModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 active:scale-[0.98] text-[11px] font-bold text-white shadow-[0_2px_10px_rgba(16,185,129,0.28)] transition-all whitespace-nowrap shrink-0"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" /> Cobrar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (canOpenQuotesModule) { navigate('/cotizaciones'); return; }
+                          const plantilla = (quickTemplates?.quoteMessage || '').replace(/{{quoteNumber}}/g, '—');
+                          setInputText(prev => prev ? `${prev}\n${plantilla}` : plantilla);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.1] border border-slate-200/80 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 transition-all whitespace-nowrap shrink-0"
+                      >
+                        <FileText className="w-3.5 h-3.5 text-slate-400" /> Cotizar
+                      </button>
+                    </>
+                  )}
+                </div>
 
                 {isWindowExpired ? (
                   <div className="flex flex-col md:flex-row gap-2.5">
@@ -1734,7 +1848,7 @@ ${plantilla}` : plantilla);
                         accept mezclado "image/*,video/*" no abre la camara en varios navegadores
                         de Android — un solo tipo por input es lo confiable. Sin "multiple": una
                         captura de cámara siempre es una sola foto/video por naturaleza. */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 rounded-2xl bg-white dark:bg-[#131D30] border border-slate-200/90 dark:border-white/10 shadow-[0_6px_24px_rgba(15,23,42,0.06)] focus-within:border-[#1877F2]/50 focus-within:shadow-[0_6px_28px_rgba(24,119,242,0.12)] px-2.5 py-2 transition-all">
                       {/* CLIP — fotos y videos. El input transparente ES la superficie
                           que se toca (ver FileTapTarget): sin label ni click programático
                           de por medio. accept="image/*,video/*" sin capture, para pedir
@@ -1844,7 +1958,7 @@ ${plantilla}` : plantilla);
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(e); } }}
                             placeholder="Escribí un mensaje..."
                             rows={1}
-                            className="w-full bg-slate-50 dark:bg-slate-900 rounded-2xl px-4 py-3 text-sm outline-none resize-none border-2 border-transparent focus:border-[#1877F2]/20 transition-colors"
+                            className="w-full bg-transparent px-2.5 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 outline-none resize-none"
                           />
                         )}
                       </div>
@@ -1865,7 +1979,7 @@ ${plantilla}` : plantilla);
                         <button type="submit"
                           disabled={(!inputText.trim() && !mediaUrl && pendingMedia.length === 0) || isSending || isMediaBusy(pendingMedia)}
                           title={isMediaBusy(pendingMedia) ? 'Esperando a que terminen de subir los adjuntos…' : undefined}
-                          className="w-11 h-11 flex items-center justify-center bg-[#1877F2] text-white rounded-2xl shadow-lg shadow-[#1877F2]/20 hover:bg-blue-600 disabled:opacity-40 transition-all shrink-0">
+                          className="w-10 h-10 flex items-center justify-center bg-gradient-to-br from-[#1877F2] to-sky-500 hover:from-blue-600 hover:to-sky-600 text-white rounded-xl shadow-[0_4px_14px_rgba(24,119,242,0.35)] disabled:opacity-35 disabled:shadow-none transition-all shrink-0">
                           {isSending || isMediaBusy(pendingMedia) ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                         </button>
                       )}
@@ -1876,27 +1990,76 @@ ${plantilla}` : plantilla);
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-12 bg-[#f0f2f5] dark:bg-[#0b141a]">
-            <div className="w-20 h-20 bg-white dark:bg-slate-800 rounded-full flex items-center justify-center mb-6 shadow-sm">
-              <MessageSquareText className="w-10 h-10 text-slate-200 dark:text-slate-600" />
+          <div className="flex-1 flex flex-col items-center justify-center text-slate-400 p-12">
+            <div className="max-w-sm w-full rounded-3xl bg-white/85 dark:bg-[#111A2E]/85 backdrop-blur-md border border-slate-200/70 dark:border-white/[0.08] shadow-[0_12px_40px_rgba(15,23,42,0.06)] p-8 text-center">
+              <div className="w-16 h-16 bg-gradient-to-br from-[#1877F2] to-sky-400 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-[0_8px_24px_rgba(24,119,242,0.28)]">
+                <MessageSquareText className="w-8 h-8 text-white" />
+              </div>
+              <h3 className="font-display text-base font-bold text-slate-900 dark:text-white mb-1.5">Bandeja de entrada</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Seleccioná una conversación para responder, consultar la ficha del cliente y usar el copiloto IA.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  playModuleLaunchSound();
+                  navigate('/crm');
+                }}
+                className="sf-pill-btn mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-[#1877F2] hover:bg-blue-600 text-white text-xs font-bold shadow-sm"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Ir al CRM
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <h3 className="text-base font-black text-slate-600 dark:text-slate-400 mb-1">Bandeja de entrada</h3>
-            <p className="text-sm text-slate-400">Seleccioná una conversación para comenzar</p>
-            <button
-              type="button"
-              onClick={() => {
-                playModuleLaunchSound();
-                navigate('/crm');
-              }}
-              className="sf-pill-btn mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-[#1877F2] hover:bg-blue-600 text-white text-xs font-bold shadow-sm"
-            >
-              <Users className="w-3.5 h-3.5" />
-              Ir al CRM
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
           </div>
         )}
       </div>
+
+      {/* Ficha del cliente (panel derecho contextual en escritorio ancho) */}
+      {activeChat && showContactPanel && (
+        <ContactContextPanel
+          conversation={activeChat}
+          lead={leads.find(l => l.id === activeChat.leadId)}
+          advisorName={
+            activeChat.advisorId
+              ? team.find(m => (m.userId || m.id) === activeChat.advisorId)?.name || 'Agente'
+              : undefined
+          }
+          windowInfo={windowInfo}
+          copilotSummary={copilotSummary}
+          copilotLoading={copilotLoading}
+          onClose={() => setShowContactPanel(false)}
+          onOpenCrm={() => {
+            playModuleLaunchSound();
+            const q = activeChat.contactName || activeChat.phoneE164 || '';
+            const targetUrl = activeChat.leadId
+              ? `/crm?leadId=${encodeURIComponent(activeChat.leadId)}&search=${encodeURIComponent(q)}`
+              : `/crm?search=${encodeURIComponent(q)}`;
+            navigate(targetUrl);
+          }}
+          onCall={() => {
+            const phone = activeChat.phoneRaw || activeChat.phoneE164;
+            phone ? window.open(`tel:${phone}`, '_self') : addToast('Sin número válido', 'error');
+          }}
+          onToggleBot={async () => {
+            const on = !(activeChat as any).botEnabled;
+            await toggleBot(activeChat.id, on);
+            addToast(on ? '🤖 Bot activado' : '👤 Bot desactivado', 'success');
+          }}
+          onOpenPayment={() => setShowPaymentModal(true)}
+          onOpenCatalog={() => setShowCatalogDrawer(true)}
+          onOpenTemplates={() => setShowTemplateSelector(true)}
+          onSummarize={() => handleInboxCopilot('summarize')}
+          onCopyPhone={() => {
+            const phone = activeChat.phoneE164 || activeChat.phoneRaw || '';
+            if (phone && navigator.clipboard) {
+              navigator.clipboard.writeText(phone).catch(() => {});
+              addToast('Número copiado', 'success');
+            }
+          }}
+        />
+      )}
 
       {/* Modals */}
       {showTemplateSelector && activeChat && (

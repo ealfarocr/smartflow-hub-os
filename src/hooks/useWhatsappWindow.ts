@@ -71,8 +71,8 @@ function getStatusLabel(status: WhatsappWindowStatus, countdown: string): string
 
 function getBadgeColor(status: WhatsappWindowStatus): string {
   switch (status) {
-    case 'active':   return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
-    case 'expiring': return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
-    case 'expired':  return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
+    case 'active':   return 'bg-emerald-500/12 text-emerald-700 border border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/25';
+    case 'expiring': return 'bg-amber-500/12 text-amber-700 border border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30';
+    case 'expired':  return 'bg-slate-100/90 text-slate-500 border border-slate-200/80 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10';
   }
 }

@@ -1,4 +1,4 @@
-import { AlertTriangle, XCircle, Info, MessageSquare } from 'lucide-react';
+import { AlertTriangle, XCircle, Info } from 'lucide-react';
 import { UseWhatsappWindowResult } from '@/hooks/useWhatsappWindow';
 
 interface WhatsappWindowBannerProps {
@@ -14,10 +14,10 @@ export const WhatsappWindowBanner = ({ windowInfo }: WhatsappWindowBannerProps) 
 
   if (status === 'active') {
     return (
-      <div className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border-2 border-emerald-500/20 shadow-sm animate-in fade-in duration-500">
-        <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 fill-current" />
-        <span className="text-[11px] font-black text-emerald-700 dark:text-emerald-400 whitespace-nowrap uppercase tracking-wider">
-          Chat Libre · <span className="font-bold">{countdown}</span>
+      <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/12 dark:bg-emerald-500/15 border border-emerald-500/25 shadow-[0_2px_10px_rgba(16,185,129,0.12)] animate-in fade-in duration-500">
+        <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.85)] shrink-0" />
+        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap tracking-tight">
+          Chat libre · <span className="font-semibold tabular-nums">{countdown}</span>
         </span>
       </div>
     );
@@ -25,10 +25,10 @@ export const WhatsappWindowBanner = ({ windowInfo }: WhatsappWindowBannerProps) 
 
   if (status === 'expiring') {
     return (
-      <div className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 border-2 border-amber-400/20 animate-pulse shadow-sm">
-        <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 fill-current" />
-        <span className="text-[11px] font-black text-amber-700 dark:text-amber-400 whitespace-nowrap uppercase tracking-wider">
-          Cierra en: <span className="font-bold">{countdown}</span>
+      <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/12 dark:bg-amber-500/15 border border-amber-400/35 animate-pulse shadow-[0_2px_10px_rgba(245,158,11,0.15)]">
+        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300 shrink-0" />
+        <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300 whitespace-nowrap tracking-tight">
+          Cierra en <span className="font-semibold tabular-nums">{countdown}</span>
         </span>
       </div>
     );
@@ -36,10 +36,10 @@ export const WhatsappWindowBanner = ({ windowInfo }: WhatsappWindowBannerProps) 
 
   // expired
   return (
-    <div className="flex items-center gap-2 px-4 py-1.5 rounded-xl bg-red-50 dark:bg-red-900/20 border-2 border-red-500/20 shadow-sm">
-      <XCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 fill-current" />
-      <span className="text-[11px] font-black text-red-700 dark:text-red-400 whitespace-nowrap uppercase tracking-wider">
-        Ventana Vencida · Reactivar Chat
+    <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/25 shadow-sm">
+      <XCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+      <span className="text-[11px] font-bold text-rose-700 dark:text-rose-300 whitespace-nowrap tracking-tight">
+        Ventana vencida
       </span>
     </div>
   );

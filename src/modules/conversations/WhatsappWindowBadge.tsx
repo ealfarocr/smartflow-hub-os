@@ -1,5 +1,5 @@
 import { useWindowStatusFromDate } from '@/hooks/useWhatsappWindow';
-import { MessageSquare, AlertTriangle, XCircle } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 
 interface WhatsappWindowBadgeProps {
   lastInboundDate?: string | null;
@@ -15,9 +15,9 @@ export const WhatsappWindowBadge = ({ lastInboundDate, compact = false }: Whatsa
 
   if (compact) {
     const dotColor =
-      status === 'active'   ? 'bg-emerald-500' :
+      status === 'active'   ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)]' :
       status === 'expiring' ? 'bg-amber-500 animate-pulse' :
-                              'bg-red-500';
+                              'bg-slate-400/70';
     return (
       <span
         className={`inline-block w-2 h-2 rounded-full ${dotColor} shrink-0`}
@@ -31,15 +31,19 @@ export const WhatsappWindowBadge = ({ lastInboundDate, compact = false }: Whatsa
   return (
     <span
       className={`
-        inline-flex items-center text-[10px] font-black px-2 py-1 rounded-lg
+        inline-flex items-center gap-1.5 text-[9.5px] font-bold px-2 py-0.5 rounded-full
         ${badgeColor}
         ${isExpiring ? 'animate-pulse' : ''}
-        whitespace-nowrap uppercase tracking-tighter transition-all duration-300
+        whitespace-nowrap tracking-tight transition-all duration-300
       `}
     >
-      {status === 'active'   && <MessageSquare className="w-3 h-3 mr-1.5 fill-current" />}
-      {status === 'expiring' && <AlertTriangle className="w-3 h-3 mr-1.5 fill-current" />}
-      {status === 'expired'  && <XCircle className="w-3 h-3 mr-1.5 fill-current" />}
+      {status === 'active' && (
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.7)] shrink-0" />
+      )}
+      {status === 'expiring' && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+      {status === 'expired' && (
+        <span className="w-1.5 h-1.5 rounded-full bg-slate-400/70 dark:bg-slate-500 shrink-0" />
+      )}
       {statusLabel}
     </span>
   );
