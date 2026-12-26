@@ -197,3 +197,95 @@ export const saveTenantMetaIntegration = onCall(
     return { success: true, id: existingSnap.docs[0].id };
   }
 );
+
+/**
+ * Determina si un lock de `whatsapp_phone_locks` pertenece al negocio que está
+ * desconectando WhatsApp y, por lo tanto, puede liberarse de forma segura.
+ */
+export function shouldReleasePhoneLock(
+  lockData: { tenantId?: string; isActive?: boolean } | null | undefined,
+  tenantId: string
+): boolean {
+  return Boolean(lockData && lockData.tenantId === tenantId);
+}
+
+/**
+ * Desconecta la integración de WhatsApp de un negocio y libera el lock del
+ * número (`whatsapp_phone_locks`) para dejarlo libre (ej. para Coexistencia).
+ * Nunca borra conversaciones, mensajes ni clientes del CRM.
+ */
+export const disconnectTenantWhatsapp = onCall(
+  { maxInstances: 10, timeoutSeconds: 30 },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'Usuario no autenticado.');
+    }
+
+    const db = admin.firestore();
+    const tenantId = String(request.data?.tenantId || '').trim();
+    if (!tenantId) {
+      throw new HttpsError('invalid-argument', 'Falta el identificador del negocio (tenantId).');
+    }
+
+    const [userSnap, tenantSnap, memSnap] = await Promise.all([
+      db.collection('users').doc(request.auth.uid).get(),
+      db.collection('tenants').doc(tenantId).get(),
+      db.collection('memberships').doc(`${request.auth.uid}_${tenantId}`).get(),
+    ]);
+    if (!tenantSnap.exists) {
+      throw new HttpsError('not-found', 'El negocio indicado no existe.');
+    }
+
+    const isSuperAdmin = userSnap.exists && userSnap.data()?.isSuperAdmin === true;
+    const memData = memSnap.exists ? memSnap.data() : null;
+    const auth = checkTenantAdminAuth({
+      isSuperAdmin,
+      callerMembership: memData ? { status: String(memData.status || ''), role: String(memData.role || '') } : null,
+    });
+    if (!auth.allowed) {
+      throw new HttpsError('permission-denied', 'Solo Owner o Admin del negocio pueden desconectar WhatsApp.');
+    }
+
+    const snap = await db
+      .collection('integrations')
+      .where('tenantId', '==', tenantId)
+      .where('provider', '==', 'whatsapp')
+      .get();
+
+    if (snap.empty) {
+      return { success: true, disconnectedCount: 0, clearedPhoneNumberIds: [] };
+    }
+
+    const clearedPhoneNumberIds = Array.from(
+      new Set(
+        snap.docs
+          .map((d) => String(d.data()?.phoneNumberId || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    await db.runTransaction(async (tx) => {
+      const lockRefs = clearedPhoneNumberIds.map((pid) =>
+        db.collection('whatsapp_phone_locks').doc(pid)
+      );
+      const lockSnaps = lockRefs.length > 0 ? await Promise.all(lockRefs.map((ref) => tx.get(ref))) : [];
+
+      for (let i = 0; i < lockSnaps.length; i++) {
+        const lockSnap = lockSnaps[i];
+        if (lockSnap.exists && shouldReleasePhoneLock(lockSnap.data(), tenantId)) {
+          tx.delete(lockRefs[i]);
+        }
+      }
+
+      for (const docSnap of snap.docs) {
+        tx.delete(docSnap.ref);
+      }
+    });
+
+    return {
+      success: true,
+      disconnectedCount: snap.size,
+      clearedPhoneNumberIds,
+    };
+  }
+);

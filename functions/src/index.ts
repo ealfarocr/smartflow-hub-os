@@ -6520,5 +6520,6 @@ export {
 export {
   getTenantIntegrationsStatus,
   saveTenantMetaIntegration,
+  disconnectTenantWhatsapp,
 } from './domains/tenantIntegrations';
 export { applyMarketplaceUpgrade } from './domains/billingPricing';

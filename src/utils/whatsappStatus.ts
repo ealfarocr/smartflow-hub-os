@@ -25,10 +25,16 @@ export const WHATSAPP_STATUS_LABEL: Record<WhatsAppConnectionStatus, string> = {
  * que sí lo escriba (o para un futuro estado "conectando" persistido).
  */
 export function deriveStatusFromIntegration(
-  integration: { isActive?: boolean; phoneNumberId?: string | null; accessToken?: string | null } | null | undefined
+  integration: {
+    isActive?: boolean;
+    phoneNumberId?: string | null;
+    accessToken?: string | null;
+    hasAccessToken?: boolean;
+  } | null | undefined
 ): WhatsAppConnectionStatus {
   if (!integration) return 'NOT_CONNECTED';
-  const hasCore = !!integration.phoneNumberId && !!integration.accessToken;
+  const hasToken = !!integration.accessToken || integration.hasAccessToken === true;
+  const hasCore = !!integration.phoneNumberId && hasToken;
   if (integration.isActive && hasCore) return 'CONNECTED';
   if (!integration.isActive && !hasCore) return 'PENDING';
   return 'ERROR';

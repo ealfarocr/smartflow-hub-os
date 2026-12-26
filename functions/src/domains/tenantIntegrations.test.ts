@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeIntegrationForClient } from './tenantIntegrations';
+import { sanitizeIntegrationForClient, shouldReleasePhoneLock } from './tenantIntegrations';
 
 describe('tenantIntegrations', () => {
   it('elimina accessToken, appSecret y verifyToken de WhatsApp', () => {
@@ -59,5 +59,12 @@ describe('tenantIntegrations', () => {
   it('devuelve null para proveedores desconocidos o vacíos', () => {
     expect(sanitizeIntegrationForClient('x', { provider: 'unknown' })).toBeNull();
     expect(sanitizeIntegrationForClient('x', null)).toBeNull();
+  });
+
+  it('shouldReleasePhoneLock solo libera locks pertenecientes al mismo tenant', () => {
+    expect(shouldReleasePhoneLock({ tenantId: 't-1', isActive: true }, 't-1')).toBe(true);
+    expect(shouldReleasePhoneLock({ tenantId: 't-2', isActive: true }, 't-1')).toBe(false);
+    expect(shouldReleasePhoneLock(null, 't-1')).toBe(false);
+    expect(shouldReleasePhoneLock(undefined, 't-1')).toBe(false);
   });
 });

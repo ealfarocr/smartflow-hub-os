@@ -38,6 +38,7 @@ describe('deriveStatusFromSuperAdminEntry', () => {
 describe('deriveStatusFromIntegration', () => {
   it('exige isActive + phoneNumberId + accessToken para CONNECTED', () => {
     expect(deriveStatusFromIntegration({ isActive: true, phoneNumberId: '1', accessToken: 'x' })).toBe('CONNECTED');
+    expect(deriveStatusFromIntegration({ isActive: true, phoneNumberId: '1', hasAccessToken: true })).toBe('CONNECTED');
     expect(deriveStatusFromIntegration({ isActive: true, phoneNumberId: '1', accessToken: null })).toBe('ERROR');
     expect(deriveStatusFromIntegration(null)).toBe('NOT_CONNECTED');
   });

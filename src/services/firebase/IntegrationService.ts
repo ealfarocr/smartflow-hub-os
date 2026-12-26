@@ -118,4 +118,15 @@ export const IntegrationService = {
     });
     return res.data.id;
   },
+
+  disconnectWhatsapp: async (
+    tenantId: string
+  ): Promise<{ success: boolean; disconnectedCount: number; clearedPhoneNumberIds: string[] }> => {
+    const fn = httpsCallable<
+      { tenantId: string },
+      { success: boolean; disconnectedCount: number; clearedPhoneNumberIds: string[] }
+    >(functions, 'disconnectTenantWhatsapp');
+    const res = await fn({ tenantId });
+    return res.data;
+  },
 };

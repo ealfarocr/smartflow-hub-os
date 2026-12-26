@@ -25,6 +25,7 @@ export const IntegrationsPlaceholderView = () => {
   const [smtpTestEmail, setSmtpTestEmail] = useState('');
   const [smtpTesting, setSmtpTesting] = useState(false);
   const [smtpDisconnecting, setSmtpDisconnecting] = useState(false);
+  const [waDisconnecting, setWaDisconnecting] = useState(false);
   // LOOP Fase 4B: el formulario manual (Phone Number ID/WABA/Verify Token/App
   // Secret/Access Token) pasa a ser "Configuración avanzada", colapsado por
   // defecto — la acción principal es Embedded Signup (WhatsAppEmbeddedSignupButton).
@@ -103,6 +104,17 @@ export const IntegrationsPlaceholderView = () => {
           accessToken: wa.accessToken || '',
           isActive: wa.isActive ?? true,
           isAiAutomated: wa.isAiAutomated ?? true
+        });
+      } else {
+        setWaConfig(null);
+        setWaForm({
+          phoneNumberId: '',
+          whatsappBusinessAccountId: '',
+          appSecret: '',
+          verifyToken: '',
+          accessToken: '',
+          isActive: true,
+          isAiAutomated: true
         });
       }
 
@@ -276,6 +288,26 @@ export const IntegrationsPlaceholderView = () => {
     }
   };
 
+  const handleDisconnectWhatsapp = async () => {
+    if (!activeMembership) return;
+    if (
+      !window.confirm(
+        '¿Desconectar WhatsApp de este negocio?\n\nSe desvinculará la línea actual para dejarla libre (por ejemplo, para conectar Coexistencia). Tus conversaciones y clientes del CRM se conservan intactos.'
+      )
+    ) {
+      return;
+    }
+    try {
+      setWaDisconnecting(true);
+      await IntegrationService.disconnectWhatsapp(activeMembership.tenantId);
+      await loadAllConfigs();
+    } catch (err: any) {
+      window.alert(err?.message || 'No se pudo desconectar WhatsApp.');
+    } finally {
+      setWaDisconnecting(false);
+    }
+  };
+
   const integrations = [
     {
       id: 'whatsapp',
@@ -407,7 +439,11 @@ export const IntegrationsPlaceholderView = () => {
               </div>
               <div>
                 <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
-                  {isConnected ? 'WhatsApp Coexistente Conectado' : 'Paso principal recomendado'}
+                  {isConnected
+                    ? (waConfig?.connectionType === 'coexistent'
+                        ? 'WhatsApp Coexistente Conectado'
+                        : 'WhatsApp Cloud API Conectado')
+                    : 'Paso principal recomendado'}
                 </p>
                 <h2 className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
                   {isConnected
@@ -421,16 +457,28 @@ export const IntegrationsPlaceholderView = () => {
                 </p>
               </div>
             </div>
-            <div className="shrink-0 flex items-center gap-3">
+            <div className="shrink-0 flex flex-wrap items-center gap-3">
               {canManageWhatsApp ? (
-                <WhatsAppEmbeddedSignupButton
-                  tenantId={activeMembership.tenantId}
-                  connectionType="coexistent"
-                  label={isConnected ? 'Administrar conexión' : 'Conectar mi WhatsApp en 1 clic'}
-                  size={isConnected ? 'compact' : 'default'}
-                  hideDetails={isConnected}
-                  onConnected={() => loadAllConfigs()}
-                />
+                <>
+                  <WhatsAppEmbeddedSignupButton
+                    tenantId={activeMembership.tenantId}
+                    connectionType="coexistent"
+                    label={isConnected ? 'Administrar conexión' : 'Conectar mi WhatsApp en 1 clic'}
+                    size={isConnected ? 'compact' : 'default'}
+                    hideDetails={isConnected}
+                    onConnected={() => loadAllConfigs()}
+                  />
+                  {isConnected && (
+                    <button
+                      type="button"
+                      onClick={handleDisconnectWhatsapp}
+                      disabled={waDisconnecting}
+                      className="px-4 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-white dark:bg-slate-900/40 text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors disabled:opacity-50"
+                    >
+                      {waDisconnecting ? 'Desconectando...' : 'Desconectar'}
+                    </button>
+                  )}
+                </>
               ) : (
                 <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                   Solo Owner o Admin puede conectar la línea.
