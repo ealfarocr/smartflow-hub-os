@@ -14,7 +14,6 @@ import * as Busboy from 'busboy';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import sgMail from '@sendgrid/mail';
 import axios from 'axios';
 import {
   PIN_MAX_ATTEMPTS, PIN_LOCKOUT_MS, hashPin, verifyPinHash, generatePin, normalizeLoginHandle,
@@ -30,6 +29,7 @@ import { metaGraphUrl } from './metaGraph';
 import { transcribeInboundAudio, describeInboundImage } from './domains/mediaUnderstanding';
 import { AGENT_TOOL_DEFINITIONS, createTenantToolExecutor } from './domains/agentTools';
 import { parseSmbMessageEchoes } from './domains/coexistenceEchoes';
+import { sendPlatformEmail, sendTenantEmail } from './domains/tenantSmtp';
 import {
   parseCoexistenceHistory,
   parseSmbAppStateSync,
@@ -1026,23 +1026,27 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
         }).catch((e: any) => console.warn('[AI Autopilot] Notif create error:', e.message));
 
-        // Email de notificación al equipo
+        // Email de notificación al equipo (SMTP corporativo propio con respaldo SendGrid)
         const adminEmail = settingsData.email || settingsData.adminEmail || settingsData.contactEmail;
-        const sgKey = process.env.SENDGRID_API_KEY;
-        if (adminEmail && sgKey) {
-          sgMail.setApiKey(sgKey);
-          await sgMail.send({
+        if (adminEmail) {
+          const emailRes = await sendTenantEmail({
+            db,
+            tenantId,
             to: adminEmail,
-            from: 'noreply@smartflow-suite.com',
             subject: `📅 Nueva visita agendada — ${convData.contactName || 'Cliente'}`,
             html: `<h2>Nueva visita agendada por el Agente IA</h2>
 <p><strong>Cliente:</strong> ${convData.contactName || 'Sin nombre'}</p>
 <p><strong>Teléfono:</strong> ${convData.phoneRaw || '-'}</p>
 <p><strong>Fecha:</strong> ${dateStr} a las ${timeStr}</p>
 <p><strong>Canal:</strong> ${source.toUpperCase()}</p>
-<p><a href="https://hub.smartflow-suite.com/agenda">Ver en Agenda →</a></p>`
-          }).catch((e: any) => console.warn('[AI Autopilot] Email notif error:', e.message));
-          console.log(`[AI Autopilot] Email enviado a ${adminEmail}`);
+<p><a href="https://hub.smartflow-suite.com/agenda">Ver en Agenda →</a></p>`,
+            fallbackToSendGrid: true,
+          });
+          if (emailRes.sent) {
+            console.log(`[AI Autopilot] Email enviado vía ${emailRes.provider} a ${adminEmail}`);
+          } else if (emailRes.error) {
+            console.warn('[AI Autopilot] Email notif error:', emailRes.error);
+          }
         }
       }
     }
@@ -5002,60 +5006,57 @@ export const processOutboundEmail = onDocumentCreated({
   }
 
   try {
-    const apiKey = process.env.SENDGRID_API_KEY;
-    if (!apiKey) {
-      console.error('SENDGRID_API_KEY no configurada');
-      return;
-    }
-
-    sgMail.setApiKey(apiKey);
-
     const attachments = [];
     if (data.attachmentUrl && data.attachmentName) {
       try {
-        console.log(`[SendGrid] Descargando adjunto: ${data.attachmentName} desde ${data.attachmentUrl}`);
+        console.log(`[OutboundMail] Descargando adjunto: ${data.attachmentName} desde ${data.attachmentUrl}`);
         const response = await axios.get(data.attachmentUrl, { responseType: 'arraybuffer' });
         const base64Content = Buffer.from(response.data).toString('base64');
-        
+
         attachments.push({
           content: base64Content,
           filename: data.attachmentName,
           type: (response.headers['content-type'] as string) || 'application/octet-stream',
-          disposition: 'attachment'
         });
-        console.log(`[SendGrid] Adjunto procesado con éxito (${response.data.length} bytes)`);
+        console.log(`[OutboundMail] Adjunto procesado con éxito (${response.data.length} bytes)`);
       } catch (err) {
-        console.error("[SendGrid] Error al procesar adjunto con axios:", err);
+        console.error('[OutboundMail] Error al procesar adjunto con axios:', err);
       }
     }
 
     const cleanTo = data.to.replace(/.*<(.+)>$/, '$1').trim();
+    const htmlContent = data.html || data.text.replace(/\n/g, '<br>');
 
-    const msg = {
+    console.log(`[OutboundMail] Enviando correo a: ${data.to} con ${attachments.length} adjuntos`);
+    const result = await sendPlatformEmail({
+      db: admin.firestore(),
       to: cleanTo,
-      from: 'SMARTFLOW HUB OS <hola@smartflow-suite.com>', 
+      from: data.from,
       subject: data.subject,
       text: data.text,
-      html: data.html || data.text.replace(/\n/g, '<br>'),
-      attachments: attachments.length > 0 ? attachments : undefined
-    };
-
-    console.log(`[SendGrid] Enviando correo a: ${data.to} con ${attachments.length} adjuntos`);
-    await sgMail.send(msg);
-
-    // Marcar como procesado
-    await snapshot.ref.update({
-      processedBySendGrid: true,
-      sentAt: admin.firestore.FieldValue.serverTimestamp()
+      html: htmlContent,
+      attachments: attachments.length > 0 ? attachments : undefined,
+      fallbackToSendGrid: true,
     });
 
-    console.log(`[SendGrid] Éxito: Correo enviado a ${data.to}`);
-
+    if (result.sent) {
+      await snapshot.ref.update({
+        processedBySendGrid: true,
+        deliveryProvider: result.provider,
+        sentAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      console.log(`[OutboundMail] Éxito (${result.provider}): Correo enviado a ${data.to}`);
+    } else {
+      await snapshot.ref.update({
+        deliveryError: result.error || 'Sin proveedor de correo configurado',
+        status: 'failed',
+      });
+    }
   } catch (error) {
-    console.error('[SendGrid] Error al enviar:', error);
+    console.error('[OutboundMail] Error al enviar:', error);
     await snapshot.ref.update({
       deliveryError: (error as any).message,
-      status: 'failed'
+      status: 'failed',
     });
   }
 });
@@ -6410,3 +6411,13 @@ export { chatLiveVideo } from './chatLiveVideo';
 export { runAgentSafetyAudit } from './domains/aiSafetyAudit';
 export { syncWebsiteKnowledge } from './domains/websiteSync';
 export { runHumanPlaybookExtraction } from './domains/humanPlaybook';
+
+// Paso 4A: Correo corporativo SMTP por tenant y de plataforma (VPS Mailcow propio)
+export {
+  saveTenantSmtpConfig,
+  testTenantSmtpConfig,
+  disconnectTenantSmtpConfig,
+  savePlatformSmtpConfig,
+  testPlatformSmtpConfig,
+  disconnectPlatformSmtpConfig,
+} from './domains/tenantSmtp';

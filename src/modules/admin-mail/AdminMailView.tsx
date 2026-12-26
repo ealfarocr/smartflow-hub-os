@@ -27,11 +27,31 @@ import {
   Mail as MailIcon,
   MoreVertical,
   User,
+  Settings2,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useUIStore } from '@/stores/uiStore';
 import { motion, AnimatePresence } from 'framer-motion';
+import { SmtpIntegrationService, TenantSmtpConfig } from '@/services/firebase/SmtpIntegrationService';
+
+const DEFAULT_PLATFORM_DOMAIN = 'hub.smartflow-suite.com';
+
+const buildSenderOptions = (fromEmail?: string | null): { domain: string; options: string[] } => {
+  const cleanFrom = (fromEmail || '').trim().toLowerCase();
+  const domain = cleanFrom.includes('@') ? cleanFrom.split('@')[1] : DEFAULT_PLATFORM_DOMAIN;
+  const base = [
+    `soporte@${domain}`,
+    `contacto@${domain}`,
+    `hola@${domain}`,
+  ];
+  const options = cleanFrom.includes('@') && !base.includes(cleanFrom)
+    ? [cleanFrom, ...base]
+    : base;
+  return { domain, options };
+};
 
 interface Email {
   id: string;
@@ -67,8 +87,65 @@ export const AdminMailView = () => {
   const moreMenuRef = useRef<HTMLDivElement>(null);
 
   const [composeTo, setComposeTo] = useState('');
+  const [composeFrom, setComposeFrom] = useState<string>(`soporte@${DEFAULT_PLATFORM_DOMAIN}`);
   const [composeSubject, setComposeSubject] = useState('');
   const [composeText, setComposeText] = useState('');
+
+  const [platformSmtp, setPlatformSmtp] = useState<TenantSmtpConfig | null>(null);
+  const { domain: platformDomain, options: senderOptions } = useMemo(
+    () => buildSenderOptions(platformSmtp?.fromEmail),
+    [platformSmtp?.fromEmail]
+  );
+
+  useEffect(() => {
+    const currentDomain = composeFrom.split('@')[1];
+    if (currentDomain !== platformDomain) {
+      setComposeFrom(senderOptions[0]);
+    }
+  }, [platformDomain, senderOptions, composeFrom]);
+
+  const [showSmtpModal, setShowSmtpModal] = useState(false);
+  const [smtpSaving, setSmtpSaving] = useState(false);
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpDisconnecting, setSmtpDisconnecting] = useState(false);
+  const [smtpTestTo, setSmtpTestTo] = useState('');
+  const [smtpFeedback, setSmtpFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [smtpForm, setSmtpForm] = useState({
+    host: 'mail.metamorfosisadsdigital.com',
+    port: 465,
+    secure: true,
+    username: `hola@${DEFAULT_PLATFORM_DOMAIN}`,
+    password: '',
+    fromName: 'SMARTFLOW HUB OS',
+    fromEmail: `hola@${DEFAULT_PLATFORM_DOMAIN}`,
+    replyTo: `soporte@${DEFAULT_PLATFORM_DOMAIN}`,
+  });
+
+  const loadPlatformSmtp = async () => {
+    try {
+      const cfg = await SmtpIntegrationService.getPlatformSmtpConfig();
+      setPlatformSmtp(cfg);
+      if (cfg) {
+        setSmtpForm({
+          host: cfg.host || 'mail.metamorfosisadsdigital.com',
+          port: cfg.port || 465,
+          secure: typeof cfg.secure === 'boolean' ? cfg.secure : (cfg.port || 465) === 465,
+          username: cfg.username || `hola@${DEFAULT_PLATFORM_DOMAIN}`,
+          password: '',
+          fromName: cfg.fromName || 'SMARTFLOW HUB OS',
+          fromEmail: cfg.fromEmail || `hola@${DEFAULT_PLATFORM_DOMAIN}`,
+          replyTo: cfg.replyTo || '',
+        });
+        setSmtpTestTo((prev) => prev || cfg.lastTestTo || cfg.fromEmail || '');
+      }
+    } catch {
+      // Silencioso si no hay config todavía
+    }
+  };
+
+  useEffect(() => {
+    loadPlatformSmtp();
+  }, []);
 
   useEffect(() => {
     const q = query(collection(db, 'admin_emails'));
@@ -122,7 +199,7 @@ export const AdminMailView = () => {
     setSending(true);
     try {
       await addDoc(collection(db, 'admin_emails'), {
-        from: 'SMARTFLOW HUB OS <soporte@smartflow-suite.com>',
+        from: `SMARTFLOW HUB OS <soporte@${platformDomain}>`,
         to: extractEmail(selectedEmail.from),
         subject: `Re: ${selectedEmail.subject}`,
         text: replyText,
@@ -145,7 +222,7 @@ export const AdminMailView = () => {
     setSending(true);
     try {
       await addDoc(collection(db, 'admin_emails'), {
-        from: 'SMARTFLOW HUB OS <master@smartflow-suite.com>',
+        from: `SMARTFLOW HUB OS <${composeFrom}>`,
         to: extractEmail(composeTo), subject: composeSubject, text: composeText,
         timestamp: serverTimestamp(), isRead: true, isStarred: false, folder: 'sent',
         attachmentUrl: attachment?.url || null, attachmentName: attachment?.name || null,
@@ -154,6 +231,60 @@ export const AdminMailView = () => {
       setIsComposing(false); setComposeTo(''); setComposeSubject(''); setComposeText(''); setAttachment(null);
     } catch { addToast('Error al enviar correo', 'error'); }
     finally { setSending(false); }
+  };
+
+  const handleSavePlatformSmtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSmtpFeedback(null);
+    setSmtpSaving(true);
+    try {
+      await SmtpIntegrationService.savePlatformSmtpConfig({
+        host: smtpForm.host.trim(),
+        port: Number(smtpForm.port),
+        secure: smtpForm.secure,
+        username: smtpForm.username.trim(),
+        password: smtpForm.password,
+        fromName: smtpForm.fromName.trim(),
+        fromEmail: smtpForm.fromEmail.trim(),
+        replyTo: smtpForm.replyTo.trim(),
+      });
+      await loadPlatformSmtp();
+      setSmtpForm((prev) => ({ ...prev, password: '' }));
+      setSmtpFeedback({ type: 'success', text: 'VPS Mailcow verificado y conectado para SmartFlow Hub OS.' });
+    } catch (err: any) {
+      setSmtpFeedback({ type: 'error', text: err?.message || 'No se pudo verificar el servidor SMTP.' });
+    } finally {
+      setSmtpSaving(false);
+    }
+  };
+
+  const handleTestPlatformSmtp = async () => {
+    setSmtpFeedback(null);
+    setSmtpTesting(true);
+    try {
+      const res = await SmtpIntegrationService.testPlatformSmtpConfig(smtpTestTo.trim() || undefined, composeFrom);
+      await loadPlatformSmtp();
+      setSmtpFeedback({ type: 'success', text: `Correo de prueba enviado a ${res.to} desde tu VPS.` });
+    } catch (err: any) {
+      setSmtpFeedback({ type: 'error', text: err?.message || 'Error enviando correo de prueba.' });
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
+
+  const handleDisconnectPlatformSmtp = async () => {
+    if (!window.confirm('¿Desconectar el SMTP de tu VPS Mailcow? Los correos volverán al respaldo de SendGrid.')) return;
+    setSmtpFeedback(null);
+    setSmtpDisconnecting(true);
+    try {
+      await SmtpIntegrationService.disconnectPlatformSmtpConfig();
+      await loadPlatformSmtp();
+      setSmtpFeedback({ type: 'success', text: 'SMTP de plataforma desconectado.' });
+    } catch (err: any) {
+      setSmtpFeedback({ type: 'error', text: err?.message || 'No se pudo desconectar el SMTP.' });
+    } finally {
+      setSmtpDisconnecting(false);
+    }
   };
 
   const handleForward = (email: Email) => {
@@ -248,7 +379,18 @@ export const AdminMailView = () => {
           ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-100 dark:border-slate-800">
+        <div className="p-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+          <button
+            type="button"
+            onClick={() => { setSmtpFeedback(null); setShowSmtpModal(true); }}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[11px] font-bold bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#1877F2] text-slate-700 dark:text-slate-200 transition-colors"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Settings2 className="w-3.5 h-3.5 text-[#1877F2] shrink-0" />
+              SMTP VPS Mailcow
+            </span>
+            <span className={`w-2 h-2 rounded-full shrink-0 ${platformSmtp?.enabled ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+          </button>
           <p className="text-[9px] font-bold text-slate-300 dark:text-slate-600 uppercase tracking-widest text-center">SmartFlow Hub OS</p>
         </div>
       </aside>
@@ -548,6 +690,22 @@ export const AdminMailView = () => {
 
               {/* Fields */}
               <div className="p-6 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
+                    <MailIcon className="w-3 h-3 text-[#1877F2]" /> Enviar desde
+                  </label>
+                  <select
+                    value={composeFrom}
+                    onChange={e => setComposeFrom(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-800 dark:text-white outline-none focus:border-[#1877F2] transition-colors"
+                  >
+                    {senderOptions.map((sender) => (
+                      <option key={sender} value={sender}>
+                        SMARTFLOW HUB OS &lt;{sender}&gt;
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5">
@@ -622,6 +780,196 @@ export const AdminMailView = () => {
                     </button>
                   </div>
                 </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Modal SMTP VPS Mailcow (Plataforma SmartFlow Hub OS) */}
+      <AnimatePresence>
+        {showSmtpModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden max-h-[90vh] flex flex-col"
+            >
+              <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/40">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#1877F2]/10 flex items-center justify-center">
+                    <Settings2 className="w-4 h-4 text-[#1877F2]" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-slate-900 dark:text-white">SMTP VPS Mailcow (Plataforma)</h3>
+                    <p className="text-[10px] text-slate-400">{platformDomain} · hola@ / soporte@ / contacto@</p>
+                  </div>
+                </div>
+                <button onClick={() => setShowSmtpModal(false)} className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-4 overflow-y-auto">
+                <div className="bg-blue-500/10 text-blue-800 dark:text-blue-200 p-3.5 rounded-2xl text-xs font-medium leading-relaxed">
+                  Conecta la empresa <strong>{platformDomain}</strong> creada en tu panel <strong>Metamorfosis Mail Hub</strong>. La contraseña se guarda cifrada/aislada en el servidor (<code className="font-mono">tenant_secrets/__platform__</code>).
+                </div>
+
+                {smtpFeedback && (
+                  <div className={`p-3 rounded-2xl text-xs font-bold flex items-start gap-2 ${
+                    smtpFeedback.type === 'success'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+                      : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/20'
+                  }`}>
+                    {smtpFeedback.type === 'success'
+                      ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
+                    <span>{smtpFeedback.text}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleSavePlatformSmtp} className="space-y-3">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="col-span-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Host SMTP</label>
+                      <input
+                        type="text"
+                        required
+                        value={smtpForm.host}
+                        onChange={e => setSmtpForm({ ...smtpForm, host: e.target.value })}
+                        placeholder="mail.metamorfosisadsdigital.com"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Puerto</label>
+                      <input
+                        type="number"
+                        required
+                        value={smtpForm.port}
+                        onChange={e => {
+                          const p = Number(e.target.value);
+                          setSmtpForm({ ...smtpForm, port: p, secure: p === 465 });
+                        }}
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Usuario SMTP</label>
+                      <input
+                        type="text"
+                        required
+                        value={smtpForm.username}
+                        onChange={e => setSmtpForm({ ...smtpForm, username: e.target.value })}
+                        placeholder="hola@hub.smartflow-suite.com"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">
+                        Contraseña {platformSmtp?.hasPassword ? '(opcional)' : ''}
+                      </label>
+                      <input
+                        type="password"
+                        required={!platformSmtp?.hasPassword}
+                        value={smtpForm.password}
+                        onChange={e => setSmtpForm({ ...smtpForm, password: e.target.value })}
+                        placeholder={platformSmtp?.hasPassword ? 'Mantener actual' : '••••••••••••'}
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Nombre remitente</label>
+                      <input
+                        type="text"
+                        value={smtpForm.fromName}
+                        onChange={e => setSmtpForm({ ...smtpForm, fromName: e.target.value })}
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Correo principal</label>
+                      <input
+                        type="email"
+                        required
+                        value={smtpForm.fromEmail}
+                        onChange={e => setSmtpForm({ ...smtpForm, fromEmail: e.target.value })}
+                        placeholder="hola@hub.smartflow-suite.com"
+                        className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest block mb-1">Responder a (Reply-To)</label>
+                    <input
+                      type="email"
+                      value={smtpForm.replyTo}
+                      onChange={e => setSmtpForm({ ...smtpForm, replyTo: e.target.value })}
+                      placeholder="soporte@hub.smartflow-suite.com"
+                      className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                    />
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                    {platformSmtp?.enabled ? (
+                      <button
+                        type="button"
+                        onClick={handleDisconnectPlatformSmtp}
+                        disabled={smtpDisconnecting || smtpSaving}
+                        className="px-3.5 py-2 border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 text-xs font-bold rounded-xl disabled:opacity-50"
+                      >
+                        {smtpDisconnecting ? 'Desconectando...' : 'Desconectar'}
+                      </button>
+                    ) : <span />}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSmtpModal(false)}
+                        className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-xl"
+                      >
+                        Cerrar
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={smtpSaving}
+                        className="px-5 py-2 bg-[#1877F2] hover:bg-[#166fe5] text-white text-xs font-black rounded-xl disabled:opacity-50"
+                      >
+                        {smtpSaving ? 'Verificando...' : 'Verificar y guardar'}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+
+                {platformSmtp?.enabled && (
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Enviar correo de prueba</p>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={smtpTestTo}
+                        onChange={e => setSmtpTestTo(e.target.value)}
+                        placeholder="tu-correo@dominio.com"
+                        className="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleTestPlatformSmtp}
+                        disabled={smtpTesting}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl disabled:opacity-50 shrink-0"
+                      >
+                        {smtpTesting ? 'Enviando...' : 'Probar envío'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </motion.div>
           </div>

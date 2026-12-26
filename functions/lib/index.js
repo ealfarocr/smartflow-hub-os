@@ -36,7 +36,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.runHumanPlaybookExtraction = exports.syncWebsiteKnowledge = exports.runAgentSafetyAudit = exports.chatLiveVideo = exports.superAdminCopilot = exports.updateTenantPlanAndFeatures = exports.auditConversationsWithAi = exports.supportCopilot = exports.inboxCopilot = exports.cleanupOrphanLiveVideos = exports.enterTenant = exports.onLeadStageUpdatedMetaCapi = exports.nightlyAutoImproveBot = exports.checkSilentLeads = exports.checkWindowExpiry = exports.capturePaymentRequestPaypalOrder = exports.createPaymentRequestPaypalOrder = exports.verifyPaypalOrder = exports.generateSocialMediaContent = exports.checkSubscriptionRenewals = exports.sendOnboardingFollowups = exports.onTenantCreatedAutomation = exports.processOutboundEmail = exports.inboundEmailV2 = exports.getWhatsappNumbers = exports.sendMetaMessage = exports.claimConversation = exports.tickPresence = exports.setOperationalStatus = exports.setMembershipActive = exports.revokeDevice = exports.renameDevice = exports.registerDevice = exports.verifyDeviceSession = exports.loginWithDevice = exports.loginWithPin = exports.getTenantAccessOverview = exports.getVendorAccessInfo = exports.setVendorPin = exports.acceptTenantInvite = exports.saveManualWhatsAppConfig = exports.completeWhatsappEmbeddedSignup = exports.sendWhatsappMessage = exports.generateMarketingImage = exports.chatWithAgent = exports.metaWebhook = exports.whatsappWebhook = void 0;
+exports.disconnectTenantSmtpConfig = exports.testTenantSmtpConfig = exports.saveTenantSmtpConfig = exports.runHumanPlaybookExtraction = exports.syncWebsiteKnowledge = exports.runAgentSafetyAudit = exports.chatLiveVideo = exports.superAdminCopilot = exports.updateTenantPlanAndFeatures = exports.auditConversationsWithAi = exports.supportCopilot = exports.inboxCopilot = exports.cleanupOrphanLiveVideos = exports.enterTenant = exports.onLeadStageUpdatedMetaCapi = exports.nightlyAutoImproveBot = exports.checkSilentLeads = exports.checkWindowExpiry = exports.capturePaymentRequestPaypalOrder = exports.createPaymentRequestPaypalOrder = exports.verifyPaypalOrder = exports.generateSocialMediaContent = exports.checkSubscriptionRenewals = exports.sendOnboardingFollowups = exports.onTenantCreatedAutomation = exports.processOutboundEmail = exports.inboundEmailV2 = exports.getWhatsappNumbers = exports.sendMetaMessage = exports.claimConversation = exports.tickPresence = exports.setOperationalStatus = exports.setMembershipActive = exports.revokeDevice = exports.renameDevice = exports.registerDevice = exports.verifyDeviceSession = exports.loginWithDevice = exports.loginWithPin = exports.getTenantAccessOverview = exports.getVendorAccessInfo = exports.setVendorPin = exports.acceptTenantInvite = exports.saveManualWhatsAppConfig = exports.completeWhatsappEmbeddedSignup = exports.sendWhatsappMessage = exports.generateMarketingImage = exports.chatWithAgent = exports.metaWebhook = exports.whatsappWebhook = void 0;
+exports.disconnectPlatformSmtpConfig = exports.testPlatformSmtpConfig = exports.savePlatformSmtpConfig = void 0;
 const functions = __importStar(require("firebase-functions"));
 const admin = __importStar(require("firebase-admin"));
 const crypto = __importStar(require("crypto"));
@@ -53,7 +54,6 @@ const Busboy = __importStar(require("busboy"));
 const https_1 = require("firebase-functions/v2/https");
 const firestore_2 = require("firebase-functions/v2/firestore");
 const scheduler_1 = require("firebase-functions/v2/scheduler");
-const mail_1 = __importDefault(require("@sendgrid/mail"));
 const axios_1 = __importDefault(require("axios"));
 const pinAuth_1 = require("./pinAuth");
 const sendMessageAuth_1 = require("./sendMessageAuth");
@@ -66,6 +66,7 @@ const metaGraph_1 = require("./metaGraph");
 const mediaUnderstanding_1 = require("./domains/mediaUnderstanding");
 const agentTools_1 = require("./domains/agentTools");
 const coexistenceEchoes_1 = require("./domains/coexistenceEchoes");
+const tenantSmtp_1 = require("./domains/tenantSmtp");
 const coexistenceSync_1 = require("./domains/coexistenceSync");
 const vendorPinAuth_1 = require("./vendorPinAuth");
 const observability_1 = require("./observability");
@@ -994,23 +995,28 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
                     read: false,
                     createdAt: admin.firestore.FieldValue.serverTimestamp(),
                 }).catch((e) => console.warn('[AI Autopilot] Notif create error:', e.message));
-                // Email de notificación al equipo
+                // Email de notificación al equipo (SMTP corporativo propio con respaldo SendGrid)
                 const adminEmail = settingsData.email || settingsData.adminEmail || settingsData.contactEmail;
-                const sgKey = process.env.SENDGRID_API_KEY;
-                if (adminEmail && sgKey) {
-                    mail_1.default.setApiKey(sgKey);
-                    await mail_1.default.send({
+                if (adminEmail) {
+                    const emailRes = await (0, tenantSmtp_1.sendTenantEmail)({
+                        db,
+                        tenantId,
                         to: adminEmail,
-                        from: 'noreply@smartflow-suite.com',
                         subject: `📅 Nueva visita agendada — ${convData.contactName || 'Cliente'}`,
                         html: `<h2>Nueva visita agendada por el Agente IA</h2>
 <p><strong>Cliente:</strong> ${convData.contactName || 'Sin nombre'}</p>
 <p><strong>Teléfono:</strong> ${convData.phoneRaw || '-'}</p>
 <p><strong>Fecha:</strong> ${dateStr} a las ${timeStr}</p>
 <p><strong>Canal:</strong> ${source.toUpperCase()}</p>
-<p><a href="https://hub.smartflow-suite.com/agenda">Ver en Agenda →</a></p>`
-                    }).catch((e) => console.warn('[AI Autopilot] Email notif error:', e.message));
-                    console.log(`[AI Autopilot] Email enviado a ${adminEmail}`);
+<p><a href="https://hub.smartflow-suite.com/agenda">Ver en Agenda →</a></p>`,
+                        fallbackToSendGrid: true,
+                    });
+                    if (emailRes.sent) {
+                        console.log(`[AI Autopilot] Email enviado vía ${emailRes.provider} a ${adminEmail}`);
+                    }
+                    else if (emailRes.error) {
+                        console.warn('[AI Autopilot] Email notif error:', emailRes.error);
+                    }
                 }
             }
         }
@@ -4613,53 +4619,56 @@ exports.processOutboundEmail = (0, firestore_2.onDocumentCreated)({
         return;
     }
     try {
-        const apiKey = process.env.SENDGRID_API_KEY;
-        if (!apiKey) {
-            console.error('SENDGRID_API_KEY no configurada');
-            return;
-        }
-        mail_1.default.setApiKey(apiKey);
         const attachments = [];
         if (data.attachmentUrl && data.attachmentName) {
             try {
-                console.log(`[SendGrid] Descargando adjunto: ${data.attachmentName} desde ${data.attachmentUrl}`);
+                console.log(`[OutboundMail] Descargando adjunto: ${data.attachmentName} desde ${data.attachmentUrl}`);
                 const response = await axios_1.default.get(data.attachmentUrl, { responseType: 'arraybuffer' });
                 const base64Content = Buffer.from(response.data).toString('base64');
                 attachments.push({
                     content: base64Content,
                     filename: data.attachmentName,
                     type: response.headers['content-type'] || 'application/octet-stream',
-                    disposition: 'attachment'
                 });
-                console.log(`[SendGrid] Adjunto procesado con éxito (${response.data.length} bytes)`);
+                console.log(`[OutboundMail] Adjunto procesado con éxito (${response.data.length} bytes)`);
             }
             catch (err) {
-                console.error("[SendGrid] Error al procesar adjunto con axios:", err);
+                console.error('[OutboundMail] Error al procesar adjunto con axios:', err);
             }
         }
         const cleanTo = data.to.replace(/.*<(.+)>$/, '$1').trim();
-        const msg = {
+        const htmlContent = data.html || data.text.replace(/\n/g, '<br>');
+        console.log(`[OutboundMail] Enviando correo a: ${data.to} con ${attachments.length} adjuntos`);
+        const result = await (0, tenantSmtp_1.sendPlatformEmail)({
+            db: admin.firestore(),
             to: cleanTo,
-            from: 'SMARTFLOW HUB OS <hola@smartflow-suite.com>',
+            from: data.from,
             subject: data.subject,
             text: data.text,
-            html: data.html || data.text.replace(/\n/g, '<br>'),
-            attachments: attachments.length > 0 ? attachments : undefined
-        };
-        console.log(`[SendGrid] Enviando correo a: ${data.to} con ${attachments.length} adjuntos`);
-        await mail_1.default.send(msg);
-        // Marcar como procesado
-        await snapshot.ref.update({
-            processedBySendGrid: true,
-            sentAt: admin.firestore.FieldValue.serverTimestamp()
+            html: htmlContent,
+            attachments: attachments.length > 0 ? attachments : undefined,
+            fallbackToSendGrid: true,
         });
-        console.log(`[SendGrid] Éxito: Correo enviado a ${data.to}`);
+        if (result.sent) {
+            await snapshot.ref.update({
+                processedBySendGrid: true,
+                deliveryProvider: result.provider,
+                sentAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            console.log(`[OutboundMail] Éxito (${result.provider}): Correo enviado a ${data.to}`);
+        }
+        else {
+            await snapshot.ref.update({
+                deliveryError: result.error || 'Sin proveedor de correo configurado',
+                status: 'failed',
+            });
+        }
     }
     catch (error) {
-        console.error('[SendGrid] Error al enviar:', error);
+        console.error('[OutboundMail] Error al enviar:', error);
         await snapshot.ref.update({
             deliveryError: error.message,
-            status: 'failed'
+            status: 'failed',
         });
     }
 });
@@ -5901,4 +5910,12 @@ var websiteSync_1 = require("./domains/websiteSync");
 Object.defineProperty(exports, "syncWebsiteKnowledge", { enumerable: true, get: function () { return websiteSync_1.syncWebsiteKnowledge; } });
 var humanPlaybook_2 = require("./domains/humanPlaybook");
 Object.defineProperty(exports, "runHumanPlaybookExtraction", { enumerable: true, get: function () { return humanPlaybook_2.runHumanPlaybookExtraction; } });
+// Paso 4A: Correo corporativo SMTP por tenant y de plataforma (VPS Mailcow propio)
+var tenantSmtp_2 = require("./domains/tenantSmtp");
+Object.defineProperty(exports, "saveTenantSmtpConfig", { enumerable: true, get: function () { return tenantSmtp_2.saveTenantSmtpConfig; } });
+Object.defineProperty(exports, "testTenantSmtpConfig", { enumerable: true, get: function () { return tenantSmtp_2.testTenantSmtpConfig; } });
+Object.defineProperty(exports, "disconnectTenantSmtpConfig", { enumerable: true, get: function () { return tenantSmtp_2.disconnectTenantSmtpConfig; } });
+Object.defineProperty(exports, "savePlatformSmtpConfig", { enumerable: true, get: function () { return tenantSmtp_2.savePlatformSmtpConfig; } });
+Object.defineProperty(exports, "testPlatformSmtpConfig", { enumerable: true, get: function () { return tenantSmtp_2.testPlatformSmtpConfig; } });
+Object.defineProperty(exports, "disconnectPlatformSmtpConfig", { enumerable: true, get: function () { return tenantSmtp_2.disconnectPlatformSmtpConfig; } });
 //# sourceMappingURL=index.js.map

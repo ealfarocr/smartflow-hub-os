@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { IntegrationService, WhatsAppIntegration, MetaIntegration, getWabaId } from '@/services/firebase/IntegrationService';
+import { SmtpIntegrationService, TenantSmtpConfig } from '@/services/firebase/SmtpIntegrationService';
 import { WhatsAppEmbeddedSignupButton } from '@/components/integrations/WhatsAppEmbeddedSignupButton';
 import { deriveStatusFromIntegration } from '@/utils/whatsappStatus';
 
@@ -14,11 +15,16 @@ export const IntegrationsPlaceholderView = () => {
   const [waConfig, setWaConfig] = useState<WhatsAppIntegration | null>(null);
   const [fbConfig, setFbConfig] = useState<MetaIntegration | null>(null);
   const [igConfig, setIgConfig] = useState<MetaIntegration | null>(null);
+  const [smtpConfig, setSmtpConfig] = useState<TenantSmtpConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   // Modal active state
-  const [activeModal, setActiveModal] = useState<'whatsapp' | 'facebook' | 'instagram' | null>(null);
+  const [activeModal, setActiveModal] = useState<'whatsapp' | 'facebook' | 'instagram' | 'mail' | null>(null);
+  const [smtpFeedback, setSmtpFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [smtpTestEmail, setSmtpTestEmail] = useState('');
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpDisconnecting, setSmtpDisconnecting] = useState(false);
   // LOOP Fase 4B: el formulario manual (Phone Number ID/WABA/Verify Token/App
   // Secret/Access Token) pasa a ser "Configuración avanzada", colapsado por
   // defecto — la acción principal es Embedded Signup (WhatsAppEmbeddedSignupButton).
@@ -50,6 +56,17 @@ export const IntegrationsPlaceholderView = () => {
     isAiAutomated: true
   });
 
+  const [smtpForm, setSmtpForm] = useState({
+    host: '',
+    port: 465,
+    secure: true,
+    username: '',
+    password: '',
+    fromName: '',
+    fromEmail: '',
+    replyTo: '',
+  });
+
   useEffect(() => {
     if (activeMembership) {
       loadAllConfigs();
@@ -62,10 +79,11 @@ export const IntegrationsPlaceholderView = () => {
       if (!activeMembership) return;
       const tenantId = activeMembership.tenantId;
 
-      const [wa, fb, ig] = await Promise.all([
+      const [wa, fb, ig, smtp] = await Promise.all([
         IntegrationService.getWhatsAppConfig(tenantId),
         IntegrationService.getMetaConfig(tenantId, 'facebook'),
-        IntegrationService.getMetaConfig(tenantId, 'instagram')
+        IntegrationService.getMetaConfig(tenantId, 'instagram'),
+        SmtpIntegrationService.getSmtpConfig(tenantId)
       ]);
 
       if (wa) {
@@ -99,6 +117,23 @@ export const IntegrationsPlaceholderView = () => {
           isActive: ig.isActive ?? true,
           isAiAutomated: ig.isAiAutomated ?? true
         });
+      }
+
+      if (smtp) {
+        setSmtpConfig(smtp);
+        setSmtpForm({
+          host: smtp.host || '',
+          port: smtp.port || 465,
+          secure: typeof smtp.secure === 'boolean' ? smtp.secure : (smtp.port || 465) === 465,
+          username: smtp.username || '',
+          password: '',
+          fromName: smtp.fromName || '',
+          fromEmail: smtp.fromEmail || '',
+          replyTo: smtp.replyTo || '',
+        });
+        setSmtpTestEmail((prev) => prev || smtp.lastTestTo || smtp.fromEmail || '');
+      } else {
+        setSmtpConfig(null);
       }
     } catch (error) {
       console.error('Error loading integration configs:', error);
@@ -155,8 +190,83 @@ export const IntegrationsPlaceholderView = () => {
     }
   };
 
-  const openConfigModal = (id: 'whatsapp' | 'facebook' | 'instagram') => {
+  const openConfigModal = (id: 'whatsapp' | 'facebook' | 'instagram' | 'mail') => {
+    if (id === 'mail') setSmtpFeedback(null);
     setActiveModal(id);
+  };
+
+  const handleSaveSmtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeMembership) return;
+    setSmtpFeedback(null);
+    try {
+      setSaving(true);
+      await SmtpIntegrationService.saveSmtpConfig({
+        tenantId: activeMembership.tenantId,
+        host: smtpForm.host.trim(),
+        port: Number(smtpForm.port),
+        secure: smtpForm.secure,
+        username: smtpForm.username.trim(),
+        password: smtpForm.password,
+        fromName: smtpForm.fromName.trim(),
+        fromEmail: smtpForm.fromEmail.trim(),
+        replyTo: smtpForm.replyTo.trim(),
+      });
+      await loadAllConfigs();
+      setSmtpForm((prev) => ({ ...prev, password: '' }));
+      setSmtpFeedback({ type: 'success', text: 'Conexión SMTP verificada y guardada correctamente.' });
+    } catch (err: any) {
+      setSmtpFeedback({
+        type: 'error',
+        text: err?.message || 'No se pudo verificar la conexión SMTP. Revisá host, puerto, usuario y contraseña.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTestSmtp = async () => {
+    if (!activeMembership) return;
+    setSmtpFeedback(null);
+    try {
+      setSmtpTesting(true);
+      const res = await SmtpIntegrationService.testSmtpConfig(
+        activeMembership.tenantId,
+        smtpTestEmail.trim() || undefined
+      );
+      await loadAllConfigs();
+      setSmtpFeedback({
+        type: 'success',
+        text: `Correo de prueba enviado correctamente a ${res.to}.`,
+      });
+    } catch (err: any) {
+      setSmtpFeedback({
+        type: 'error',
+        text: err?.message || 'No se pudo enviar el correo de prueba.',
+      });
+    } finally {
+      setSmtpTesting(false);
+    }
+  };
+
+  const handleDisconnectSmtp = async () => {
+    if (!activeMembership) return;
+    if (!window.confirm('¿Desconectar el servidor SMTP corporativo? Las notificaciones volverán al respaldo del sistema.')) return;
+    setSmtpFeedback(null);
+    try {
+      setSmtpDisconnecting(true);
+      await SmtpIntegrationService.disconnectSmtpConfig(activeMembership.tenantId);
+      await loadAllConfigs();
+      setSmtpForm((prev) => ({ ...prev, password: '' }));
+      setSmtpFeedback({ type: 'success', text: 'Servidor SMTP desconectado.' });
+    } catch (err: any) {
+      setSmtpFeedback({
+        type: 'error',
+        text: err?.message || 'No se pudo desconectar el servidor SMTP.',
+      });
+    } finally {
+      setSmtpDisconnecting(false);
+    }
   };
 
   const integrations = [
@@ -196,12 +306,13 @@ export const IntegrationsPlaceholderView = () => {
     {
       id: 'mail',
       name: 'Servidor de Correo (SMTP)',
-      description: 'Envío de cotizaciones, recibos y notificaciones automáticas por correo electrónico.',
+      description: 'Envío de cotizaciones, recibos y notificaciones automáticas desde tu dominio o VPS propio.',
       icon: Mail,
-      status: 'disconnected',
-      statusText: 'No Conectada',
-      color: 'bg-indigo-500',
-      isAiActive: false
+      status: loading ? 'soon' : (smtpConfig?.enabled ? 'connected' : 'pending'),
+      statusText: loading ? 'Cargando...' : (smtpConfig?.enabled ? 'CONECTADO REAL' : 'Pendiente'),
+      color: smtpConfig?.enabled ? 'bg-indigo-600 shadow-indigo-500/25' : 'bg-slate-500',
+      isAiActive: false,
+      action: () => openConfigModal('mail')
     },
     {
       id: 'calendar',
@@ -760,6 +871,240 @@ export const IntegrationsPlaceholderView = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* SMTP Corporate Email Modal */}
+      {activeModal === 'mail' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/65 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-800 rounded-[2rem] shadow-2xl w-full max-w-xl max-h-[85vh] overflow-y-auto border border-slate-200 dark:border-slate-700 animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center bg-slate-50 dark:bg-slate-800/50">
+              <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center">
+                <Mail className="w-5 h-5 mr-2 text-indigo-500" />
+                Correo Corporativo (SMTP / VPS Propio)
+              </h3>
+              <button onClick={() => setActiveModal(null)} className="text-slate-400 hover:text-slate-500 dark:hover:text-slate-300">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="bg-indigo-500/10 text-indigo-800 dark:text-indigo-200 p-4 rounded-2xl text-xs font-semibold leading-relaxed">
+                Compatible con tu servidor de correos en VPS propio (Mailcow, CyberPanel, cPanel, Postfix/Dovecot, etc.).
+                La contraseña se valida y guarda únicamente en el servidor privado (<code className="font-mono">tenant_secrets</code>) y nunca se expone al navegador.
+              </div>
+
+              {smtpFeedback && (
+                <div
+                  className={`p-3.5 rounded-2xl text-xs font-bold flex items-start gap-2 ${
+                    smtpFeedback.type === 'success'
+                      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20'
+                      : 'bg-red-500/10 text-red-700 dark:text-red-300 border border-red-500/20'
+                  }`}
+                >
+                  {smtpFeedback.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{smtpFeedback.text}</span>
+                </div>
+              )}
+
+              {!canManageWhatsApp ? (
+                <div className="bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Solo el Owner o un Admin de este negocio puede configurar o probar el servidor de correo corporativo.
+                </div>
+              ) : (
+                <>
+                  <form onSubmit={handleSaveSmtp} className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Servidor SMTP (Host)</label>
+                        <input
+                          type="text"
+                          required
+                          value={smtpForm.host}
+                          onChange={(e) => setSmtpForm({ ...smtpForm, host: e.target.value })}
+                          placeholder="mail.tudominio.com"
+                          className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Puerto</label>
+                        <input
+                          type="number"
+                          required
+                          value={smtpForm.port}
+                          onChange={(e) => {
+                            const nextPort = Number(e.target.value);
+                            setSmtpForm({ ...smtpForm, port: nextPort, secure: nextPort === 465 });
+                          }}
+                          placeholder="465"
+                          className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {[
+                        { label: '465 SSL/TLS', port: 465, secure: true },
+                        { label: '587 STARTTLS', port: 587, secure: false },
+                        { label: '2525 Alternativo', port: 2525, secure: false },
+                      ].map((preset) => (
+                        <button
+                          key={preset.port}
+                          type="button"
+                          onClick={() => setSmtpForm({ ...smtpForm, port: preset.port, secure: preset.secure })}
+                          className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider border transition-colors ${
+                            smtpForm.port === preset.port
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                      <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={smtpForm.secure}
+                          onChange={(e) => setSmtpForm({ ...smtpForm, secure: e.target.checked })}
+                          className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4"
+                        />
+                        SSL/TLS directo
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Usuario SMTP</label>
+                        <input
+                          type="text"
+                          required
+                          value={smtpForm.username}
+                          onChange={(e) => setSmtpForm({ ...smtpForm, username: e.target.value })}
+                          placeholder="hola@tudominio.com"
+                          className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                          Contraseña SMTP {smtpConfig?.hasPassword ? '(opcional)' : ''}
+                        </label>
+                        <input
+                          type="password"
+                          required={!smtpConfig?.hasPassword}
+                          value={smtpForm.password}
+                          onChange={(e) => setSmtpForm({ ...smtpForm, password: e.target.value })}
+                          placeholder={smtpConfig?.hasPassword ? 'Dejar vacío para mantener la actual' : '••••••••••••'}
+                          className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Nombre remitente</label>
+                        <input
+                          type="text"
+                          value={smtpForm.fromName}
+                          onChange={(e) => setSmtpForm({ ...smtpForm, fromName: e.target.value })}
+                          placeholder="Mi Empresa"
+                          className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Correo remitente (From)</label>
+                        <input
+                          type="email"
+                          required
+                          value={smtpForm.fromEmail}
+                          onChange={(e) => setSmtpForm({ ...smtpForm, fromEmail: e.target.value })}
+                          placeholder="hola@tudominio.com"
+                          className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Responder a (Reply-To, opcional)</label>
+                      <input
+                        type="email"
+                        value={smtpForm.replyTo}
+                        onChange={(e) => setSmtpForm({ ...smtpForm, replyTo: e.target.value })}
+                        placeholder="ventas@tudominio.com"
+                        className="w-full px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex flex-wrap justify-between items-center gap-3">
+                      {smtpConfig?.enabled ? (
+                        <button
+                          type="button"
+                          onClick={handleDisconnectSmtp}
+                          disabled={smtpDisconnecting || saving}
+                          className="px-4 py-2.5 border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-50"
+                        >
+                          {smtpDisconnecting ? 'Desconectando...' : 'Desconectar'}
+                        </button>
+                      ) : <span />}
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setActiveModal(null)}
+                          className="px-5 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-black uppercase tracking-wider"
+                        >
+                          Cerrar
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={saving}
+                          className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center disabled:opacity-50"
+                        >
+                          {saving ? 'Verificando...' : (
+                            <>
+                              <Save className="w-4 h-4 mr-2" /> Verificar y guardar
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+
+                  {smtpConfig?.enabled && (
+                    <div className="pt-4 border-t border-slate-200 dark:border-slate-700 space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                        Enviar correo de prueba
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="email"
+                          value={smtpTestEmail}
+                          onChange={(e) => setSmtpTestEmail(e.target.value)}
+                          placeholder="tu-correo@dominio.com"
+                          className="flex-1 px-4 py-2.5 border border-slate-300 dark:border-slate-600 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleTestSmtp}
+                          disabled={smtpTesting}
+                          className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-50 shrink-0"
+                        >
+                          {smtpTesting ? 'Enviando...' : 'Probar envío'}
+                        </button>
+                      </div>
+                      {smtpConfig.lastTestTo && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Última prueba enviada a <strong>{smtpConfig.lastTestTo}</strong>.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </div>
       )}
