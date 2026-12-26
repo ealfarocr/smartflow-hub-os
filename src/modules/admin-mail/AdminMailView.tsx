@@ -37,7 +37,7 @@ import { useUIStore } from '@/stores/uiStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SmtpIntegrationService, TenantSmtpConfig } from '@/services/firebase/SmtpIntegrationService';
 
-const DEFAULT_PLATFORM_DOMAIN = 'hub.smartflow-suite.com';
+const DEFAULT_PLATFORM_DOMAIN = 'mail.smartflow-suite.com';
 
 const buildSenderOptions = (fromEmail?: string | null): { domain: string; options: string[] } => {
   const cleanFrom = (fromEmail || '').trim().toLowerCase();
@@ -865,7 +865,7 @@ export const AdminMailView = () => {
                         required
                         value={smtpForm.username}
                         onChange={e => setSmtpForm({ ...smtpForm, username: e.target.value })}
-                        placeholder="hola@hub.smartflow-suite.com"
+                        placeholder="hola@mail.smartflow-suite.com"
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
                       />
                     </div>
@@ -901,7 +901,7 @@ export const AdminMailView = () => {
                         required
                         value={smtpForm.fromEmail}
                         onChange={e => setSmtpForm({ ...smtpForm, fromEmail: e.target.value })}
-                        placeholder="hola@hub.smartflow-suite.com"
+                        placeholder="hola@mail.smartflow-suite.com"
                         className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
                       />
                     </div>
@@ -913,7 +913,7 @@ export const AdminMailView = () => {
                       type="email"
                       value={smtpForm.replyTo}
                       onChange={e => setSmtpForm({ ...smtpForm, replyTo: e.target.value })}
-                      placeholder="soporte@hub.smartflow-suite.com"
+                      placeholder="soporte@mail.smartflow-suite.com"
                       className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3.5 py-2 text-xs text-slate-800 dark:text-white outline-none focus:border-[#1877F2]"
                     />
                   </div>
