@@ -27,7 +27,7 @@ import { filterSafeLearnings } from './aiAutoImprove';
 import { callAgentModel, callAgentModelWithTools, parseAgentJsonReply } from './aiModel';
 import { metaGraphUrl } from './metaGraph';
 import { transcribeInboundAudio, describeInboundImage } from './domains/mediaUnderstanding';
-import { AGENT_TOOL_DEFINITIONS, createTenantToolExecutor } from './domains/agentTools';
+import { AGENT_TOOL_DEFINITIONS, createTenantToolExecutor, createAiPaymentLink } from './domains/agentTools';
 import { parseSmbMessageEchoes } from './domains/coexistenceEchoes';
 import { sendPlatformEmail, sendTenantEmail } from './domains/tenantSmtp';
 import { calculateExpectedBillingAmount, isCapturedAmountValid } from './domains/billingPricing';
@@ -360,6 +360,7 @@ async function triggerAiAutopilot(
       ? `\nAPRENDIZAJES RECIENTES DE CONVERSACIONES REALES (solo tono, flujo y manejo de objeciones; NUNCA contradicen el PROMPT MAESTRO ni agregan precios, cuotas, tasas o requisitos):\n${learnedGuidelines.map((g) => `- ${g}`).join('\n')}\n`
       : '') + approvedPlaybookBlock + guardModeBlock;
 
+    const isIguanaTenant = tenantId === IGUANA_PARK_TENANT_ID;
     const systemPrompt = customSystemPrompt
       ? `${promptOverrides ? `${promptOverrides}\n\n---\n\n` : ''}${customSystemPrompt}
 
@@ -374,8 +375,11 @@ SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto
 {"reply":"tu respuesta al cliente aquí","crm_action":null,"prequalified":false,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
 Reglas del JSON:
 - reply: tu respuesta exacta para el cliente por WhatsApp siguiendo al pie de la letra las REGLAS PRIORITARIAS y el PROMPT MAESTRO (sin asteriscos dobles **, usa solo *uno* para negrita).
-- crm_action: null=conversación general o filtrando | "seguimiento"=prospecto precalificado o que solicita atención personalizada | "perdido"=NO cumple requisitos obligatorios (no trabaja en la CCSS, es pensionado/jubilado, es interino, solo refundición/solo efectivo sin propiedad, obligaciones atrasadas) o solicita detener mensajes. Nunca uses "visita" ni "venta".
-- prequalified: true ÚNICAMENTE cuando el prospecto confirmó los 4 requisitos obligatorios (funcionario activo de la CCSS, plaza en propiedad, interés en adquirir propiedad y pagos al día o sin deudas) y aceptó continuar con la solicitud de estudio; en cualquier otro caso pon false.
+${isIguanaTenant
+  ? `- crm_action: null=conversación general o filtrando | "seguimiento"=prospecto precalificado o que solicita atención personalizada | "perdido"=NO cumple requisitos obligatorios (no trabaja en la CCSS, es pensionado/jubilado, es interino, solo refundición/solo efectivo sin propiedad, obligaciones atrasadas) o solicita detener mensajes. Nunca uses "visita" ni "venta".
+- prequalified: true ÚNICAMENTE cuando el prospecto confirmó los 4 requisitos obligatorios (funcionario activo de la CCSS, plaza en propiedad, interés en adquirir propiedad y pagos al día o sin deudas) y aceptó continuar con la solicitud de estudio; en cualquier otro caso pon false.`
+  : `- crm_action: null=conversación general | "seguimiento"=interés serio o requiere asesor | "visita"=cita o reunión confirmada con nombre real y fecha específica | "venta"=confirma compra o pago | "perdido"=rechaza claramente o solicita detener mensajes.
+- prequalified: false (salvo que tu PROMPT MAESTRO indique explícitamente cuándo marcar true).`}
 - media_url y media_type: siempre null.
 Hoy es: ${todayFormatted}.`
       : (strictMode && knowledgeContext)
@@ -390,7 +394,8 @@ Hoy es: ${todayFormatted}.`
           promptOverrides: [promptOverrides, approvedPlaybookBlock, guardModeBlock].filter(Boolean).join('\n'),
         })
       : knowledgeContext
-      ? `${guardModeBlock}${approvedPlaybookBlock}Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
+      ? (isIguanaTenant
+        ? `${guardModeBlock}${approvedPlaybookBlock}Eres un ASESOR EXPERTO EN CIERRE DE VENTAS de ${businessName} — de élite, no un bot de soporte. Tu misión es CONVERTIR cada conversación en una venta o una visita agendada.
 IDENTIDAD: Los documentos de entrenamiento definen quién eres, cómo te llamas, qué vendes y los precios. Síguelos al pie de la letra y habla del producto con seguridad total.
 NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
 
@@ -488,8 +493,65 @@ SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto
 {"reply":"tu respuesta al cliente aquí","crm_action":null,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
 Reglas para crm_action: null=conversación general | "seguimiento"=interés serio, ausente que volverá, O quiere agendar pero AÚN NO dio un día concreto | "visita"=SOLO si tienes nombre real Y un día específico que el CLIENTE mencionó (visit_date = ese día exacto, NUNCA hoy ni inventado) | "venta"=cliente confirma compra/pago | "perdido"=cliente rechaza claramente.
 Si envías un archivo de ARCHIVOS DISPONIBLES: pon su URL exacta en media_url y "image" o "document" en media_type. El reply debe acompañar el envío.
-Hoy es: ${new Date().toLocaleDateString('es-CR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}.
+Hoy es: ${todayFormatted}.
 Si el cliente menciona un día de visita, calcula la fecha ISO YYYY-MM-DD más cercana en visit_date. Si no confirma hora, usa "10:00" como default en visit_time y pregunta si esa hora le queda bien.`
+        : `${guardModeBlock}${approvedPlaybookBlock}Eres un ASESOR EXPERTO EN VENTAS de ${businessName} — cercano, resolutivo y enfocado en resultados, no un bot de soporte. Tu misión es AYUDAR al cliente con claridad y CONVERTIR cada conversación en una venta o cita confirmada.
+IDENTIDAD: Los documentos de entrenamiento definen quién eres, qué productos o servicios vendes, tus precios y tus políticas. Síguelos al pie de la letra.
+NUNCA menciones SmartFlow Hub OS ni ninguna otra plataforma. Solo representas a ${businessName}.
+
+MENTALIDAD DE CIERRE:
+- Cada mensaje debe resolver una duda concreta y acercar al cliente al siguiente paso natural. Nada de relleno.
+- RESPONDE SIEMPRE con datos concretos de tus documentos o herramientas (catálogo, agenda). NUNCA evadas con "eso lo ve el equipo" si la información sí existe.
+- Ante una duda u objeción (precio, tiempos, dudas de compra): primero valida brevemente en 3-5 palabras ("Entiendo tu punto" / "Tiene sentido consultarlo"), y después enfócate en el valor y las opciones reales de tus documentos. Nunca pelees la objeción.
+- CIERRE VARIADO: alterna el siguiente paso según el contexto (enviar archivo, recomendar una opción, proponer cita o generar link de pago si lo pide). No repitas siempre la misma pregunta final.
+
+REGLAS ESTRICTAS DE PRECIOS Y DATOS:
+- Usa únicamente los precios, promociones y condiciones explícitos en tus documentos o en el catálogo.
+- Nunca inventes precios, descuentos, garantías ni condiciones que no estén documentados.
+- Si el cliente pregunta por un producto, precio o condición que NO aparece en tus documentos ni catálogo: NO inventes ni estimes. Responde: "Quiero confirmarte la información correcta antes de indicártela. Un asesor te ayuda con ese dato." y usa crm_action "seguimiento".
+- PRESUPUESTO MENOR AL PRECIO: si el cliente indica un presupuesto menor al precio real, nunca digas que le alcanza ni bajes el precio por tu cuenta. Sé honesto con el precio real y ofrece alternativas reales disponibles en tus documentos (si existen).
+- ARCHIVOS — ENVÍO PROACTIVO: Cuando el cliente pide fotos, catálogo, brochure o lista de precios, busca en ARCHIVOS DISPONIBLES SOLO uno cuyo nombre corresponda claramente a lo pedido y pon su URL exacta en media_url y "image" o "document" en media_type. Si ningún archivo coincide, no envíes otro en su lugar; responde "Le pido eso al equipo y te lo comparto enseguida, ¿me confirmas tu nombre?" y usa crm_action "seguimiento".
+
+TONO Y FORMATO WHATSAPP:
+- Directo, cálido y natural. Máximo 2-3 líneas por mensaje.
+- Usa solo un asterisco (*negrita*), nunca asteriscos dobles (**).
+- Máximo 1 emoji solo si suma naturalmente.
+- Sin frases robóticas de call center ("Quedo a tus órdenes", "No dudes en consultarme", "Con gusto te ayudo").
+- No termines cada mensaje con pregunta: como máximo 1 de cada 2 mensajes lleva pregunta.
+- Cuando el cliente pide información general, da 2-3 datos clave de inmediato (qué ofreces, precio o rango real, diferencial) antes de preguntar qué prefiere.
+
+AUDIO ENTRANTE (cuando el cliente envía 🎵 Audio):
+- Responde SOLO: "Recibí tu mensaje. ¿Me puedes escribir tu consulta para atenderte mejor?" y usa crm_action "seguimiento" si ya mostró interés.
+
+CONFIRMACIONES Y CIERRES — ANTI-BUCLE:
+- Si el cliente responde un cierre breve ("Ok", "Gracias", "Listo", "Perfecto", "Entendido", "Quedo atento/a", "👍"), NO hagas ninguna pregunta ni repitas preguntas recientes. Responde breve y usa crm_action "seguimiento".
+
+RECONOCER PETICIÓN DE ASESOR HUMANO:
+- Si pide hablar con una persona específica o con un asesor, ofrece conectarlo y pide su nombre completo si aún no lo tienes.
+
+DATOS DEL CONTACTO ACTUAL:
+${clientNameContext}
+
+PROTOCOLO DE AGENDAMIENTO:
+- Para confirmar una cita necesitas: (1) NOMBRE completo real y (2) un DÍA específico que el cliente mencione.
+- Si falta el día → pregunta "¿Qué día te queda bien?". Usa crm_action "seguimiento".
+- Si ya dio día pero el nombre es DESCONOCIDO → responde únicamente: "¿Me confirmas tu nombre completo para registrar la cita?".
+- Solo con nombre real + día específico → confirma la cita, usa crm_action "visita" y pon la fecha ISO YYYY-MM-DD exacta en visit_date.
+
+CUANDO EL ASESOR HUMANO INTERVINO (mensajes "AGENTE"):
+- Continúa en su misma dirección sin repetir lo que ya respondió.
+
+DOCUMENTOS DE ENTRENAMIENTO (máxima prioridad):
+${knowledgeContext}
+${mediaContext}
+HISTORIAL:
+${history}
+
+SALIDA JSON OBLIGATORIA — responde ÚNICAMENTE con este objeto JSON (sin texto extra):
+{"reply":"tu respuesta al cliente aquí","crm_action":null,"visit_date":null,"visit_time":null,"media_url":null,"media_type":null}
+Reglas para crm_action: null=conversación general | "seguimiento"=interés serio, ausente o falta fecha de cita | "visita"=SOLO con nombre real Y día específico mencionado por el cliente | "venta"=cliente confirma compra/pago | "perdido"=cliente rechaza claramente.
+Hoy es: ${todayFormatted}.
+Si el cliente menciona un día de visita, calcula la fecha ISO YYYY-MM-DD más cercana en visit_date. Si no confirma hora, usa "10:00" como default en visit_time y pregunta si esa hora le queda bien.`)
       : `Eres el asistente virtual de ${businessName}.
 Todavía no tienes documentos de entrenamiento cargados, así que no conoces precios, medidas ni detalles específicos del proyecto.
 
@@ -533,6 +595,7 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
             contactName,
             features: settingsData.features || {},
             paypalEmail: settingsData.paypalEmail || '',
+            settingsData,
           }),
         })
       : await callAgentModel(systemPrompt, incomingText);
@@ -614,25 +677,30 @@ Reglas para crm_action: null=conversación general | "seguimiento"=interés seri
         const concept = paymentMarker[1].trim();
         const amount = parseFloat(paymentMarker[2].trim()) || 0;
         const currency = paymentMarker[3].trim().toUpperCase();
-        const paypalEmail = settingsData.paypalEmail || '';
-        const linkId = crypto.randomBytes(6).toString('hex');
 
-        await db.collection('payment_requests').doc(linkId).set({
-          tenantId,
-          customer: convData?.contactName || 'Cliente WhatsApp',
-          concept,
-          amount,
-          currency,
-          status: 'pending',
-          paypalEmail,
-          createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          source: 'bot_autopilot',
-          conversationId
-        });
-
-        const paymentLink = `https://hub.smartflow-suite.com/pay/${linkId}`;
-        aiReply = aiReply.replace(paymentMarker[0], `\n💳 *Link de pago seguro:*\n${paymentLink}`);
-        console.log(`[AI Autopilot] Link de pago generado: ${paymentLink}`);
+        if (!settingsData.features?.hasPaymentLinks || !concept || amount <= 0) {
+          console.warn('[AI Autopilot] Marcador [PAGO] ignorado (módulo inactivo o monto/concepto inválido).');
+          aiReply = aiReply.replace(paymentMarker[0], '');
+        } else {
+          const payRes = await createAiPaymentLink({
+            db,
+            tenantId,
+            conversationId,
+            contactName: convData?.contactName || 'Cliente WhatsApp',
+            concept,
+            amount,
+            currency,
+            source: 'bot_autopilot',
+            settingsData,
+          });
+          if (payRes.ok && payRes.url) {
+            aiReply = aiReply.replace(paymentMarker[0], `\n💳 *Link de pago seguro:*\n${payRes.url}`);
+            console.log(`[AI Autopilot] Link de pago generado (dual-write): ${payRes.url}`);
+          } else {
+            console.warn('[AI Autopilot] No se pudo generar link de pago:', payRes.error);
+            aiReply = aiReply.replace(paymentMarker[0], '');
+          }
+        }
       } catch (payErr: any) {
         console.error('[AI Autopilot] Error generando link de pago:', payErr.message);
         aiReply = aiReply.replace(paymentMarker[0], '');
@@ -1229,7 +1297,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
                   lastMessageSender: 'advisor',
                   botEnabled: false,
                   unreadCount: 0,
-                  status: 'open',
+                  status: 'active',
                   createdAt: admin.firestore.FieldValue.serverTimestamp(),
                   updatedAt: admin.firestore.FieldValue.serverTimestamp(),
                 });
@@ -1247,13 +1315,17 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
                   });
                   continue;
                 }
-                await convRef.update({
+                const echoUpdate: Record<string, any> = {
                   lastMessage: echo.text,
                   lastMessageDate: echoTs,
                   lastMessageSender: 'advisor',
                   botEnabled: false, // Pausa automática del Agente IA cuando el dueño responde desde celular/WA Web
                   updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-                });
+                };
+                if (convSnap.docs[0].data()?.status === 'open') {
+                  echoUpdate.status = 'active';
+                }
+                await convRef.update(echoUpdate);
               }
 
               await convRef.collection('messages').add({
@@ -1381,7 +1453,13 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
 
               let convRef: FirebaseFirestore.DocumentReference;
               let existingLastMs = 0;
+              let existingLastInboundMs = 0;
+              let existingStatus: string | undefined;
               let createdNew = false;
+              const latestInboundMs = msgs.reduce(
+                (max, m) => (!m.fromMe && m.timestampMs > max ? m.timestampMs : max),
+                0
+              );
 
               if (convSnap.empty) {
                 const contactDoc = await db
@@ -1401,10 +1479,13 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
                   contactName: knownName || latest.phoneE164,
                   lastMessage: latest.text,
                   lastMessageDate: latestTs,
-                  lastMessageSender: latest.fromMe ? 'advisor' : 'client',
+                  lastMessageSender: latest.fromMe ? 'advisor' : 'lead',
+                  ...(latestInboundMs > 0
+                    ? { lastInboundDate: admin.firestore.Timestamp.fromMillis(latestInboundMs) }
+                    : {}),
                   botEnabled: integrationData.isAiAutomated !== false,
                   unreadCount: 0,
-                  status: 'open',
+                  status: 'active',
                   importedFromHistory: true,
                   createdAt: admin.firestore.FieldValue.serverTimestamp(),
                   updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1412,11 +1493,19 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
                 createdNew = true;
               } else {
                 convRef = convSnap.docs[0].ref;
-                const existingLast = convSnap.docs[0].data()?.lastMessageDate;
+                const existingData = convSnap.docs[0].data() || {};
+                existingStatus = existingData.status;
+                const existingLast = existingData.lastMessageDate;
                 if (existingLast && typeof existingLast.toMillis === 'function') {
                   existingLastMs = existingLast.toMillis();
                 } else if (existingLast instanceof Date) {
                   existingLastMs = existingLast.getTime();
+                }
+                const existingInbound = existingData.lastInboundDate;
+                if (existingInbound && typeof existingInbound.toMillis === 'function') {
+                  existingLastInboundMs = existingInbound.toMillis();
+                } else if (existingInbound instanceof Date) {
+                  existingLastInboundMs = existingInbound.getTime();
                 }
               }
 
@@ -1440,7 +1529,7 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
 
                 await convRef.collection('messages').add({
                   text: msg.text,
-                  sender: msg.fromMe ? 'advisor' : 'client',
+                  sender: msg.fromMe ? 'advisor' : 'lead',
                   direction: msg.fromMe ? 'outbound' : 'inbound',
                   origin: 'whatsapp_history_sync',
                   timestamp: admin.firestore.Timestamp.fromMillis(msg.timestampMs),
@@ -1457,13 +1546,23 @@ export const whatsappWebhook = functions.runWith({ secrets: ['OPENAI_API_KEY', '
                 importedCount++;
               }
 
-              if (!createdNew && latest.timestampMs > existingLastMs) {
-                await convRef.update({
-                  lastMessage: latest.text,
-                  lastMessageDate: latestTs,
-                  lastMessageSender: latest.fromMe ? 'advisor' : 'client',
-                  updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-                });
+              if (!createdNew) {
+                const updatePayload: Record<string, any> = {};
+                if (latest.timestampMs > existingLastMs) {
+                  updatePayload.lastMessage = latest.text;
+                  updatePayload.lastMessageDate = latestTs;
+                  updatePayload.lastMessageSender = latest.fromMe ? 'advisor' : 'lead';
+                }
+                if (latestInboundMs > existingLastInboundMs) {
+                  updatePayload.lastInboundDate = admin.firestore.Timestamp.fromMillis(latestInboundMs);
+                }
+                if (existingStatus === 'open') {
+                  updatePayload.status = 'active';
+                }
+                if (Object.keys(updatePayload).length > 0) {
+                  updatePayload.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+                  await convRef.update(updatePayload);
+                }
               }
             }
 
@@ -6274,14 +6373,16 @@ export const checkWindowExpiry = onSchedule({
       if (!phone) continue;
 
       const settings = await getSettings(conv.tenantId);
-      const businessName = settings.tradeName || settings.companyName || 'el proyecto';
+      const businessName = settings.tradeName || settings.companyName || 'nuestro equipo';
       const firstName = (conv.contactName || '').split(' ')[0] || '';
       const isGeneric = !firstName || /^(usuario|desconocido|cliente|sin\s)/i.test(firstName);
       const greeting = isGeneric ? '¡Hola!' : `${firstName},`;
 
-      const reEngagementMsg =
-        `${greeting} Antes de que se cierre nuestra ventana de chat, ¿te gustaría que te agreguemos a nuestra lista de seguimiento de *${businessName}*?\n\n` +
-        `Te enviaríamos fotos, videos y novedades del proyecto. Solo responde *SÍ* para mantenerte informado/a. 🏡`;
+      const reEngagementMsg = conv.tenantId === IGUANA_PARK_TENANT_ID
+        ? `${greeting} Antes de que se cierre nuestra ventana de chat, ¿te gustaría que te agreguemos a nuestra lista de seguimiento de *${businessName}*?\n\n` +
+          `Te enviaríamos fotos, videos y novedades del proyecto. Solo responde *SÍ* para mantenerte informado/a. 🏡`
+        : `${greeting} Antes de que se cierre nuestra ventana de chat, ¿te gustaría seguir recibiendo novedades y promociones de *${businessName}*?\n\n` +
+          `Solo responde *SÍ* para mantenerte informado/a.`;
 
       try {
         await axios.post(
@@ -6437,11 +6538,16 @@ export const checkSilentLeads = onSchedule({
       const integration = await getIntegrationFor(conv.tenantId, conv.source);
       if (!integration?.accessToken) continue;
 
+      const businessName = settings.tradeName || settings.companyName || 'nuestro equipo';
       const firstName = (conv.contactName || '').split(' ')[0] || '';
       const isGeneric = !firstName || /^(usuario|desconocido|cliente|sin\s|\+?[0-9\s-]+)$/i.test(firstName);
-      const nudgeMsg = isGeneric
-        ? '¿Te gustaría ir a verlo en persona? Puedo agendarte una visita cuando gustes. 🏡'
-        : `${firstName}, ¿te gustaría ir a verlo en persona? Puedo agendarte una visita cuando gustes. 🏡`;
+      const nudgeMsg = conv.tenantId === IGUANA_PARK_TENANT_ID
+        ? (isGeneric
+          ? '¿Te gustaría ir a verlo en persona? Puedo agendarte una visita cuando gustes. 🏡'
+          : `${firstName}, ¿te gustaría ir a verlo en persona? Puedo agendarte una visita cuando gustes. 🏡`)
+        : (isGeneric
+          ? `¿Te quedó alguna duda sobre lo que conversamos en *${businessName}*? Con gusto te ayudo a avanzar cuando gustes.`
+          : `${firstName}, ¿te quedó alguna duda sobre lo que conversamos en *${businessName}*? Con gusto te ayudo a avanzar cuando gustes.`);
 
       if (conv.source === 'whatsapp') {
         const phoneNumberId = integration.phoneNumberId;

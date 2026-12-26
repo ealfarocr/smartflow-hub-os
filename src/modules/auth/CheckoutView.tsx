@@ -848,12 +848,13 @@ export const CheckoutView = () => {
                                     className="mt-1 w-4 h-4 rounded border-slate-300 text-[#1877F2] focus:ring-[#1877F2]"
                                   />
                                     <label htmlFor="legalConfirmPaid" className="text-[10px] text-slate-500 leading-tight font-medium">
-                                      Confirmo que soy mayor de edad y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#1877F2] font-bold underline hover:text-blue-700">Términos de Servicio</a>, incluyendo la política de activación de WhatsApp (24-72h)*.
+                                      Confirmo que soy mayor de edad y acepto los <a href="https://hubos.smartflow-suite.com/terminos.html" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#1877F2] font-bold underline hover:text-blue-700">Términos de Servicio</a> y la <a href="https://hubos.smartflow-suite.com/privacidad.html" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#1877F2] font-bold underline hover:text-blue-700">Política de Privacidad</a>.
                                     </label>
                                 </div>
 
                                 <div className={!legalAccepted ? 'opacity-40 pointer-events-none grayscale' : ''}>
                                   <PayPalButtons
+                                    forceReRender={[effectiveTotal, legalAccepted, selectedTools.join(','), promoInput, codeParam || '', packParam || '', ignorePackMode]}
                                     style={{ layout: "vertical", shape: "pill", color: "blue" }}
                                     disabled={!legalAccepted}
                                     createOrder={(_data, actions) => actions.order.create({
